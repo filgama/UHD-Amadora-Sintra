@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ErroComando } from '../../../shared/estado';
 import type { EstadoDominio } from '../../../shared/estado';
 import { construirEstadoSeed } from '../estadoInicial';
-import { gerarRascunhoAvaliacaoUHD, LABELS_TIPO_AVALIACAO_UHD } from '../../engine/uhdAssessment';
+import { formatarResumoCuidador, gerarRascunhoAvaliacaoUHD, LABELS_TIPO_AVALIACAO_UHD } from '../../engine/uhdAssessment';
 import { avaliarCandidatoDGS, POLITICA_DGS_BASE } from '../../engine/dgsRules';
 import { PERFIS_PILOTO } from '../../engine/policyPermissions';
 import type { CandidatoSU, RascunhoAvaliacaoUHD } from '../../types/uhd';
@@ -47,7 +47,7 @@ function rascunhoAdmissao(c: CandidatoSU): RascunhoAvaliacaoUHD {
     dispositivosMedicosDisponiveis: 'sim',
     estabilidadeClinica: 'sim',
     dataTransferenciaPrevista: '2026-12-12',
-    tipoTransporte: 'ambulancia' as never,
+    tipoTransporte: 'ambulancia_sentado',
     motivosIncumprimento: [],
   });
 }
@@ -138,7 +138,7 @@ test('submeterAvaliacaoUHD: admissão cria episódio (replay das transições do
   const c = pendente(e);
   const ctx = ctxTeste('medico_uhd');
   const rasc = rascunhoAdmissao(c);
-  const r = submeterAvaliacaoUHD.executar(e, { candidato: c, rascunho: rasc }, ctx);
+  const r = submeterAvaliacaoUHD.executar(e, { candidatoId: c.id, rascunho: rasc }, ctx);
   const ep = r.estado.episodios[0];
   assert.equal(r.estado.episodios.length, e.episodios.length + 1);
   assert.match(ep.id, /^ep-.+/);
@@ -172,12 +172,41 @@ test('submeterAvaliacaoUHD: reavaliação de episódio existente atualiza-o', ()
   const ep0 = e.episodios.find((x) => x.estado !== 'alta_concluida')!;
   const c = { ...pendente(e), id: ep0.candidatoOrigemId! };
   const e2 = { ...e, candidatos: [c, ...e.candidatos] };
-  const r = submeterAvaliacaoUHD.executar(e2, { candidato: c, rascunho: rascunhoAdmissao(c) }, ctxTeste('medico_uhd'));
+  const r = submeterAvaliacaoUHD.executar(e2, { candidatoId: c.id, rascunho: rascunhoAdmissao(c) }, ctxTeste('medico_uhd'));
   assert.equal(r.estado.episodios.length, e.episodios.length);
   const ep = r.estado.episodios.find((x) => x.id === ep0.id)!;
   assert.equal(ep.notasEvolucao.length, ep0.notasEvolucao.length + 1);
   assert.match(ep.notasEvolucao[0], /atualizada por/);
   assert.equal(r.estado.avaliacoesUHD[0].episodioId, ep0.id);
+  assert.equal(ep.dataTransferenciaPrevista, '2026-12-12');
+  assert.equal(ep.tipoTransporteAdmissao, 'ambulancia_sentado');
+  assert.equal(ep.outroTipoTransporte, undefined);
+  assert.equal(ep.moradaInternamento.texto, 'Rua Teste 12 2º Esq');
+  assert.deepEqual(ep.fichaSobrevivencia, {
+    ...ep0.fichaSobrevivencia,
+    andarElevador: '12 2º Esq',
+    cuidadorSecundario: formatarResumoCuidador(rascunhoAdmissao(c)),
+    cuidadorPrincipalResumo: formatarResumoCuidador(rascunhoAdmissao(c)),
+    doenteAutonomo: true,
+    pontoReferencia: rascunhoAdmissao(c).pontoReferencia.trim() || ep0.fichaSobrevivencia.pontoReferencia,
+  });
+});
+
+test('submeterAvaliacaoUHD: candidato inexistente -> nao_encontrado; rascunho malformado -> erro zod', () => {
+  const e = construirEstadoSeed();
+  const c = pendente(e);
+  assert.throws(
+    () => submeterAvaliacaoUHD.executar(e, { candidatoId: 'nao-existe', rascunho: rascunhoAdmissao(c) }, ctxTeste('medico_uhd')),
+    (err: unknown) => err instanceof ErroComando && err.codigo === 'nao_encontrado',
+  );
+  const { pontoReferencia: _p, ...semPonto } = rascunhoAdmissao(c);
+  assert.equal(submeterAvaliacaoUHD.entrada.safeParse({ candidatoId: c.id, rascunho: semPonto }).success, false);
+  assert.equal(submeterAvaliacaoUHD.entrada.safeParse({ candidatoId: c.id, rascunho: rascunhoAdmissao(c) }).success, true);
+});
+
+test('horaHHMM: hora de Lisboa, independente do fuso do servidor', () => {
+  assert.equal(horaHHMM(new Date('2026-07-01T09:00:00Z')), '10:00');
+  assert.equal(horaHHMM(new Date('2026-12-11T09:00:00Z')), '09:00');
 });
 
 test('submeterAvaliacaoUHD: recusa cria RegistoRecusa', () => {
@@ -190,7 +219,7 @@ test('submeterAvaliacaoUHD: recusa cria RegistoRecusa', () => {
     motivosIncumprimento: ['sem_vaga_uhd', 'outros'],
     outrosMotivosTexto: '  detalhe  ',
   });
-  const r = submeterAvaliacaoUHD.executar(e, { candidato: c, rascunho: rasc }, ctx);
+  const r = submeterAvaliacaoUHD.executar(e, { candidatoId: c.id, rascunho: rasc }, ctx);
   const rec = r.estado.recusas[0];
   assert.equal(r.estado.recusas.length, e.recusas.length + 1);
   assert.match(rec.id, /^rec-.+/);
@@ -214,7 +243,7 @@ test('submeterAvaliacaoUHD: rascunho inválido -> ErroComando invalido', () => {
   const c = pendente(e);
   const rasc = rascunhoBase(c, { tipoAvaliacao: '', admissaoUHD: '' });
   assert.throws(
-    () => submeterAvaliacaoUHD.executar(e, { candidato: c, rascunho: rasc }, ctxTeste('medico_uhd')),
+    () => submeterAvaliacaoUHD.executar(e, { candidatoId: c.id, rascunho: rasc }, ctxTeste('medico_uhd')),
     (err: unknown) => err instanceof ErroComando && err.codigo === 'invalido' && err.message.length > 0,
   );
 });

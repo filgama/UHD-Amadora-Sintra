@@ -19,6 +19,7 @@ import type {
   RascunhoAvaliacaoUHD,
   RegistoRecusa,
 } from '../../types/uhd';
+import { dataOuVazio, esquemaDadosAvaliacao } from '../../../shared/esquemaFormularios';
 import { permitirClinico, permitirDemo } from './permissoes';
 import { horaHHMM } from './tempo';
 
@@ -31,15 +32,24 @@ const objeto = <T>(nome: string, extra?: (v: Record<string, unknown>) => boolean
     `${nome} inválido`,
   );
 
-const candidatoSchema = objeto<CandidatoSU>(
-  'candidato',
-  (v) => typeof v.id === 'string' && typeof v.moradaInternamento === 'object' && v.moradaInternamento !== null,
-);
 const candidatoVersionadoSchema = objeto<CandidatoSU & { versao: number }>(
   'candidato',
   (v) => typeof v.id === 'string' && typeof v.versao === 'number',
 );
-const rascunhoSchema = objeto<RascunhoAvaliacaoUHD>('rascunho');
+const avaliadorSchema = z.object({ nome: z.string(), numeroMecanografico: z.string() });
+const rascunhoSchema = esquemaDadosAvaliacao.extend({
+  tipoAvaliacao: z.enum(['primeira_avaliacao', 'reavaliacao', '']),
+  admissaoUHD: z.enum(['sim', 'nao', '']),
+  dataTransferenciaPrevista: dataOuVazio,
+  avaliadorMedico: avaliadorSchema,
+  avaliadorEnfermeiro: avaliadorSchema,
+  origemAutopreenchimento: z.object({
+    dgs: z.string().optional(),
+    morada: z.string().optional(),
+    avaliador: z.string().optional(),
+    baseadoEmReavaliacao: z.boolean().optional(),
+  }),
+}) as unknown as z.ZodType<RascunhoAvaliacaoUHD>;
 const coordsSchema = z.object({ lat: z.number(), lon: z.number() });
 
 // --- gerarHL7 ---
@@ -107,7 +117,7 @@ export const atualizarCandidato: DefinicaoComando<CandidatoSU & { versao: number
 
 // --- submeterAvaliacaoUHD ---
 export interface EntradaSubmeterAvaliacao {
-  candidato: CandidatoSU;
+  candidatoId: string;
   rascunho: RascunhoAvaliacaoUHD;
   equipaRecomendadaId?: string;
 }
@@ -115,13 +125,15 @@ export interface EntradaSubmeterAvaliacao {
 export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { episodioId?: string }> = {
   nome: 'submeterAvaliacaoUHD',
   entrada: z.object({
-    candidato: candidatoSchema,
+    candidatoId: z.string(),
     rascunho: rascunhoSchema,
     equipaRecomendadaId: z.string().optional(),
   }) as unknown as z.ZodType<EntradaSubmeterAvaliacao>,
   tipo: 'intencao',
   permitido: (perfil) => permitirClinico(perfil),
-  executar(estado, { candidato, rascunho, equipaRecomendadaId }, ctx) {
+  executar(estado, { candidatoId, rascunho, equipaRecomendadaId }, ctx) {
+    const candidato = estado.candidatos.find((c) => c.id === candidatoId);
+    if (!candidato) throw new ErroComando('nao_encontrado', `Candidato ${candidatoId} não encontrado.`);
     const perfilAtivo = ctx.perfil;
     const camasOcupadas = estado.episodios.filter((e) => e.estado !== 'alta_concluida').length;
     const validacao = validarRascunhoAvaliacaoUHD(rascunho, Math.max(0, CAPACIDADE_MAX_CAMAS - camasOcupadas));

@@ -363,7 +363,7 @@ export function gerarCandidatoHL7(contador: number, agora: Date = new Date()): C
     ...tpl,
     id: `cand-hl7-${now.getTime()}-${contador}`,
     processo: proc,
-    hl7Timestamp: now.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }),
+    hl7Timestamp: now.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' }),
     hl7Raw,
     estadoTriagem: 'pendente',
   };

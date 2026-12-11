@@ -115,9 +115,12 @@ test('indicadores: kmPoupadosHoje = 14.6 grava/carrega e atualiza; outro dia com
   const bd = await criarBaseTeste();
   try {
     assert.equal(await carregarKmPoupados(bd.db, AGORA_TESTE), 0);
-    await gravarKmPoupados(bd.db, 14.6, ctx);
+    await gravarKmPoupados(bd.db, 0, 14.6, ctx);
     assert.equal(await carregarKmPoupados(bd.db, AGORA_TESTE), 14.6);
-    await gravarKmPoupados(bd.db, 17.3, ctx);
+    await gravarKmPoupados(bd.db, 14.6, 17.3, ctx);
+    await assert.rejects(gravarKmPoupados(bd.db, 14.6, 20, ctx), ConflitoVersaoError);
+    await assert.rejects(gravarKmPoupados(bd.db, 0, 20, ctx), ConflitoVersaoError);
+    assert.equal(await carregarKmPoupados(bd.db, AGORA_TESTE), 17.3);
     assert.equal(await carregarKmPoupados(bd.db, AGORA_TESTE), 17.3);
     assert.equal(await carregarKmPoupados(bd.db, OUTRO_DIA.agora), 0);
   } finally {

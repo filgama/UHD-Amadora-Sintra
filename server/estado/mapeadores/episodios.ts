@@ -102,23 +102,22 @@ export async function carregarEpisodios(tx: Tx, agora: Date): Promise<EpisodioUH
     .orderBy(asc(episodiosUhd.ordemInsercao));
   if (linhas.length === 0) return [];
   const ids = linhas.map((l) => l.e.id);
-  const [fichas, procs, prescs, notas, vis, sinais] = await Promise.all([
-    tx.select().from(fichasSobrevivencia).where(inArray(fichasSobrevivencia.episodioId, ids)),
-    tx.select().from(episodioProcedimentos).where(inArray(episodioProcedimentos.episodioId, ids)).orderBy(asc(episodioProcedimentos.ordem)),
-    tx
-      .selectDistinctOn([prescricoes.episodioId])
-      .from(prescricoes)
-      .where(inArray(prescricoes.episodioId, ids))
-      .orderBy(prescricoes.episodioId, desc(prescricoes.versao)),
-    tx.select().from(notasEvolucao).where(inArray(notasEvolucao.episodioId, ids)).orderBy(asc(notasEvolucao.ordem)),
-    // última visita até hoje por episódio: se não for de hoje, só serve para a posição na rota
-    tx
-      .selectDistinctOn([visitas.episodioId])
-      .from(visitas)
-      .where(and(inArray(visitas.episodioId, ids), lte(visitas.data, hoje)))
-      .orderBy(visitas.episodioId, desc(visitas.data)),
-    ultimosSinaisEpisodios(tx, ids),
-  ]);
+  // Sequencial: uma transação usa uma só ligação.
+  const fichas = await tx.select().from(fichasSobrevivencia).where(inArray(fichasSobrevivencia.episodioId, ids));
+  const procs = await tx.select().from(episodioProcedimentos).where(inArray(episodioProcedimentos.episodioId, ids)).orderBy(asc(episodioProcedimentos.ordem));
+  const prescs = await tx
+    .selectDistinctOn([prescricoes.episodioId])
+    .from(prescricoes)
+    .where(inArray(prescricoes.episodioId, ids))
+    .orderBy(prescricoes.episodioId, desc(prescricoes.versao));
+  const notas = await tx.select().from(notasEvolucao).where(inArray(notasEvolucao.episodioId, ids)).orderBy(asc(notasEvolucao.ordem));
+  // última visita até hoje por episódio: se não for de hoje, só serve para a posição na rota
+  const vis = await tx
+    .selectDistinctOn([visitas.episodioId])
+    .from(visitas)
+    .where(and(inArray(visitas.episodioId, ids), lte(visitas.data, hoje)))
+    .orderBy(visitas.episodioId, desc(visitas.data));
+  const sinais = await ultimosSinaisEpisodios(tx, ids);
   return linhas.map(({ e, d, m }) => {
     const ficha = fichas.find((f) => f.episodioId === e.id);
     const presc = prescs.find((p) => p.episodioId === e.id);

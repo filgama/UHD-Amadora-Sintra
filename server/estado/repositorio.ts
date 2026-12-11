@@ -26,7 +26,7 @@ import { carregarMonitorizacoes, carregarPedidosNaoProgramados, gravarMonitoriza
 import { carregarAuditoriaPolitica, carregarPolitica, gravarEntradaAuditoriaPolitica, gravarPolitica } from './mapeadores/politica';
 import { gravarUtilizadores } from './mapeadores/utilizadores';
 import { estadoSeedDemo, PERFIS_PILOTO } from './seed';
-import { semVersao } from './testeUtil';
+import { semVersao } from './versao';
 
 export function estadoVazio(): EstadoDominio {
   return {
@@ -180,7 +180,7 @@ async function persistir(tx: Tx, antes: EstadoDominio | null, depois: EstadoDomi
   }
 
   await gravarMala(tx, base.malaCheckedIds, depois.malaCheckedIds, ctx);
-  if (!antes || antes.kmPoupadosHoje !== depois.kmPoupadosHoje) await gravarKmPoupados(tx, depois.kmPoupadosHoje, ctx);
+  if (base.kmPoupadosHoje !== depois.kmPoupadosHoje) await gravarKmPoupados(tx, base.kmPoupadosHoje, depois.kmPoupadosHoje, ctx);
   return ids;
 }
 
@@ -214,7 +214,7 @@ export async function reporEstadoDemo(tx: Tx, agora: Date): Promise<void> {
     truncate table doentes, equipas, candidatos_su, episodios_uhd, avaliacoes_uhd, registos_recusa,
       monitorizacoes_visita, pedidos_visita_nao_programada, amostras_biologicas, equipamentos,
       eventos_clinicos, conflitos_sync, politicas_elegibilidade, auditoria_politica, configuracao_it,
-      mala_verificacoes, indicadores_diarios, mensagens_hl7
+      mala_verificacoes, indicadores_diarios, mensagens_hl7, moradas_internamento, sinais_vitais
     cascade`);
   await carregarSeed(tx, agora);
 }

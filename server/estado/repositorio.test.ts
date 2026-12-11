@@ -71,6 +71,13 @@ test('persistirDiferencas: devolve só o id do episódio alterado; novos itens m
     assert.deepEqual(ids.sort(), ['EV-A', 'EV-B']);
     const recarregado = await carregarEstado(bd.db, AGORA_TESTE);
     assert.deepEqual(semVersaoEstado(recarregado), semVersaoEstado(novo));
+
+    const aud = (id: string) => ({ id, versao: 'DGS-HD-2025.2', autorNome: 'A', autorCargo: 'B', timestamp: 'Hoje', resumoAlteracao: id });
+    const comAud = { ...recarregado, auditoriaPolitica: [aud('AUD-2'), aud('AUD-1'), ...recarregado.auditoriaPolitica] };
+    await persistirDiferencas(bd.db, recarregado, comAud, ctx);
+    const final = await carregarEstado(bd.db, AGORA_TESTE);
+    assert.deepEqual(semVersaoEstado(final), semVersaoEstado(comAud));
+    assert.equal(semVersaoEstado(final).auditoriaPolitica[0].versao, 'DGS-HD-2025.2');
   } finally {
     await bd.terminar();
   }
@@ -106,10 +113,34 @@ test('persistirDiferencas: duas transações concorrentes sobre o mesmo episódi
   }
 });
 
+test('persistirDiferencas: kmPoupadosHoje com valor anterior desatualizado → ConflitoVersaoError', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await seedDemoSeVazia(bd.db, AGORA_TESTE);
+    const e = await carregarEstado(bd.db, AGORA_TESTE);
+    await persistirDiferencas(bd.db, e, { ...e, kmPoupadosHoje: e.kmPoupadosHoje + 1 }, ctx);
+    await assert.rejects(persistirDiferencas(bd.db, e, { ...e, kmPoupadosHoje: e.kmPoupadosHoje + 2 }, ctx), ConflitoVersaoError);
+    assert.equal((await carregarEstado(bd.db, AGORA_TESTE)).kmPoupadosHoje, e.kmPoupadosHoje + 1);
+  } finally {
+    await bd.terminar();
+  }
+});
+
 test('reporEstadoDemo: depois de mutações, o estado volta ao seed; utilizadores mantêm-se', async () => {
   const bd = await criarBaseTeste();
   try {
     await seedDemoSeVazia(bd.db, AGORA_TESTE);
+    const contagens = async () =>
+      (
+        await bd.db.execute<{ t: string; n: number }>(sql`
+          select 'doentes' t, count(*)::int n from doentes
+          union all select 'moradas', count(*)::int from moradas_internamento
+          union all select 'sinais', count(*)::int from sinais_vitais
+          union all select 'episodios', count(*)::int from episodios_uhd
+          union all select 'candidatos', count(*)::int from candidatos_su
+          order by 1`)
+      ).rows;
+    const contagensSeed = await contagens();
     const antes = await carregarEstado(bd.db, AGORA_TESTE);
     const depois = {
       ...antes,
@@ -126,6 +157,8 @@ test('reporEstadoDemo: depois de mutações, o estado volta ao seed; utilizadore
     await comTransacao(bd.db, (tx) => reporEstadoDemo(tx, AGORA_TESTE));
     assert.deepEqual(semVersaoEstado(await carregarEstado(bd.db, AGORA_TESTE)), seedEsperado());
     assert.equal((await carregarUtilizadores(bd.db)).length, nUtil);
+    // doentes e moradas são dados de domínio: apagados e recriados pelo seed, sem sobras.
+    assert.deepEqual(await contagens(), contagensSeed);
     assert.equal((await bd.db.execute<{ n: number }>(sql`select count(*)::int as n from doentes`)).rows[0].n > 0, true);
   } finally {
     await bd.terminar();

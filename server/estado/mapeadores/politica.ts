@@ -22,11 +22,10 @@ const TABELA = 'politicas_elegibilidade';
 export async function carregarPolitica(tx: Tx): Promise<PoliticaElegibilidade | null> {
   const [p] = await tx.select().from(politicasElegibilidade).where(eq(politicasElegibilidade.ativa, true));
   if (!p) return null;
-  const [crit, valores, diags] = await Promise.all([
-    tx.select().from(criteriosElegibilidade).where(eq(criteriosElegibilidade.politicaId, p.id)).orderBy(asc(criteriosElegibilidade.ordem)),
-    tx.select().from(criterioValoresPermitidos).where(eq(criterioValoresPermitidos.politicaId, p.id)).orderBy(asc(criterioValoresPermitidos.ordem)),
-    tx.select().from(diagnosticosElegiveis).where(eq(diagnosticosElegiveis.politicaId, p.id)).orderBy(asc(diagnosticosElegiveis.ordem)),
-  ]);
+  // Sequencial: uma transação usa uma só ligação.
+  const crit = await tx.select().from(criteriosElegibilidade).where(eq(criteriosElegibilidade.politicaId, p.id)).orderBy(asc(criteriosElegibilidade.ordem));
+  const valores = await tx.select().from(criterioValoresPermitidos).where(eq(criterioValoresPermitidos.politicaId, p.id)).orderBy(asc(criterioValoresPermitidos.ordem));
+  const diags = await tx.select().from(diagnosticosElegiveis).where(eq(diagnosticosElegiveis.politicaId, p.id)).orderBy(asc(diagnosticosElegiveis.ordem));
   const porCriterio = new Map<string, string[]>();
   for (const v of valores) {
     const lista = porCriterio.get(v.criterioId) ?? [];

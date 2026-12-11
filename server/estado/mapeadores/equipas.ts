@@ -41,11 +41,10 @@ function paraDominio(l: Linha, profissionais: string[], competencias: EquipaTurn
 }
 
 export async function carregarEquipas(tx: Tx, _agora: Date): Promise<EquipaTurno[]> {
-  const [linhas, membros, comps] = await Promise.all([
-    tx.select().from(equipas).orderBy(asc(equipas.ordemInsercao)),
-    tx.select().from(equipaMembros).orderBy(asc(equipaMembros.equipaId), asc(equipaMembros.ordem)),
-    tx.select().from(equipaCompetencias).orderBy(asc(equipaCompetencias.equipaId), asc(equipaCompetencias.ordem)),
-  ]);
+  // Sequencial: uma transação usa uma só ligação.
+  const linhas = await tx.select().from(equipas).orderBy(asc(equipas.ordemInsercao));
+  const membros = await tx.select().from(equipaMembros).orderBy(asc(equipaMembros.equipaId), asc(equipaMembros.ordem));
+  const comps = await tx.select().from(equipaCompetencias).orderBy(asc(equipaCompetencias.equipaId), asc(equipaCompetencias.ordem));
   return linhas.map((l) =>
     paraDominio(
       l,

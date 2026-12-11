@@ -220,13 +220,26 @@ export async function carregarKmPoupados(tx: Tx, agora: Date): Promise<number> {
   return l ? Number(l.km) : 0;
 }
 
-export async function gravarKmPoupados(tx: Tx, km: number, ctx: ContextoGravacao): Promise<void> {
+/**
+ * Compare-and-set: só grava se o valor de hoje ainda for `antes` (0 se ainda não há linha); caso contrário
+ * lança `ConflitoVersaoError` (duas otimizações de rota concorrentes não perdem um incremento).
+ */
+export async function gravarKmPoupados(tx: Tx, antes: number, km: number, ctx: ContextoGravacao): Promise<void> {
+  const data = dataLisboa(ctx.agora);
   const valor = km.toFixed(1);
-  await tx
-    .insert(indicadoresDiarios)
-    .values({ data: dataLisboa(ctx.agora), kmPoupados: valor, atualizadoEm: ctx.agora, atualizadoPor: ctx.utilizadorId })
-    .onConflictDoUpdate({
-      target: indicadoresDiarios.data,
-      set: { kmPoupados: valor, atualizadoEm: ctx.agora, atualizadoPor: ctx.utilizadorId },
-    });
+  const atualizadas = await tx
+    .update(indicadoresDiarios)
+    .set({ kmPoupados: valor, atualizadoEm: ctx.agora, atualizadoPor: ctx.utilizadorId })
+    .where(and(eq(indicadoresDiarios.data, data), eq(indicadoresDiarios.kmPoupados, antes.toFixed(1))))
+    .returning({ data: indicadoresDiarios.data });
+  if (atualizadas.length > 0) return;
+  if (antes === 0) {
+    const inseridas = await tx
+      .insert(indicadoresDiarios)
+      .values({ data, kmPoupados: valor, atualizadoEm: ctx.agora, atualizadoPor: ctx.utilizadorId })
+      .onConflictDoNothing()
+      .returning({ data: indicadoresDiarios.data });
+    if (inseridas.length > 0) return;
+  }
+  throw new ConflitoVersaoError('indicadores_diarios', data);
 }

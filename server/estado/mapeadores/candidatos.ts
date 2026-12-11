@@ -47,12 +47,11 @@ export async function carregarCandidatos(tx: Tx, agora: Date): Promise<Candidato
     .orderBy(asc(candidatosSu.ordemInsercao));
   if (linhas.length === 0) return [];
   const ids = linhas.map((l) => l.c.id);
-  const [procs, valids, hl7, sinais] = await Promise.all([
-    tx.select().from(candidatoProcedimentos).where(inArray(candidatoProcedimentos.candidatoId, ids)).orderBy(asc(candidatoProcedimentos.ordem)),
-    tx.select().from(candidatoValidacoesPersonalizadas).where(inArray(candidatoValidacoesPersonalizadas.candidatoId, ids)).orderBy(asc(candidatoValidacoesPersonalizadas.ordem)),
-    tx.select().from(mensagensHl7).where(inArray(mensagensHl7.candidatoId, ids)),
-    ultimosSinaisCandidatos(tx, ids),
-  ]);
+  // Sequencial: uma transação usa uma só ligação.
+  const procs = await tx.select().from(candidatoProcedimentos).where(inArray(candidatoProcedimentos.candidatoId, ids)).orderBy(asc(candidatoProcedimentos.ordem));
+  const valids = await tx.select().from(candidatoValidacoesPersonalizadas).where(inArray(candidatoValidacoesPersonalizadas.candidatoId, ids)).orderBy(asc(candidatoValidacoesPersonalizadas.ordem));
+  const hl7 = await tx.select().from(mensagensHl7).where(inArray(mensagensHl7.candidatoId, ids));
+  const sinais = await ultimosSinaisCandidatos(tx, ids);
   return linhas.map(({ c, d, m }) => {
     const msg = hl7.find((h) => h.candidatoId === c.id);
     const sv = sinais.get(c.id);

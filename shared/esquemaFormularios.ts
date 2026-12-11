@@ -57,7 +57,7 @@ export const esquemaDadosAvaliacao = z.strictObject({
 
 export type DadosAvaliacao = z.infer<typeof esquemaDadosAvaliacao>;
 
-const membroMonitorizacao = z.strictObject({ nome: z.string(), numeroMecanografico: z.string() });
+const membroMonitorizacao = z.strictObject({ nome: z.string().max(200), numeroMecanografico: z.string().max(200) });
 const equipaMonitorizacao = z.strictObject({
   medico_1: membroMonitorizacao,
   medico_2: membroMonitorizacao,

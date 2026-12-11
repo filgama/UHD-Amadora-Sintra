@@ -63,8 +63,8 @@ test('registarSinaisVitais: crítico gera alerta clínico', () => {
 test('registarAdministracao: evento com basePrescricaoVersao do cliente, prescrição inalterada', () => {
   const s = construirEstadoSeed();
   s.episodios = s.episodios.map((e) => (e.id === 'ep-1' ? { ...e, prescricao: { ...e.prescricao, versao: 3 } } : e));
-  const r = registarAdministracao.executar(s, parse(registarAdministracao, { ...base, episodioId: 'ep-1', nota: 'Dose 1', basePrescricaoVersao: 2 }), ctx);
-  assert.equal(r.estado.eventosLog[0].basePrescricaoVersao, 2);
+  const r = registarAdministracao.executar(s, parse(registarAdministracao, { ...base, episodioId: 'ep-1', nota: 'Dose 1', basePrescricaoVersao: 3 }), ctx);
+  assert.equal(r.estado.eventosLog[0].basePrescricaoVersao, 3);
   assert.deepEqual(ep(r.estado, 'ep-1').prescricao, ep(s, 'ep-1').prescricao);
   assert.throws(
     () => registarAdministracao.executar(s, parse(registarAdministracao, { ...base, episodioId: 'ep-1', nota: 'x', basePrescricaoVersao: 9 }), ctx),
@@ -89,7 +89,7 @@ test('registarAtrasoCascata soma minutos', () => {
 
 test('registarCheckOut: conclui visita e recolhe equipamento', () => {
   const s = construirEstadoSeed();
-  const r = registarCheckOut.executar(s, parse(registarCheckOut, { ...base, episodioId: 'ep-2', notaFinal: 'Tudo bem', acaoEquipamento: 'recolhido_viatura' }), ctx);
+  const r = registarCheckOut.executar(s, parse(registarCheckOut, { ...base, episodioId: 'ep-2', notaFinal: 'Tudo bem', basePrescricaoVersao: 1, acaoEquipamento: 'recolhido_viatura' }), ctx);
   assert.equal(ep(r.estado, 'ep-2').visitaConcluidaHoje, true);
   assert.equal(ep(r.estado, 'ep-2').checkOutAt, HORA_REG);
   assert.equal(ep(r.estado, 'ep-2').notasEvolucao[0], `${HORA_REG} · Tudo bem`);
@@ -167,23 +167,104 @@ test('agendar e resolver pedido não programado', () => {
   assert.throws(() => resolverPedidoNaoProgramado.executar(s, { pedidoId: 'x' }, ctx), (e) => e instanceof ErroComando && e.codigo === 'nao_encontrado');
 });
 
+const eventoPendenteAntigo = (s: EstadoDominio, id = 'ev-old-1') => ({
+  id, episodioId: 'ep-1', equipaId: 'eq-a', tipo: 'administracao_terapeutica' as const, timestamp: '08:00',
+  criadoOffline: true, sincronizado: false, basePrescricaoVersao: 1, payload: {}, resumo: 'Dose',
+});
+const comPrescricao2 = (s: EstadoDominio): EstadoDominio => ({
+  ...s,
+  episodios: s.episodios.map((e) => (e.id === 'ep-1' ? { ...e, prescricao: { ...e.prescricao, versao: 2 } } : e)),
+});
+
 test('sincronizarEventosTerreno: base antiga gera conflito sem alterar prescrição; segunda sync não duplica', () => {
-  let s = construirEstadoSeed();
-  s.episodios = s.episodios.map((e) => (e.id === 'ep-1' ? { ...e, prescricao: { ...e.prescricao, versao: 2 } } : e));
-  s = registarAdministracao.executar(s, parse(registarAdministracao, { ...base, modoAviao: true, estadoRede: 'offline', episodioId: 'ep-1', nota: 'Dose', basePrescricaoVersao: 1 }), ctx).estado;
-  s = registarAtrasoCascata.executar(s, parse(registarAtrasoCascata, { ...base, episodioId: 'ep-1', minutos: 15 }), ctx).estado;
+  let s = comPrescricao2(construirEstadoSeed());
+  s = { ...s, eventosLog: [eventoPendenteAntigo(s), ...s.eventosLog] };
   const prescAntes = ep(s, 'ep-1').prescricao;
   const r1 = sincronizarEventosTerreno.executar(s, {}, ctx);
   assert.equal(r1.estado.conflitos.length, 1);
   assert.equal(r1.estado.conflitos[0].detetadoEm, ctx.agora.toISOString());
-  assert.equal(r1.estado.conflitos[0].resolvido, false);
   assert.deepEqual(ep(r1.estado, 'ep-1').prescricao, prescAntes);
   assert.equal(r1.estado.eventosLog.every((e) => e.sincronizado), true);
-  assert.equal(r1.dados!.totalEnviados, 2);
-  assert.equal(r1.dados!.totalConflitos, 1);
   const r2 = sincronizarEventosTerreno.executar(r1.estado, {}, ctx);
   assert.equal(r2.estado.conflitos.length, 1);
   assert.equal(r2.dados!.totalEnviados, 0);
+});
+
+test('sincronizarEventosTerreno: conflito já existente para o evento não é duplicado', () => {
+  let s = comPrescricao2(construirEstadoSeed());
+  const ev = eventoPendenteAntigo(s);
+  s = { ...s, eventosLog: [ev, ...s.eventosLog] };
+  const existente = {
+    id: `conf-${ev.id}`, episodioId: 'ep-1', nomeDoente: 'x', eventoLocal: { ...ev, sincronizado: true },
+    prescricaoServidor: ep(s, 'ep-1').prescricao, detetadoEm: '2026-12-10T10:00:00.000Z', resolvido: false,
+  };
+  s = { ...s, conflitos: [existente] };
+  const r = sincronizarEventosTerreno.executar(s, {}, ctx);
+  assert.equal(r.estado.conflitos.length, 1);
+  assert.equal(r.estado.conflitos[0].detetadoEm, '2026-12-10T10:00:00.000Z');
+  assert.equal(r.dados!.totalConflitos, 0);
+  assert.equal(r.estado.eventosLog[0].sincronizado, true);
+});
+
+test('sincronizarEventosTerreno: origem automatica usa o prefixo da rede HFF', () => {
+  let s = construirEstadoSeed();
+  s = { ...s, eventosLog: [eventoPendenteAntigo(s), ...s.eventosLog] };
+  const r = sincronizarEventosTerreno.executar(s, parse(sincronizarEventosTerreno, { origem: 'automatica' }), ctx);
+  assert.match(r.mensagem!, /^Rede interna HFF detetada — sincronização automática concluída/);
+  const m = sincronizarEventosTerreno.executar(s, parse(sincronizarEventosTerreno, {}), ctx);
+  assert.match(m.mensagem!, /^Sincronização manual concluída/);
+});
+
+test('administração com base antiga: conflito imediato mesmo com estadoRede rede_hospital_hff', () => {
+  const s = comPrescricao2(construirEstadoSeed());
+  const r = registarAdministracao.executar(s, parse(registarAdministracao, { ...base, estadoRede: 'rede_hospital_hff', episodioId: 'ep-1', nota: 'Dose', basePrescricaoVersao: 1 }), ctx);
+  assert.equal(r.estado.conflitos.length, 1);
+  const ev = r.estado.eventosLog[0];
+  assert.equal(r.estado.conflitos[0].id, `conf-${ev.id}`);
+  assert.equal(r.estado.conflitos[0].detetadoEm, ctx.agora.toISOString());
+  assert.equal(r.estado.conflitos[0].resolvido, false);
+  assert.equal(ev.sincronizado, true);
+  assert.deepEqual(ep(r.estado, 'ep-1').prescricao, ep(s, 'ep-1').prescricao);
+});
+
+test('administração/check-out com base atual: sem conflito, sincronizado', () => {
+  const s = comPrescricao2(construirEstadoSeed());
+  const a = registarAdministracao.executar(s, parse(registarAdministracao, { ...base, modoAviao: true, estadoRede: 'offline', episodioId: 'ep-1', nota: 'Dose', basePrescricaoVersao: 2 }), ctx);
+  assert.equal(a.estado.conflitos.length, 0);
+  assert.equal(a.estado.eventosLog[0].sincronizado, true);
+  assert.equal(a.estado.eventosLog[0].criadoOffline, true);
+  const c = registarCheckOut.executar(s, parse(registarCheckOut, { ...base, episodioId: 'ep-1', notaFinal: 'ok', basePrescricaoVersao: 1 }), ctx);
+  assert.equal(c.estado.conflitos.length, 1);
+  assert.equal(c.estado.eventosLog[0].sincronizado, true);
+  assert.equal(ep(c.estado, 'ep-1').visitaConcluidaHoje, true);
+});
+
+test('basePrescricaoVersao obrigatória; estadoRede e modoAviao obrigatórios', () => {
+  assert.throws(() => registarAdministracao.entrada.parse({ ...base, episodioId: 'ep-1', nota: 'x' }));
+  assert.throws(() => registarCheckOut.entrada.parse({ ...base, episodioId: 'ep-1', notaFinal: 'x' }));
+  assert.throws(() => registarAtrasoCascata.entrada.parse({ registadoEm: REG, episodioId: 'ep-1', minutos: 15 }));
+});
+
+test('sinais vitais fora dos limites fisiológicos rejeitados', () => {
+  const v = { pas: 120, pad: 80, fc: 70, spo2: 97, temp: 36.5, registadoEm: 'Agora' };
+  assert.ok(registarSinaisVitais.entrada.parse({ ...base, episodioId: 'ep-1', vitais: v }));
+  for (const mau of [{ spo2: 150 }, { temp: 80 }, { pas: -1 }, { fc: 999 }, { lactato: 99 }, { pcr: 5000 }, { registadoEm: 'x'.repeat(51) }]) {
+    assert.throws(() => registarSinaisVitais.entrada.parse({ ...base, episodioId: 'ep-1', vitais: { ...v, ...mau } }), JSON.stringify(mau));
+  }
+});
+
+test('registadoEm demasiado antigo (> 72 h) rejeitado', () => {
+  const s = construirEstadoSeed();
+  const antigo = new Date(AGORA_COMANDOS_TESTE.getTime() - 73 * 3600_000).toISOString();
+  assert.throws(() => registarAtrasoCascata.executar(s, parse(registarAtrasoCascata, { ...base, registadoEm: antigo, episodioId: 'ep-1', minutos: 15 }), ctx),
+    (e) => e instanceof ErroComando && e.codigo === 'invalido');
+  const ok = new Date(AGORA_COMANDOS_TESTE.getTime() - 71 * 3600_000).toISOString();
+  assert.ok(registarAtrasoCascata.executar(s, parse(registarAtrasoCascata, { ...base, registadoEm: ok, episodioId: 'ep-1', minutos: 15 }), ctx));
+});
+
+test('ids longos rejeitados e não ecoados em mensagens', () => {
+  assert.throws(() => registarCheckIn.entrada.parse({ ...base, episodioId: 'x'.repeat(101), modo: 'gps_geofence', distanciaMetros: 1 }));
+  assert.throws(() => resolverPedidoNaoProgramado.entrada.parse({ pedidoId: 'x'.repeat(101) }));
 });
 
 test('sincronizar só passa eventos não sincronizados e marca monitorizações', () => {

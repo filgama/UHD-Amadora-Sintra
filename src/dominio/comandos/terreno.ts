@@ -22,15 +22,19 @@ import { horaHHMM } from './tempo';
 /** Fator de trânsito por omissão (o mesmo valor inicial do App). */
 const FATOR_TRANSITO = 1.1;
 const MARGEM_FUTURO_MS = 5 * 60_000;
+const LIMITE_PASSADO_MS = 72 * 3600_000;
+const id100 = z.string().min(1).max(100);
 
 const baseTerreno = {
   /** Instante ISO capturado no clique (preserva a hora real num reenvio offline). */
   registadoEm: z.string().datetime({ offset: true }),
-  estadoRede: z.enum(['offline', '4g_rua', 'rede_hospital_hff']).default('4g_rua'),
-  modoAviao: z.boolean().default(false),
-  /** Versão da prescrição vista pelo cliente no clique; omissão = versão atual. */
+  /** Metadados de auditoria (não decidem a deteção de conflitos). */
+  estadoRede: z.enum(['offline', '4g_rua', 'rede_hospital_hff']),
+  modoAviao: z.boolean(),
+  /** Versão da prescrição vista pelo cliente no clique; omissão = versão atual (só em comandos sem prescrição). */
   basePrescricaoVersao: z.number().int().min(1).optional(),
 };
+const basePrescricaoObrigatoria = z.number().int().min(1);
 
 interface BaseTerreno {
   registadoEm: string;
@@ -47,12 +51,15 @@ function instante(entrada: BaseTerreno, ctx: ContextoComando): Date {
   if (d.getTime() > ctx.agora.getTime() + MARGEM_FUTURO_MS) {
     throw new ErroComando('invalido', 'registadoEm não pode estar no futuro.');
   }
+  if (d.getTime() < ctx.agora.getTime() - LIMITE_PASSADO_MS) {
+    throw new ErroComando('invalido', 'registadoEm demasiado antigo (mais de 72 h).');
+  }
   return d;
 }
 
 function episodioDe(estado: EstadoDominio, id: string): EpisodioUHD {
   const ep = estado.episodios.find((e) => e.id === id);
-  if (!ep) throw new ErroComando('nao_encontrado', `Episódio ${id} não encontrado.`);
+  if (!ep) throw new ErroComando('nao_encontrado', `Episódio ${id.slice(0, 100)} não encontrado.`);
   return ep;
 }
 
@@ -92,6 +99,38 @@ function novoEvento(
   };
 }
 
+/** Evento ligado à prescrição: o comando é o momento em que chega ao HFF, por isso a deteção de conflito corre aqui. */
+function eventoComConflito(
+  estado: EstadoDominio,
+  ep: EpisodioUHD,
+  entrada: BaseTerreno,
+  d: Date,
+  ctx: ContextoComando,
+  tipo: EventoClinicoLog['tipo'],
+  resumo: string,
+  payload: Record<string, unknown>,
+): { evento: EventoClinicoLog; conflitos: EstadoDominio['conflitos'] } {
+  const evento = novoEvento(estado, ep, entrada, d, tipo, resumo, payload, true);
+  const desatualizado = evento.basePrescricaoVersao < ep.prescricao.versao;
+  return {
+    evento,
+    conflitos: desatualizado
+      ? [
+          {
+            id: `conf-${evento.id}`,
+            episodioId: ep.id,
+            nomeDoente: ep.nome,
+            eventoLocal: { ...evento, sincronizado: true },
+            prescricaoServidor: ep.prescricao,
+            detetadoEm: ctx.agora.toISOString(),
+            resolvido: false,
+          },
+          ...estado.conflitos,
+        ]
+      : estado.conflitos,
+  };
+}
+
 const schema = <I>(s: z.ZodType) => s as unknown as z.ZodType<I>;
 
 // --- registarCheckIn ---
@@ -105,7 +144,7 @@ export const registarCheckIn: DefinicaoComando<EntradaCheckIn> = {
   entrada: schema(
     z.object({
       ...baseTerreno,
-      episodioId: z.string(),
+      episodioId: id100,
       modo: z.enum(['gps_geofence', 'manual_override']),
       distanciaMetros: z.number().finite().min(0),
     }),
@@ -141,14 +180,14 @@ export const registarCheckIn: DefinicaoComando<EntradaCheckIn> = {
 
 // --- registarSinaisVitais ---
 const vitaisSchema = z.object({
-  pas: z.number().finite(),
-  pad: z.number().finite(),
-  fc: z.number().finite(),
-  spo2: z.number().finite(),
-  temp: z.number().finite(),
-  lactato: z.number().finite().optional(),
-  pcr: z.number().finite().optional(),
-  registadoEm: z.string(),
+  pas: z.number().min(0).max(300),
+  pad: z.number().min(0).max(300),
+  fc: z.number().min(0).max(300),
+  spo2: z.number().min(0).max(100),
+  temp: z.number().min(25).max(45),
+  lactato: z.number().min(0).max(30).optional(),
+  pcr: z.number().min(0).max(1000).optional(),
+  registadoEm: z.string().max(50),
 });
 export interface EntradaSinaisVitais extends BaseTerreno {
   episodioId: string;
@@ -156,7 +195,7 @@ export interface EntradaSinaisVitais extends BaseTerreno {
 }
 export const registarSinaisVitais: DefinicaoComando<EntradaSinaisVitais> = {
   nome: 'registarSinaisVitais',
-  entrada: schema(z.object({ ...baseTerreno, episodioId: z.string(), vitais: vitaisSchema })),
+  entrada: schema(z.object({ ...baseTerreno, episodioId: id100, vitais: vitaisSchema })),
   tipo: 'intencao',
   permitido,
   executar(estado, entrada, ctx) {
@@ -211,16 +250,16 @@ export interface EntradaAdministracao extends BaseTerreno {
 }
 export const registarAdministracao: DefinicaoComando<EntradaAdministracao> = {
   nome: 'registarAdministracao',
-  entrada: schema(z.object({ ...baseTerreno, episodioId: z.string(), nota: z.string().max(2000) })),
+  entrada: schema(z.object({ ...baseTerreno, basePrescricaoVersao: basePrescricaoObrigatoria, episodioId: id100, nota: z.string().max(2000) })),
   tipo: 'intencao',
   permitido,
   executar(estado, entrada, ctx) {
     const d = instante(entrada, ctx);
     const ep = episodioDe(estado, entrada.episodioId);
-    const ev = novoEvento(estado, ep, entrada, d, 'administracao_terapeutica', entrada.nota, {
+    const { evento, conflitos } = eventoComConflito(estado, ep, entrada, d, ctx, 'administracao_terapeutica', entrada.nota, {
       nota: entrada.nota,
     });
-    return { estado: { ...estado, eventosLog: [ev, ...estado.eventosLog] } };
+    return { estado: { ...estado, conflitos, eventosLog: [evento, ...estado.eventosLog] } };
   },
 };
 
@@ -235,7 +274,7 @@ export const registarColheitaSangue: DefinicaoComando<EntradaColheita> = {
   entrada: schema(
     z.object({
       ...baseTerreno,
-      episodioId: z.string(),
+      episodioId: id100,
       tipoAnalise: z.string().min(1).max(200),
       refrigerada: z.boolean(),
     }),
@@ -285,7 +324,7 @@ export const registarAtrasoCascata: DefinicaoComando<EntradaAtraso> = {
   entrada: schema(
     z.object({
       ...baseTerreno,
-      episodioId: z.string(),
+      episodioId: id100,
       minutos: z.union([z.literal(15), z.literal(30), z.literal(60)]),
     }),
   ),
@@ -326,7 +365,8 @@ export const registarCheckOut: DefinicaoComando<EntradaCheckOut> = {
   entrada: schema(
     z.object({
       ...baseTerreno,
-      episodioId: z.string(),
+      basePrescricaoVersao: basePrescricaoObrigatoria,
+      episodioId: id100,
       notaFinal: z.string().max(2000),
       acaoEquipamento: z.enum(['recolhido_viatura', 'recolha_posterior']).optional(),
     }),
@@ -337,7 +377,7 @@ export const registarCheckOut: DefinicaoComando<EntradaCheckOut> = {
     const d = instante(entrada, ctx);
     const ep = episodioDe(estado, entrada.episodioId);
     const hora = horaHHMM(d);
-    const ev = novoEvento(estado, ep, entrada, d, 'check_out', `Check-out concluído: ${entrada.notaFinal}`, {
+    const { evento: ev, conflitos } = eventoComConflito(estado, ep, entrada, d, ctx, 'check_out', `Check-out concluído: ${entrada.notaFinal}`, {
       notaFinal: entrada.notaFinal,
       acaoEquipamento: entrada.acaoEquipamento,
     });
@@ -363,6 +403,7 @@ export const registarCheckOut: DefinicaoComando<EntradaCheckOut> = {
                   : eqp,
               )
             : estado.equipamentos,
+        conflitos,
         eventosLog: [ev, ...estado.eventosLog],
       },
     };
@@ -380,7 +421,7 @@ export const registarMonitorizacaoVisita: DefinicaoComando<EntradaMonitorizacao,
   entrada: schema(
     z.object({
       ...baseTerreno,
-      episodioId: z.string(),
+      episodioId: id100,
       contextoOrigem: z.enum(['terreno', 'camas_virtuais']),
       dados: esquemaDadosMonitorizacao.refine((v) => v.observacoes.length <= MAX_OBSERVACOES_MONITORIZACAO, {
         message: `Observações excedem ${MAX_OBSERVACOES_MONITORIZACAO} caracteres.`,
@@ -491,15 +532,15 @@ export const registarMonitorizacaoVisita: DefinicaoComando<EntradaMonitorizacao,
 // --- agendarVisitaNaoProgramada ---
 export const agendarVisitaNaoProgramada: DefinicaoComando<{ pedidoId: string }> = {
   nome: 'agendarVisitaNaoProgramada',
-  entrada: z.object({ pedidoId: z.string() }),
+  entrada: z.object({ pedidoId: id100 }),
   tipo: 'intencao',
   permitido,
   executar(estado, { pedidoId }, ctx) {
     const pedido = estado.pedidosNaoProgramados.find((p) => p.id === pedidoId);
-    if (!pedido) throw new ErroComando('nao_encontrado', `Pedido ${pedidoId} não encontrado.`);
+    if (!pedido) throw new ErroComando('nao_encontrado', `Pedido ${pedidoId.slice(0, 100)} não encontrado.`);
     episodioDe(estado, pedido.episodioId);
     if (!estado.equipas.some((q) => q.id === pedido.equipaSugeridaId)) {
-      throw new ErroComando('nao_encontrado', `Equipa ${pedido.equipaSugeridaId} não encontrada.`);
+      throw new ErroComando('nao_encontrado', `Equipa ${pedido.equipaSugeridaId.slice(0, 100)} não encontrada.`);
     }
     const hora = horaHHMM(ctx.agora);
     const maxOrdem = estado.episodios
@@ -537,12 +578,12 @@ export const agendarVisitaNaoProgramada: DefinicaoComando<{ pedidoId: string }> 
 // --- resolverPedidoNaoProgramado ---
 export const resolverPedidoNaoProgramado: DefinicaoComando<{ pedidoId: string }> = {
   nome: 'resolverPedidoNaoProgramado',
-  entrada: z.object({ pedidoId: z.string() }),
+  entrada: z.object({ pedidoId: id100 }),
   tipo: 'intencao',
   permitido,
   executar(estado, { pedidoId }) {
     const pedido = estado.pedidosNaoProgramados.find((p) => p.id === pedidoId);
-    if (!pedido) throw new ErroComando('nao_encontrado', `Pedido ${pedidoId} não encontrado.`);
+    if (!pedido) throw new ErroComando('nao_encontrado', `Pedido ${pedidoId.slice(0, 100)} não encontrado.`);
     episodioDe(estado, pedido.episodioId);
     return {
       estado: {
@@ -565,12 +606,12 @@ export interface ResumoSincronizacao {
   totalConflitos: number;
   totalSemConflito: number;
 }
-export const sincronizarEventosTerreno: DefinicaoComando<Record<string, never>, ResumoSincronizacao> = {
+export const sincronizarEventosTerreno: DefinicaoComando<{ origem?: 'manual' | 'automatica' }, ResumoSincronizacao> = {
   nome: 'sincronizarEventosTerreno',
-  entrada: schema(z.object({}).strict()),
+  entrada: schema(z.object({ origem: z.enum(['manual', 'automatica']).optional() }).strict()),
   tipo: 'intencao',
   permitido,
-  executar(estado, _entrada, ctx) {
+  executar(estado, entrada, ctx) {
     const pendentes = estado.eventosLog.filter((e) => !e.sincronizado);
     if (pendentes.length === 0) {
       return { estado, dados: { totalEnviados: 0, totalConflitos: 0, totalSemConflito: 0 } };
@@ -584,7 +625,10 @@ export const sincronizarEventosTerreno: DefinicaoComando<Record<string, never>, 
     const totalEnviados = res.eventosSincronizados.length;
     const totalConflitos = novosConflitos.length;
     const totalSemConflito = Math.max(0, totalEnviados - totalConflitos);
-    const prefixo = 'Sincronização manual concluída';
+    const prefixo =
+      entrada.origem === 'automatica'
+        ? 'Rede interna HFF detetada — sincronização automática concluída'
+        : 'Sincronização manual concluída';
     return {
       estado: {
         ...estado,

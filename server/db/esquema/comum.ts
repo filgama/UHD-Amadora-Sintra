@@ -14,6 +14,8 @@ export const competenciaClinica = pgEnum('competencia_clinica', [
   'assistente_social',
 ]);
 
+export const sexoDoente = pgEnum('sexo_doente', ['M', 'F']);
+
 export const chavePrimaria = () => text('id').primaryKey().default(sql`gen_random_uuid()::text`);
 
 /** Colunas comuns às tabelas editáveis. `utilizadorId` aponta para `utilizadores.id`. */

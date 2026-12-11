@@ -14,11 +14,7 @@ test('equipas: seed grava e carrega sem perdas (ordem dos profissionais preserva
     for (const e of SEED_EQUIPAS) await gravarEquipa(bd.db, undefined, e, ctx);
     const carregadas = await carregarEquipas(bd.db, AGORA_TESTE);
     assert.ok(carregadas.every((e) => e.versao === 1));
-    const porId = new Map(carregadas.map((e) => [e.id, e]));
-    assert.deepEqual(
-      semVersao(SEED_EQUIPAS.map((e) => porId.get(e.id))),
-      SEED_EQUIPAS
-    );
+    assert.deepEqual(semVersao(carregadas), SEED_EQUIPAS);
   } finally {
     await bd.terminar();
   }

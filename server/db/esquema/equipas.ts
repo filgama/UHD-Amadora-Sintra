@@ -1,4 +1,4 @@
-import { boolean, check, doublePrecision, index, integer, pgEnum, pgTable, primaryKey, text, time } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, doublePrecision, index, integer, pgEnum, pgTable, primaryKey, text, time } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { utilizadores } from './acesso';
 import { chavePrimaria, colunasAuditoria, competenciaClinica } from './comum';
@@ -9,6 +9,7 @@ export const equipas = pgTable(
   'equipas',
   {
     id: chavePrimaria(),
+    ordemInsercao: bigint('ordem_insercao', { mode: 'number' }).generatedAlwaysAsIdentity().notNull(),
     nome: text('nome').notNull(),
     viatura: text('viatura').notNull(),
     turno: turnoEquipa('turno').notNull(),

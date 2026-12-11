@@ -22,6 +22,13 @@
       "when": 1796998024586,
       "tag": "0002_equipas",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796998244547,
+      "tag": "0003_doentes_candidatos",
+      "breakpoints": true
     }
   ]
 }

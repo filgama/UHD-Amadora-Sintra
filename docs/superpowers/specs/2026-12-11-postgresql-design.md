@@ -11,7 +11,7 @@ Para isso precisa de uma base de dados "como deve ser": PostgreSQL, com um model
 ## 2. Objetivos, não-objetivos e anti-objetivos
 
 **Objetivos**
-- PostgreSQL com modelo **totalmente relacional** (opção A, escolhida pelo utilizador): cada campo dos formulários é uma coluna com tipo e restrições; listas e relações em tabelas próprias.
+- PostgreSQL com modelo **híbrido** (opção B): as entidades centrais (doentes, candidatos, episódios, equipas, prescrições, visitas, logística, recusas, eventos, política, configuração) são totalmente relacionais; o conteúdo dos formulários HFF (avaliação e monitorização) fica em `JSONB`, com os campos de pesquisa e indicadores em colunas próprias, validação na API e uma vista SQL por formulário para exportação.
 - API Node/Express no mesmo repositório; o browser deixa de ser a fonte de verdade.
 - Vários utilizadores em simultâneo sem se sobreporem (controlo de versão por registo).
 - Dados **fictícios** nesta fase (os seeds atuais carregados na base), mas modelo e API **preparados para dados reais**: dados do doente normalizados, permissões aplicadas no servidor, registo de acessos.
@@ -26,7 +26,7 @@ Para isso precisa de uma base de dados "como deve ser": PostgreSQL, com um model
 - Remover ou redesenhar funcionalidades existentes.
 
 **Anti-objetivos (seria um fracasso mesmo que funcionasse)**
-- Guardar formulários ou entidades como blocos JSON (era a opção C, e em grande parte a B). A única exceção aceite é o `payload` dos eventos clínicos (ver §5.6).
+- Guardar entidades centrais ou o estado inteiro como blocos JSON (opção C). Só são `JSONB`: o conteúdo dos formulários HFF (`avaliacoes_uhd.dados`, `monitorizacoes_visita.dados`) e o `payload` dos eventos clínicos (ver §5.6).
 - Um utilizador apagar silenciosamente o trabalho de outro ao gravar.
 - Permissões verificadas só no ecrã: tudo o que o RBAC proíbe tem de ser recusado pela API.
 - Dados identificativos do doente duplicados por várias tabelas.
@@ -42,11 +42,11 @@ Para isso precisa de uma base de dados "como deve ser": PostgreSQL, com um model
 
 | | Abordagem | Contrapartidas |
 |---|---|---|
-| **A (escolhida)** | Modelo totalmente relacional: cada campo é uma coluna, listas e relações em tabelas, API por entidade/ação. | A base garante qualidade e relações; integra diretamente com BI/Mirth; proteção campo a campo. Custo: cada alteração a um formulário exige uma migração; mais trabalho inicial. |
-| B | Entidades centrais em colunas, conteúdo dos formulários em `JSONB`, validação na API, vistas SQL por formulário. | Formulários evoluem sem migrações; a garantia de qualidade fica na API e não na base. |
+| A | Modelo totalmente relacional: cada campo é uma coluna, listas e relações em tabelas, API por entidade/ação. | A base garante qualidade e relações; integra diretamente com BI/Mirth; proteção campo a campo. Custo: cada alteração a um formulário exige uma migração; mais trabalho inicial. |
+| **B (escolhida)** | Entidades centrais em colunas, conteúdo dos formulários em `JSONB`, validação na API, vistas SQL por formulário. | Formulários evoluem sem migrações; a garantia de qualidade fica na API e não na base. |
 | C | Estado inteiro num único bloco JSON. | Rápido, mas não aguenta escritas concorrentes nem dados reais. Descartada. |
 
-O utilizador escolheu a **A** depois de comparar as vantagens: a base de dados é a garantia de qualidade e estrutura, não a aplicação.
+O utilizador começou por escolher a **A**. Depois de implementadas as entidades centrais (Tarefas 1–6), mudou para a **B** nos formulários: os campos dos formulários vão mudar com frequência e a prioridade é poder alterá-los sem migrações, mantendo desempenho, estabilidade e exportação fácil dos dados. As entidades centrais já construídas mantêm-se relacionais (coincidem com a B).
 
 ## 5. Desenho
 
@@ -112,12 +112,11 @@ Browser (React, Vite)  ──HTTP /api──►  Servidor Node/Express  ──�
 - `conflitos_sync` — `evento_id`, `prescricao_servidor_id`, detetado em, resolvido, resolução (enum).
 
 **Formulários HFF**
-- `avaliacoes_uhd` — uma coluna por campo do formulário oficial (`RascunhoAvaliacaoUHD`): tipo, data do consentimento, contacto, cuidador (não aplicável/autónomo, nome, parentesco, telefone, telemóvel), habitabilidade e justificação, morada decomposta (rua, número/andar, freguesia/CP, ponto de referência), exequibilidade (terapêutica, MCDTs, articulação, dispositivos, cada um com justificação), estabilidade clínica, admissão, data de transferência, transporte, observações; avaliador médico e enfermeiro (nome e nº mecanográfico como registo histórico, mais `utilizador_id` opcional); `candidato_id`, `episodio_id`, registado por/em. As regras condicionais do HFF (9 campos obrigatórios quando a admissão é "Sim") ficam como `CHECK` na tabela, além da validação na API.
-- `avaliacao_motivos_incumprimento` — (`avaliacao_id`, `motivo`) → catálogo dos 11 motivos.
-- `registos_recusa` + `recusa_motivos` — recusa, candidato/avaliação de origem, freguesia, texto de "outros", data.
-- `monitorizacoes_visita` — cabeçalho (episódio, contexto de origem, autor, criado offline, sincronizado, observações ≤ 1500), colunas da componente presencial (modalidade, chegada, saída, escalão de deslocação, tipo de equipa) e da telefónica (origem, data/hora, nível de prevenção P1–P4, tipo de equipa). As regras P1–P4 e de ordem temporal ficam como `CHECK`.
-- `monitorizacao_membros` — (`monitorizacao_id`, `componente` presencial/telefónica, `slot`) único, nome, nº mecanográfico.
+- `avaliacoes_uhd` — colunas próprias para o que se pesquisa e conta: `candidato_id`, `episodio_id`, `processo`/`nome_doente`/`diagnostico` (registo histórico da decisão), tipo de avaliação, admissão (sim/não), data de transferência prevista, avaliador médico e enfermeiro (nome e nº mecanográfico), registado por/em, `versao`. Todo o restante conteúdo do formulário (`RascunhoAvaliacaoUHD`: consentimento, contacto, cuidador, habitabilidade, morada decomposta, exequibilidade e justificações, estabilidade clínica, transporte, motivos de incumprimento, observações) fica em `dados jsonb not null` (`CHECK jsonb_typeof(dados) = 'object'`). As regras do HFF são validadas na API com `validarRascunhoAvaliacaoUHD` e o formato de `dados` com um esquema zod.
+- `registos_recusa` + `recusa_motivos` — recusa, candidato/avaliação de origem, freguesia, texto de "outros", data (relacionais: alimentam os indicadores de recusa).
+- `monitorizacoes_visita` — colunas próprias: episódio, contexto de origem, autor (nome e nº mecanográfico), registado em, criado offline, sincronizado, inclui presencial, inclui telefónica, nível de prevenção (P1–P4), `versao`. O restante (horas, deslocação, tipo de equipa, membros da equipa por slot, origem telefónica, observações) fica em `dados jsonb not null`. Validação na API com `validarRascunhoMonitorizacao` e esquema zod.
 - `pedidos_visita_nao_programada` — episódio, monitorização de origem, nível (P2/P4), competência, equipa sugerida, tempo estimado, motivo, estado.
+- **Vistas para exportação:** `v_avaliacoes_uhd` e `v_monitorizacoes` mostram cada formulário como tabela normal, uma coluna por campo (extraída do `JSONB`), para Excel/Power BI. Um campo novo no formulário só exige acrescentar uma linha à vista (migração SQL simples), nunca alterar tabelas.
 
 **Política e configuração**
 - `politicas_elegibilidade` — `policy_id`, nome, norma de referência, versão, ativa, autor, data. Cada publicação cria uma nova versão (histórico completo).
@@ -173,7 +172,7 @@ Browser (React, Vite)  ──HTTP /api──►  Servidor Node/Express  ──�
 ## 6. Decisões tomadas pelo utilizador
 - PostgreSQL, instalado com Docker; ligação configurável para um PostgreSQL existente.
 - Dados fictícios nesta fase, preparado para dados reais.
-- Modelo totalmente relacional (opção A).
+- Modelo híbrido (opção B): entidades centrais relacionais; formulários HFF em `JSONB` com colunas de pesquisa, validação na API e vistas de exportação (mudança da A para a B depois das Tarefas 1–6).
 - Vários utilizadores em simultâneo.
 
 ## 7. Decisões minhas (a confirmar na leitura)

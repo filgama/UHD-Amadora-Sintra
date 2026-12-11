@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Substituir o `localStorage` por PostgreSQL com modelo totalmente relacional, uma API Express com sessões e RBAC no servidor, e instalação por Docker, mantendo as vistas atuais.
+**Goal:** Substituir o `localStorage` por PostgreSQL com modelo híbrido (entidades centrais relacionais, conteúdo dos formulários HFF em `JSONB`), uma API Express com sessões e RBAC no servidor, e instalação por Docker, mantendo as vistas atuais.
 
 **Architecture:** O estado continua a ter a forma `EstadoDominio` (o atual `PersistedState`). Cada handler do `App.tsx` que altera dados é extraído para um **comando puro** `(estado, entrada, ctx) => resultado` em `src/dominio/comandos/`. O servidor executa o mesmo comando numa transação: carrega o estado das tabelas, aplica o comando e grava apenas as entidades alteradas, com verificação de `versao` por linha. O frontend lê `GET /api/estado` (com polling a 20 s) e envia `POST /api/comandos/:nome`.
 
@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Modelo totalmente relacional; única coluna JSON permitida: `eventos_clinicos.payload jsonb`.
+- Entidades centrais totalmente relacionais. Colunas JSON permitidas só: `eventos_clinicos.payload`, `avaliacoes_uhd.dados`, `monitorizacoes_visita.dados` (todas `jsonb not null` com `CHECK jsonb_typeof(...) = 'object'`) e `sessoes.sess` (gerida pela biblioteca).
 - Chaves primárias `text` com `default gen_random_uuid()::text`; os seeds mantêm os IDs atuais.
 - Tabelas e colunas em `snake_case` português; a API devolve o `camelCase` de `src/types/uhd.ts`.
 - Tabelas editáveis têm `versao integer not null default 1`, `criado_em`, `atualizado_em` (`timestamptz default now()`), `criado_por`, `atualizado_por` (FK `utilizadores.id`, nulos permitidos para o seed).
@@ -29,7 +29,7 @@
 
 1. **Dois utilizadores a gravar o mesmo registo ao mesmo tempo:** comandos de intenção são repetidos automaticamente sobre o estado novo (até 3 vezes); comandos que enviam um registo editado com `versao` antiga recebem `409` e o ecrã avisa e recarrega. Testes nas Tasks 11 e 14.
 2. **Comando repetido após falha de rede no Modo Terreno** (o cliente reenvia o mesmo pedido): não pode duplicar check-ins, sinais vitais ou monitorizações. Idempotência por `idComando` (tabela `comandos_processados`). Testes nas Tasks 14 e 16.
-3. **Pedido feito diretamente à API sem passar pelo ecrã** (avaliação com admissão "sim" e campos em falta, observações com 1501 caracteres, perfil Informática a registar sinais vitais): deve dar `400`/`403`, nunca `500` nem gravação. Testes nas Tasks 7, 8 e 14.
+3. **Pedido feito diretamente à API sem passar pelo ecrã** (avaliação com admissão "sim" e campos em falta, observações com 1501 caracteres, perfil Informática a registar sinais vitais): deve dar `400`/`403`, nunca `500` nem gravação. Testes nas Tasks 13a, 13b e 14.
 4. **Reinício do contentor com a base já preenchida:** migrações idempotentes e seed só com base vazia; nada duplicado. Teste na Task 11 e verificação na Task 17.
 5. **Sessão expirada a meio de um formulário:** a API responde `401`, o ecrã mostra o desbloqueio sem perder o rascunho e o comando pode ser repetido depois. Teste de API na Task 12, verificação manual na Task 15.
 
@@ -181,15 +181,20 @@ test('<agregado>: update com versao antiga lança ConflitoVersaoError', ...);
 
 ### Task 7: Avaliações UHD e recusas
 
-- Tabelas `avaliacoes_uhd` (uma coluna por campo de `RascunhoAvaliacaoUHD` exceto `origemAutopreenchimento`; avaliador médico/enfermeiro como nome + nº mecanográfico + `utilizador_id` nulo), `avaliacao_motivos_incumprimento`, `registos_recusa`, `recusa_motivos`.
-- `CHECK` que reproduzem `validarRascunhoAvaliacaoUHD`: quando `admissao_uhd = 'sim'`, os 9 campos obrigatórios não nulos (ler a lista exata em `src/engine/uhdAssessment.ts:391-490`); justificações ≤ 1500; observações ≤ 2000; `outro_tipo_transporte` obrigatório quando `tipo_transporte = 'outro'`.
-- [ ] Testes do padrão com `SEED_AVALIACOES_UHD_INICIAIS` e `SEED_RECUSAS` (normalizadas com `normalizarRegistoRecusa`); mais: avaliação `admissao_uhd='sim'` sem `data_transferencia_prevista` → `23514`; justificação com 1501 caracteres → `23514`, com 1500 → grava; motivo inexistente → `23503`. → commit "feat(db): avaliações UHD e recusas".
+- Tabela `avaliacoes_uhd` com colunas próprias: `candidato_id` (texto, sem FK: os seeds usam ids que não são candidatos), `episodio_id` (FK nula), `processo`, `nome_doente`, `diagnostico` (registo histórico da decisão), `tipo_avaliacao`, `admissao_uhd`, `data_transferencia_prevista date`, avaliador médico e enfermeiro (nome, nº mecanográfico, `utilizador_id` nulo), `registado_por_nome`, `registado_por_mecanografico`, `registado_em_rotulo`, `ordem_insercao` identity, colunas de auditoria e `versao`; e `dados jsonb not null` com todos os restantes campos de `RegistoAvaliacaoUHD` (incluindo `motivosIncumprimento` e `outrosMotivosTexto`).
+- `server/estado/mapeadores/esquemaFormularios.ts`: `esquemaDadosAvaliacao` (zod) para o conteúdo de `dados`; `gravarAvaliacao` valida com ele antes de escrever e `carregarAvaliacoes` valida ao ler (dados corrompidos → erro explícito).
+- `registos_recusa` e `recusa_motivos` mantêm-se relacionais (já implementados).
+- Vista `v_avaliacoes_uhd`: uma linha por avaliação, colunas próprias + uma coluna por campo de `dados` (texto/data/booleano com o tipo certo; motivos como texto separado por `; `).
+- Remover a versão anterior desta tarefa (uma coluna por campo, `avaliacao_motivos_incumprimento`, `CHECK` do HFF) através de uma nova migração; a validação HFF passa para a API (Task 13a/14).
+- [ ] Testes: round-trip de `SEED_AVALIACOES_UHD_INICIAIS` e `SEED_RECUSAS` (normalizadas) exatos e por ordem; `ConflitoVersaoError`; `dados` com campo de tipo errado → `gravarAvaliacao` lança erro de validação e nada é gravado; `insert` direto com `dados = '[]'` → `23514`; `v_avaliacoes_uhd` devolve as 2 avaliações do seed com `cuidador_nome` e `motivos_incumprimento` iguais aos do seed; motivo de recusa inexistente → `23503`. → commit "refactor(db): avaliações UHD com conteúdo em JSONB e vista de exportação".
 
 ### Task 8: Monitorizações de visita e pedidos não programados
 
-- Tabelas `monitorizacoes_visita` (cabeçalho + colunas `p_*` presencial e `t_*` telefónica), `monitorizacao_membros` (`unique(monitorizacao_id, componente, slot)`), `pedidos_visita_nao_programada`.
-- `CHECK` que reproduzem `validarRascunhoMonitorizacao` (`src/engine/visitMonitoring.ts:357-475`): pelo menos uma componente; saída posterior à chegada; regra condicional P1–P4; observações ≤ 1500.
-- [ ] Testes do padrão com `SEED_MONITORIZACOES_INICIAIS`; mais: observações com 1501 → `23514`; saída antes da chegada → `23514`; nenhuma componente → `23514`. → commit "feat(db): monitorizações de visita".
+- Tabela `monitorizacoes_visita` com colunas próprias: `episodio_id` (FK), `contexto_origem`, `autor_nome`, `autor_numero_mecanografico`, `registado_em`, `criado_offline`, `sincronizado`, `inclui_presencial`, `inclui_telefonica`, `nivel_prevencao` (enum P1–P4, nulo), `ordem_insercao` identity, auditoria, `versao`; e `dados jsonb not null` com `presencial`, `telefonica` (incluindo os slots da equipa) e `observacoes`. `nomeDoente` deriva do episódio → doente.
+- `esquemaDadosMonitorizacao` (zod) em `esquemaFormularios.ts`, usado ao gravar e ao ler.
+- `pedidos_visita_nao_programada` relacional (episódio, monitorização, nível P2/P4, competência, equipa sugerida, tempo estimado, motivo, estado, `ordem_insercao`).
+- Vista `v_monitorizacoes`: uma linha por monitorização, colunas próprias + campos de `dados` (chegada/saída, escalão, tipo de equipa, nome e nº de cada slot, origem telefónica, observações).
+- [ ] Testes: round-trip de `SEED_MONITORIZACOES_INICIAIS` exato e por ordem; `ConflitoVersaoError`; `dados` inválido → erro de validação sem gravar; `v_monitorizacoes` devolve as linhas do seed com `observacoes` e `nivel_prevencao` corretos; round-trip de um pedido não programado. → commit "feat(db): monitorizações de visita".
 
 ### Task 9: Eventos clínicos e conflitos de sincronização
 

@@ -82,6 +82,31 @@ test('monitorizações: dados inválidos → erro de validação e nada gravado'
   }
 });
 
+test('monitorizações: data/hora fora do formato (10/12/2026, 25:99, 30 de fevereiro) → erro de validação e nada gravado', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await preparar(bd.db);
+    const base = SEED_MONITORIZACOES_INICIAIS[0];
+    const com = (campo: string, valor: string) => ({ ...base, presencial: { ...base.presencial!, [campo]: valor } });
+    for (const [campo, valor] of [
+      ['chegadaData', '10/12/2026'],
+      ['saidaData', '2026-02-30'],
+      ['chegadaHora', '25:99'],
+      ['saidaHora', '9:5'],
+    ]) {
+      await assert.rejects(gravarMonitorizacao(bd.db, undefined, com(campo, valor), ctx), (e) => e instanceof ZodError);
+    }
+    const tel = SEED_MONITORIZACOES_INICIAIS[1];
+    await assert.rejects(
+      gravarMonitorizacao(bd.db, undefined, { ...tel, telefonica: { ...tel.telefonica!, horaAvaliacao: '24:00' } }, ctx),
+      (e) => e instanceof ZodError
+    );
+    assert.equal((await carregarMonitorizacoes(bd.db, AGORA_TESTE)).length, 0);
+  } finally {
+    await bd.terminar();
+  }
+});
+
 test('monitorizações: dados corrompidos na base → carregar lança; dados = [] → 23514; episódio inexistente → 23503', async () => {
   const bd = await criarBaseTeste();
   try {

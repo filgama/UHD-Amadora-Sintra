@@ -79,6 +79,18 @@ test('avaliações: dados com campo de tipo errado → erro de validação e nad
   }
 });
 
+test('avaliações: dataConsentimentoInformado inválida → erro de validação e nada gravado', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await preparar(bd.db);
+    const mau = { ...SEED_AVALIACOES_UHD_INICIAIS[0], dataConsentimentoInformado: '10/12/2026' };
+    await assert.rejects(gravarAvaliacao(bd.db, undefined, mau, ctx), (e) => e instanceof ZodError);
+    assert.equal((await carregarAvaliacoes(bd.db, AGORA_TESTE)).length, 0);
+  } finally {
+    await bd.terminar();
+  }
+});
+
 test('avaliações: dados corrompidos na base → carregarAvaliacoes lança erro explícito', async () => {
   const bd = await criarBaseTeste();
   try {

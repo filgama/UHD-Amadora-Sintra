@@ -130,4 +130,60 @@ describe('filaOffline', () => {
     assert.equal(chamadas, 1);
     assert.equal(a.enviados + b.enviados, 1);
   });
+
+  it('um 400 vai para a lista de recusados (com o motivo) e não se perde; dispensar remove-o', async () => {
+    const m = memoria();
+    const fila = criarFilaOffline(m);
+    fila.enfileirar(pedido(1));
+    fila.enfileirar(pedido(2, 'u2'));
+    await fila.reenviarFila(async () => {
+      throw new ErroApi(400, 'invalido', 'registadoEm demasiado antigo (mais de 72 h).');
+    }, 'u1');
+    assert.equal(fila.tamanho(), 1);
+    const rec = criarFilaOffline(m).recusados('u1');
+    assert.equal(rec.length, 1);
+    assert.equal(rec[0].idComando, 'id-1');
+    assert.equal(rec[0].estado, 400);
+    assert.equal(rec[0].mensagem, 'registadoEm demasiado antigo (mais de 72 h).');
+    assert.ok(rec[0].recusadoEm);
+    assert.equal(fila.recusados('u2').length, 0);
+    fila.dispensarRecusado('id-1');
+    assert.equal(fila.recusados().length, 0);
+  });
+
+  it('limpar esvazia também os recusados', async () => {
+    const fila = criarFilaOffline(memoria());
+    fila.enfileirar(pedido(1));
+    await fila.reenviarFila(async () => {
+      throw new ErroApi(400, 'invalido');
+    }, 'u1');
+    assert.equal(fila.recusados().length, 1);
+    fila.limpar();
+    assert.equal(fila.recusados().length, 0);
+  });
+
+  it('pedido enfileirado durante um reenvio é enviado na mesma chamada', async () => {
+    const fila = criarFilaOffline(memoria());
+    fila.enfileirar(pedido(1));
+    const vistos: string[] = [];
+    const r = await fila.reenviarFila(async (p) => {
+      vistos.push(p.idComando);
+      if (p.idComando === 'id-1') fila.enfileirar(pedido(2));
+    }, 'u1');
+    assert.deepEqual(vistos, ['id-1', 'id-2']);
+    assert.equal(r.enviados, 2);
+    assert.equal(fila.tamanho(), 0);
+  });
+
+  it('o ciclo de reenvio pára quando há erro de rede (não repete sem fim)', async () => {
+    const fila = criarFilaOffline(memoria());
+    fila.enfileirar(pedido(1));
+    let chamadas = 0;
+    const r = await fila.reenviarFila(async () => {
+      chamadas += 1;
+      throw new ErroApi(0, 'rede');
+    }, 'u1');
+    assert.equal(chamadas, 1);
+    assert.equal(r.paragem, 'rede');
+  });
 });

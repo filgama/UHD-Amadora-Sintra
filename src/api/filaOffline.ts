@@ -2,6 +2,8 @@ import { ErroApi } from './cliente';
 
 /** Chave da fila de comandos de terreno feitos sem rede (localStorage). */
 export const CHAVE_FILA_OFFLINE = 'uhd_fila_offline_v1';
+/** Pedidos recusados pelo servidor no reenvio, por dispensar. */
+export const CHAVE_RECUSADOS_OFFLINE = 'uhd_fila_offline_recusados_v1';
 
 export interface PedidoFila {
   /** Gerado uma vez na ação do utilizador e mantido em todos os reenvios (o servidor é idempotente por ele). */
@@ -18,6 +20,14 @@ export interface FalhaFila {
   estado: number;
   codigo: string;
   mensagem?: string;
+}
+
+/** Pedido recusado pelo servidor (4xx), guardado até o utilizador tomar conhecimento. */
+export interface PedidoRecusado extends PedidoFila {
+  estado: number;
+  codigo: string;
+  mensagem?: string;
+  recusadoEm: string;
 }
 
 export interface ResultadoReenvio<R = unknown> {
@@ -37,9 +47,9 @@ export interface ArmazenamentoFila {
   removeItem(chave: string): void;
 }
 
-function lerFila(armazenamento: ArmazenamentoFila): PedidoFila[] {
+function lerFila(armazenamento: ArmazenamentoFila, chave = CHAVE_FILA_OFFLINE): PedidoFila[] {
   try {
-    const bruto = armazenamento.getItem(CHAVE_FILA_OFFLINE);
+    const bruto = armazenamento.getItem(chave);
     if (!bruto) return [];
     const lista: unknown = JSON.parse(bruto);
     if (!Array.isArray(lista)) return [];
@@ -55,10 +65,10 @@ function lerFila(armazenamento: ArmazenamentoFila): PedidoFila[] {
 export function criarFilaOffline(armazenamento: ArmazenamentoFila) {
   let emCurso = false;
 
-  const guardar = (lista: PedidoFila[]): boolean => {
+  const guardar = (lista: unknown[], chave = CHAVE_FILA_OFFLINE): boolean => {
     try {
-      if (lista.length === 0) armazenamento.removeItem(CHAVE_FILA_OFFLINE);
-      else armazenamento.setItem(CHAVE_FILA_OFFLINE, JSON.stringify(lista));
+      if (lista.length === 0) armazenamento.removeItem(chave);
+      else armazenamento.setItem(chave, JSON.stringify(lista));
       return true;
     } catch {
       return false;
@@ -77,8 +87,23 @@ export function criarFilaOffline(armazenamento: ArmazenamentoFila) {
       return guardar([...lerFila(armazenamento), pedido]);
     },
 
+    /** Esvazia a fila e os recusados (limpeza RGPD). */
     limpar(): void {
       guardar([]);
+      guardar([], CHAVE_RECUSADOS_OFFLINE);
+    },
+
+    recusados: (utilizadorId?: string): PedidoRecusado[] =>
+      (lerFila(armazenamento, CHAVE_RECUSADOS_OFFLINE) as PedidoRecusado[]).filter(
+        (p) => utilizadorId === undefined || p.utilizadorId === utilizadorId,
+      ),
+
+    /** O utilizador tomou conhecimento: remove o pedido recusado. */
+    dispensarRecusado(idComando: string): void {
+      guardar(
+        lerFila(armazenamento, CHAVE_RECUSADOS_OFFLINE).filter((p) => p.idComando !== idComando),
+        CHAVE_RECUSADOS_OFFLINE,
+      );
     },
 
     /** Há um reenvio em curso (ver `reenviarFila`). */
@@ -99,7 +124,22 @@ export function criarFilaOffline(armazenamento: ArmazenamentoFila) {
       if (emCurso) return resultado;
       emCurso = true;
       try {
-        for (const pedido of lerFila(armazenamento).filter((p) => p.utilizadorId === utilizadorId)) {
+        // Repete enquanto houver pedidos (entraram durante o reenvio) e a última volta tiver progredido sem parar.
+        let progresso = true;
+        while (progresso && resultado.paragem === null) {
+          const antes = resultado.enviados + resultado.falhados;
+          const lote = lerFila(armazenamento).filter((p) => p.utilizadorId === utilizadorId);
+          if (lote.length === 0) break;
+          await enviarLote(lote);
+          progresso = resultado.enviados + resultado.falhados > antes;
+        }
+      } finally {
+        emCurso = false;
+      }
+      return resultado;
+
+      async function enviarLote(lote: PedidoFila[]) {
+        for (const pedido of lote) {
           const remover = () =>
             guardar(lerFila(armazenamento).filter((p) => p.idComando !== pedido.idComando));
           try {
@@ -122,12 +162,16 @@ export function criarFilaOffline(armazenamento: ArmazenamentoFila) {
             remover();
             resultado.falhados += 1;
             resultado.falhas.push({ pedido, estado: e.estado, codigo: e.codigo, mensagem: e.mensagem });
+            guardar(
+              [
+                ...lerFila(armazenamento, CHAVE_RECUSADOS_OFFLINE),
+                { ...pedido, estado: e.estado, codigo: e.codigo, mensagem: e.mensagem, recusadoEm: new Date().toISOString() },
+              ],
+              CHAVE_RECUSADOS_OFFLINE,
+            );
           }
         }
-      } finally {
-        emCurso = false;
       }
-      return resultado;
     },
   };
 }

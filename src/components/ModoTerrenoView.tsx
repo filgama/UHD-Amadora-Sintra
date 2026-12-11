@@ -42,6 +42,7 @@ import {
 } from '../engine/geoRouting';
 import { avaliarDecisaoSincronizacaoHibrida } from '../engine/hospitalSync';
 import { classificarSinaisVitais, LABELS_PROCEDIMENTO } from '../engine/clinicalOps';
+import type { DescricaoRecusado } from '../api/aplicacaoLocal';
 import { MonitorizacaoVisitaForm } from './MonitorizacaoVisitaForm';
 import { HistoricoMonitorizacaoList } from './HistoricoMonitorizacaoList';
 import {
@@ -63,6 +64,9 @@ interface ModoTerrenoViewProps {
   eventosOfflinePendentes: EventoClinicoLog[];
   /** Ações feitas sem rede, guardadas no dispositivo e ainda por enviar ao servidor. */
   filaOfflineCount: number;
+  /** Registos feitos sem rede que o servidor não aceitou no reenvio, até o utilizador tomar conhecimento. */
+  recusadosOffline: DescricaoRecusado[];
+  onDispensarRecusado: (idComando: string) => void;
   conflitosAbertosCount: number;
   modoAviao: boolean;
   estadoRedeTerreno: EstadoRedeTerreno;
@@ -123,6 +127,8 @@ export function ModoTerrenoView({
   monitorizacoes,
   eventosOfflinePendentes,
   filaOfflineCount,
+  recusadosOffline,
+  onDispensarRecusado,
   conflitosAbertosCount,
   modoAviao,
   estadoRedeTerreno,
@@ -438,6 +444,32 @@ export function ModoTerrenoView({
             </EdsButton>
           </div>
         </div>
+
+        {recusadosOffline.length > 0 && (
+          <div
+            role="alert"
+            className="pt-4 border-t border-[var(--eds-border-subtle-divider)] text-sm"
+          >
+            <p className="font-semibold text-[var(--eds-text-icon-orange)]">
+              {recusadosOffline.length} registo(s) não aceite(s) pelo servidor
+            </p>
+            <p className="text-[var(--eds-text-icon-default)]">
+              Feitos sem rede e recusados no envio. Registe-os de novo se forem necessários.
+            </p>
+            <ul className="mt-2 space-y-2">
+              {recusadosOffline.map((r) => (
+                <li key={r.idComando} className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    <strong>{r.acao}</strong> — {r.doente} — {r.registadoEm}. Motivo: {r.motivo}
+                  </span>
+                  <EdsButton variant="neutral" size="md" onClick={() => onDispensarRecusado(r.idComando)}>
+                    Tomei conhecimento
+                  </EdsButton>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {/* Team Selector & Quick Shift Actions (Unified 36px EDS Control Height & Edge Alignment) */}
         <div className="pt-4 border-t border-[var(--eds-border-subtle-divider)] flex flex-wrap items-center justify-between gap-3">

@@ -34,8 +34,8 @@ import type {
 } from './types/uhd';
 import type { EstadoDominio as PersistedState, ResultadoComando } from '../shared/estado';
 import { ErroComando } from '../shared/estado';
-import { COMANDOS } from './dominio/comandos';
-import { criarFilaOffline, type FilaOffline, type PedidoFila } from './api/filaOffline';
+import { criarFilaOffline, type FilaOffline, type PedidoFila, type PedidoRecusado } from './api/filaOffline';
+import { aplicarPedidoLocal, descreverRecusado, reaplicarFila } from './api/aplicacaoLocal';
 import {
   ErroApi,
   executarComando,
@@ -114,28 +114,9 @@ const COMANDOS_FILAVEIS = new Set([
   'registarMonitorizacaoVisita',
 ]);
 
-/** Aplica um pedido da fila ao estado com a mesma `DefinicaoComando` do servidor (lança `ErroComando` se inválido). */
-function aplicarPedidoLocal(estado: PersistedState, pedido: PedidoFila, perfil: SessaoAD['perfil']): PersistedState {
-  const def = COMANDOS[pedido.nome];
-  if (!def) throw new ErroComando('invalido', `Comando desconhecido: ${pedido.nome}`);
-  return def.executar(estado, def.entrada.parse(pedido.entrada), { agora: new Date(), perfil, modoDemo: false }).estado;
-}
-
-/**
- * Estado do servidor + os pedidos ainda na fila deste utilizador, para o ecrã não perder ações feitas sem rede
- * quando chega um estado novo (polling, resposta de outro comando). Um pedido que já não se aplica é ignorado.
- */
-function reaplicarFila(estado: PersistedState, perfil: SessaoAD['perfil']): PersistedState {
-  let atual = estado;
-  for (const pedido of filaOffline?.itens(perfil.id) ?? []) {
-    try {
-      atual = aplicarPedidoLocal(atual, pedido, perfil);
-    } catch {
-      // Será recusado no reenvio e comunicado ao utilizador.
-    }
-  }
-  return atual;
-}
+/** Estado do servidor + a fila offline do utilizador por cima. */
+const comFila = (estado: PersistedState, perfil: SessaoAD['perfil']): PersistedState =>
+  reaplicarFila(estado, filaOffline?.itens(perfil.id) ?? [], perfil);
 
 const MSG_CONFLITO = 'Este registo foi alterado por outro utilizador. Os dados foram atualizados.';
 const MSG_REDE =
@@ -282,8 +263,11 @@ function AreaAutenticada({
   onChangeThemeMode: setThemeMode,
   onSessaoTerminada,
 }: AreaAutenticadaProps) {
-  const [state, setState] = useState<PersistedState>(() => reaplicarFila(estadoInicial, sessaoInicial.perfil));
+  const [state, setState] = useState<PersistedState>(() => comFila(estadoInicial, sessaoInicial.perfil));
   const [sessaoAD, setSessaoAD] = useState<SessaoAD>(sessaoInicial);
+  const [recusadosOffline, setRecusadosOffline] = useState<PedidoRecusado[]>(
+    () => filaOffline?.recusados(sessaoInicial.perfil.id) ?? []
+  );
   const [filaOfflineCount, setFilaOfflineCount] = useState<number>(
     () => filaOffline?.tamanho(sessaoInicial.perfil.id) ?? 0
   );
@@ -344,11 +328,14 @@ function AreaAutenticada({
     setNotificacao(msg);
   };
 
-  const atualizarContagemFila = () => setFilaOfflineCount(filaOffline?.tamanho(sessaoAD.perfil.id) ?? 0);
+  const atualizarContagemFila = () => {
+    setFilaOfflineCount(filaOffline?.tamanho(sessaoAD.perfil.id) ?? 0);
+    setRecusadosOffline(filaOffline?.recusados(sessaoAD.perfil.id) ?? []);
+  };
 
   /** Estado vindo do servidor (com as ações ainda na fila offline por cima). */
   const aplicarEstadoServidor = (estado: PersistedState) => {
-    const completo = reaplicarFila(estado, sessaoAD.perfil);
+    const completo = comFila(estado, sessaoAD.perfil);
     geracaoEstadoRef.current += 1;
     stateRef.current = completo;
     setState(completo);
@@ -368,11 +355,6 @@ function AreaAutenticada({
     }
   };
 
-  /**
-   * Envia um comando e aplica o estado devolvido. Devolve o resultado, ou `null` se falhou (o erro já foi
-   * comunicado). Num 401 a promessa só resolve depois do desbloqueio, com o resultado da repetição — o
-   * formulário que a aguarda mantém o rascunho entretanto.
-   */
   /**
    * Guarda um comando de terreno na fila offline e aplica-o já ao estado local (mesma `executar` do servidor), para o
    * ecrã refletir a ação. `false` (nada guardado, erro já comunicado) se o comando não é válido ou a storage falha.
@@ -442,9 +424,8 @@ function AreaAutenticada({
         }
       }
       if (r.falhas.length > 0) {
-        const motivos = [...new Set(r.falhas.map((f) => f.mensagem ?? f.codigo))].join('; ');
         showToast(
-          `${r.falhas.length} registo(s) feito(s) sem rede foi(ram) recusado(s) pelo servidor e descartado(s): ${motivos}`
+          `${r.falhas.length} registo(s) feito(s) sem rede não foi(ram) aceite(s) pelo servidor. Veja a lista no Modo Terreno.`
         );
       } else if (r.enviados > 0) {
         showToast(`${r.enviados} registo(s) feito(s) sem rede enviado(s) para o servidor.`);
@@ -456,6 +437,11 @@ function AreaAutenticada({
     return execucao;
   };
 
+  /**
+   * Envia um comando e aplica o estado devolvido. Devolve o resultado, ou `null` se falhou (o erro já foi
+   * comunicado). Num 401 a promessa só resolve depois do desbloqueio, com o resultado da repetição — o
+   * formulário que a aguarda mantém o rascunho entretanto.
+   */
   const enviarComando = async <D,>(pedido: PedidoComando): Promise<ResultadoComando<D> | null> => {
     comandosEmCursoRef.current += 1;
     try {
@@ -517,7 +503,7 @@ function AreaAutenticada({
       try {
         const estado = await obterEstado({ auto: !houveInteracao });
         if (cancelado || comandosEmCursoRef.current > 0 || geracao !== geracaoEstadoRef.current) return;
-        setState(reaplicarFila(estado, sessaoAD.perfil));
+        setState(comFila(estado, sessaoAD.perfil));
       } catch (e) {
         if (!cancelado && e instanceof ErroApi && e.estado === 401) marcarSessaoExpirada();
         // Outras falhas (rede): mantém o estado atual e tenta no próximo ciclo.
@@ -561,6 +547,11 @@ function AreaAutenticada({
     return () => window.removeEventListener('online', aoVoltarRede);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modoAviao, sessaoAD.perfil.id]);
+
+  const recusadosDescritos = useMemo(
+    () => recusadosOffline.map((p) => descreverRecusado(p, state.episodios)),
+    [recusadosOffline, state.episodios]
+  );
 
   const eventosOfflinePendentes = useMemo(
     () => state.eventosLog.filter((e) => !e.sincronizado),
@@ -846,8 +837,8 @@ function AreaAutenticada({
   const episodioPorId = (episodioId: string) => state.episodios.find((e) => e.id === episodioId);
 
   /**
-   * Comando de terreno com o resultado que a vista usa para o feedback. Hoje uma falha de rede é 'falhou';
-   * a fila offline (Task 16) passa a devolver 'em_fila' para estes comandos.
+   * Comando de terreno com o resultado que a vista usa para o feedback: 'ok' (confirmado pelo servidor),
+   * 'em_fila' (sem rede: aplicado localmente e guardado na fila offline para reenvio) ou 'falhou' (recusado).
    */
   const comandoTerreno = async (nome: string, entrada: unknown): Promise<ResultadoEnvio> => {
     const pedido: PedidoComando = { nome, entrada, idComando: gerarIdComando() };
@@ -1023,14 +1014,23 @@ function AreaAutenticada({
   };
 
   const handleLimparCacheRGPD = () => {
-    // A limpeza RGPD esvazia também a fila offline; o ecrã volta ao estado do servidor.
+    // A limpeza RGPD esvazia também a fila offline e os recusados; o ecrã volta ao estado do servidor.
+    const naFila = filaOffline?.tamanho() ?? 0;
+    const recusados = filaOffline?.recusados().length ?? 0;
+    if (naFila + recusados > 0) {
+      const ok = window.confirm(
+        `Existem ${naFila} registo(s) offline por enviar e ${recusados} não aceite(s) pelo servidor neste dispositivo. A limpeza descarta-os definitivamente. Continuar?`
+      );
+      if (!ok) return;
+    }
     filaOffline?.limpar();
     atualizarContagemFila();
     void recarregarEstado();
     const concluidos = state.episodios.filter((e) => e.visitaConcluidaHoje).length;
     setRotaDescarregadaEm(null);
     showToast(
-      `Dados do turno limpos no dispositivo (${concluidos} visita(s) já concluídas).`
+      `Dados do turno limpos no dispositivo (${concluidos} visita(s) já concluídas)` +
+        (naFila + recusados > 0 ? `; ${naFila} registo(s) por enviar e ${recusados} não aceite(s) descartados.` : '.')
     );
   };
 
@@ -1571,6 +1571,11 @@ function AreaAutenticada({
               monitorizacoes={state.monitorizacoes}
               eventosOfflinePendentes={eventosOfflinePendentes}
               filaOfflineCount={filaOfflineCount}
+              recusadosOffline={recusadosDescritos}
+              onDispensarRecusado={(id) => {
+                filaOffline?.dispensarRecusado(id);
+                atualizarContagemFila();
+              }}
               conflitosAbertosCount={conflitosAbertosCount}
               modoAviao={modoAviao}
               estadoRedeTerreno={estadoRedeTerreno}

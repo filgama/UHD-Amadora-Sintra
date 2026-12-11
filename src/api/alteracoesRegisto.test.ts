@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { aplicarAlteracoes, calcularAlteracoes } from './alteracoesRegisto';
+import { calcularAlteracoes, entradaAtualizarCandidato } from './alteracoesRegisto';
 
 const base = {
   id: 'c1',
@@ -27,25 +27,23 @@ describe('alteracoesRegisto', () => {
     assert.deepEqual(calcularAlteracoes(base, { ...base, versao: 9 }), {});
   });
 
-  it('aplica as alterações sobre o registo mais recente sem perder campos alterados entretanto', () => {
-    const recente = {
+  it('entrada de atualizarCandidato: só validação e texto/pin da morada, com a versão mais recente', () => {
+    const alteracoes = calcularAlteracoes(base, {
       ...base,
+      nome: 'B',
+      validacao: { ...base.validacao, telefoneContacto: '916' },
+      moradaInternamento: { texto: 'Rua 2', coords: { lat: 9, lon: 9 } },
+    });
+    assert.deepEqual(entradaAtualizarCandidato('c1', 4, alteracoes), {
+      id: 'c1',
       versao: 4,
-      validacao: { ...base.validacao, observacoes: 'de outro comando' },
-    };
-    const r = aplicarAlteracoes(recente, { validacao: { telefoneContacto: '916' }, nome: 'B' });
-    assert.equal(r.versao, 4);
-    assert.equal(r.nome, 'B');
-    assert.deepEqual(r.validacao, { contactoValidado: false, telefoneContacto: '916', observacoes: 'de outro comando' });
-    assert.deepEqual(r.moradaInternamento, base.moradaInternamento);
+      validacao: { telefoneContacto: '916' },
+      moradaInternamento: { texto: 'Rua 2' },
+    });
   });
 
-  it('alterações em sequência acumulam (sem reverter a anterior)', () => {
-    const a1 = calcularAlteracoes(base, { ...base, validacao: { ...base.validacao, telefoneContacto: '916' } });
-    const depois1 = aplicarAlteracoes(base, a1);
-    // a segunda edição foi construída a partir do candidato antigo (o comando 1 ainda não tinha voltado)
-    const a2 = calcularAlteracoes(base, { ...base, validacao: { ...base.validacao, contactoValidado: true } });
-    const depois2 = aplicarAlteracoes(depois1, a2);
-    assert.deepEqual(depois2.validacao, { contactoValidado: true, telefoneContacto: '916', observacoes: 'x' });
+  it('entrada de atualizarCandidato: null quando nada editável mudou', () => {
+    assert.equal(entradaAtualizarCandidato('c1', 4, calcularAlteracoes(base, { ...base, nome: 'B' })), null);
+    assert.equal(entradaAtualizarCandidato('c1', 4, {}), null);
   });
 });

@@ -16,8 +16,10 @@ import type {
   CandidatoSU,
   Coordenadas,
   EpisodioUHD,
+  MoradaClinica,
   RascunhoAvaliacaoUHD,
   RegistoRecusa,
+  ValidacaoHumana,
 } from '../../types/uhd';
 import { dataOuVazio, esquemaDadosAvaliacao } from '../../../shared/esquemaFormularios';
 import { permitirClinico, permitirDemo } from './permissoes';
@@ -26,16 +28,39 @@ import { horaHHMM } from './tempo';
 import { novoId } from '../id';
 
 
-const objeto = <T>(nome: string, extra?: (v: Record<string, unknown>) => boolean) =>
-  z.custom<T>(
-    (v) => typeof v === 'object' && v !== null && !Array.isArray(v) && (extra ? extra(v as Record<string, unknown>) : true),
-    `${nome} inválido`,
-  );
+/**
+ * Edição do candidato pela UI (sincronização da avaliação e confirmação rápida do pin): só os campos de
+ * validação humana e o texto/pin da morada de internamento. Identidade do doente, dados HL7 e estado de
+ * triagem vêm sempre do estado guardado; outras chaves enviadas são descartadas.
+ */
+export interface EntradaAtualizarCandidato {
+  id: string;
+  versao: number;
+  validacao?: Partial<ValidacaoHumana>;
+  moradaInternamento?: Partial<Pick<MoradaClinica, 'texto' | 'pinConfirmadoManualmente'>>;
+}
 
-const candidatoVersionadoSchema = objeto<CandidatoSU & { versao: number }>(
-  'candidato',
-  (v) => typeof v.id === 'string' && typeof v.versao === 'number',
-);
+const atualizarCandidatoSchema: z.ZodType<EntradaAtualizarCandidato> = z.object({
+  id: z.string().min(1),
+  versao: z.number().int(),
+  validacao: z
+    .object({
+      cuidador24h: z.boolean(),
+      condicoesHabitacao: z.boolean(),
+      consentimentoInformado: z.boolean(),
+      contactoValidado: z.boolean(),
+      telefoneContacto: z.string().max(200),
+      observacoes: z.string().max(2000),
+      validacoesPersonalizadas: z.record(z.string().min(1).max(200), z.boolean()),
+    })
+    .partial()
+    .optional(),
+  moradaInternamento: z
+    .object({ texto: z.string().max(500), pinConfirmadoManualmente: z.boolean() })
+    .partial()
+    .optional(),
+});
+
 const avaliadorSchema = z.object({ nome: z.string(), numeroMecanografico: z.string() });
 const rascunhoSchema = esquemaDadosAvaliacao.extend({
   tipoAvaliacao: z.enum(['primeira_avaliacao', 'reavaliacao', '']),
@@ -100,17 +125,28 @@ export const simularRegressoSU: DefinicaoComando<Record<string, never>> = {
 };
 
 // --- atualizarCandidato ---
-export const atualizarCandidato: DefinicaoComando<CandidatoSU & { versao: number }> = {
+export const atualizarCandidato: DefinicaoComando<EntradaAtualizarCandidato> = {
   nome: 'atualizarCandidato',
-  entrada: candidatoVersionadoSchema,
+  entrada: atualizarCandidatoSchema,
   tipo: 'edicao_registo',
   permitido: (perfil) => permitirClinico(perfil),
   versaoAtual: (estado, { id }) => estado.candidatos.find((c) => c.id === id)?.versao,
-  executar(estado, atualizado) {
+  executar(estado, { id, validacao, moradaInternamento }) {
+    if (!estado.candidatos.some((c) => c.id === id)) {
+      throw new ErroComando('nao_encontrado', `Candidato ${id} não encontrado.`);
+    }
     return {
       estado: {
         ...estado,
-        candidatos: estado.candidatos.map((c) => (c.id === atualizado.id ? atualizado : c)),
+        candidatos: estado.candidatos.map((c) =>
+          c.id === id
+            ? {
+                ...c,
+                validacao: { ...c.validacao, ...validacao },
+                moradaInternamento: { ...c.moradaInternamento, ...moradaInternamento },
+              }
+            : c,
+        ),
       },
     };
   },

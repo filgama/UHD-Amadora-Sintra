@@ -96,15 +96,28 @@ test('simularRegressoSU: primeiro episodio ativo -> alerta_su; sem alvo -> mensa
   assert.equal(simularRegressoSU.permitido(ctx.perfil, { ...ctx, modoDemo: false }), false);
 });
 
-test('atualizarCandidato: substitui por id; exige versao', () => {
+test('atualizarCandidato: funde validacao e texto/pin da morada; identidade e HL7 vêm do estado', () => {
   const e = construirEstadoSeed();
-  const c = { ...e.candidatos[0], versao: 1, nome: 'Alterado' };
-  const r = atualizarCandidato.executar(e, c, ctxTeste('medico_uhd'));
-  assert.equal(r.estado.candidatos[0].nome, 'Alterado');
+  const c = e.candidatos[0];
+  const entrada = atualizarCandidato.entrada.parse({
+    id: c.id,
+    versao: 1,
+    nome: 'Alterado',
+    processo: 'HFF-X',
+    validacao: { cuidador24h: !c.validacao.cuidador24h, validacoesPersonalizadas: { extra: true } },
+    moradaInternamento: { pinConfirmadoManualmente: true },
+  });
+  assert.equal('nome' in entrada, false);
+  const r = atualizarCandidato.executar(e, entrada, ctxTeste('medico_uhd'));
+  const depois = r.estado.candidatos[0];
+  assert.equal(depois.nome, c.nome);
+  assert.equal(depois.processo, c.processo);
+  assert.deepEqual(depois.validacao, { ...c.validacao, cuidador24h: !c.validacao.cuidador24h, validacoesPersonalizadas: { extra: true } });
+  assert.deepEqual(depois.moradaInternamento, { ...c.moradaInternamento, pinConfirmadoManualmente: true });
   assert.equal(r.estado.candidatos.length, e.candidatos.length);
   assert.equal(atualizarCandidato.tipo, 'edicao_registo');
-  assert.equal(atualizarCandidato.entrada.safeParse(c).success, true);
-  assert.equal(atualizarCandidato.entrada.safeParse({ ...c, versao: undefined }).success, false);
+  assert.equal(atualizarCandidato.entrada.safeParse({ id: c.id }).success, false);
+  assert.equal(atualizarCandidato.entrada.safeParse({ id: c.id, versao: 1, validacao: { contactoValidado: 'sim' } }).success, false);
 });
 
 test('confirmarPinCandidato: igual ao handler do App', () => {

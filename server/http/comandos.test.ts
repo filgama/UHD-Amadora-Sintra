@@ -215,20 +215,58 @@ describe('POST /api/comandos/:nome', () => {
     const estado = await estadoAtual(enf);
     const c = estado.candidatos[0]!;
     const v = c.versao!;
-    const r = await comando(enf, 'atualizarCandidato', { ...c, notaTriagem: 'nota nova' });
+    const r = await comando(enf, 'atualizarCandidato', { id: c.id, versao: v, validacao: { observacoes: 'nota nova' } });
     assert.equal(r.status, 200);
     const depois = (await r.json()).estado.candidatos.find((x: CandidatoSU) => x.id === c.id);
     assert.equal(depois.versao, v + 1);
+    assert.equal(depois.validacao.observacoes, 'nota nova');
     const antes = await contar('auditoria_acessos where acao = \'comando:atualizarCandidato\'');
-    const r2 = await comando(enf, 'atualizarCandidato', { ...c, versao: v, notaTriagem: 'outra' });
+    const r2 = await comando(enf, 'atualizarCandidato', { id: c.id, versao: v, validacao: { observacoes: 'outra' } });
     assert.equal(r2.status, 409);
     assert.deepEqual(await r2.json(), { erro: 'conflito_versao' });
     assert.equal(await contar('auditoria_acessos where acao = \'comando:atualizarCandidato\''), antes);
   });
 
+  it('atualizarCandidato com validacao malformada → 400, nada gravado', async () => {
+    const c = (await estadoAtual(enf)).candidatos[0]!;
+    for (const validacao of ['x', { cuidador24h: 'sim' }, { telefoneContacto: 912 }, { validacoesPersonalizadas: [true] }]) {
+      const r = await comando(enf, 'atualizarCandidato', { id: c.id, versao: c.versao, validacao });
+      assert.equal(r.status, 400, JSON.stringify(validacao));
+    }
+    const r = await comando(enf, 'atualizarCandidato', { id: c.id, versao: c.versao, moradaInternamento: { texto: 7 } });
+    assert.equal(r.status, 400);
+    assert.equal((await estadoAtual(enf)).candidatos[0]!.versao, c.versao);
+  });
+
+  it('atualizarCandidato não altera identidade, HL7 nem estado de triagem do doente', async () => {
+    const c = (await estadoAtual(enf)).candidatos[1]!;
+    const doentesAntes = (await s.base.pool.query('select id, processo, nome from doentes order by id')).rows;
+    const r = await comando(enf, 'atualizarCandidato', {
+      id: c.id,
+      versao: c.versao,
+      processo: 'HFF-OUTRO-DOENTE',
+      nome: 'Nome Forjado',
+      hl7Raw: 'MSH|forjado',
+      estadoTriagem: 'admitido',
+      validacao: { contactoValidado: true, telefoneContacto: '910000000' },
+      moradaInternamento: { texto: 'Rua Nova 1', coords: { lat: 0, lon: 0 } },
+    });
+    assert.equal(r.status, 200);
+    const depois = (await estadoAtual(enf)).candidatos.find((x) => x.id === c.id)!;
+    assert.equal(depois.processo, c.processo);
+    assert.equal(depois.nome, c.nome);
+    assert.equal(depois.hl7Raw, c.hl7Raw);
+    assert.equal(depois.estadoTriagem, c.estadoTriagem);
+    assert.deepEqual(depois.moradaInternamento.coords, c.moradaInternamento.coords);
+    assert.equal(depois.moradaInternamento.texto, 'Rua Nova 1');
+    assert.equal(depois.validacao.telefoneContacto, '910000000');
+    assert.equal(depois.validacao.contactoValidado, true);
+    assert.equal(depois.validacao.observacoes, c.validacao.observacoes);
+    assert.deepEqual((await s.base.pool.query('select id, processo, nome from doentes order by id')).rows, doentesAntes);
+  });
+
   it('atualizarCandidato de candidato inexistente → 404', async () => {
-    const estado = await estadoAtual(enf);
-    const r = await comando(enf, 'atualizarCandidato', { ...estado.candidatos[0]!, id: 'cand-nao-existe' });
+    const r = await comando(enf, 'atualizarCandidato', { id: 'cand-nao-existe', versao: 1, validacao: { observacoes: 'x' } });
     assert.equal(r.status, 404);
   });
 

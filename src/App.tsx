@@ -44,7 +44,7 @@ import {
   obterSessao,
   terminarSessao,
 } from './api/cliente';
-import { aplicarAlteracoes, calcularAlteracoes } from './api/alteracoesRegisto';
+import { calcularAlteracoes, entradaAtualizarCandidato } from './api/alteracoesRegisto';
 import { CAPACIDADE_MAX_CAMAS } from '../shared/constantes';
 import type { ResumoSincronizacao } from './dominio/comandos/terreno';
 import type { ResumoOtimizacao } from './dominio/comandos/rotas';
@@ -736,24 +736,19 @@ function AreaAutenticada({
   // --- Handlers: Radar SU ---
   /**
    * Edição do candidato (sincronização da avaliação, confirmação do pin). Os envios do mesmo candidato
-   * seguem em série; cada um leva só os campos que o utilizador mudou, aplicados ao candidato mais recente
-   * conhecido (já com o resultado do envio anterior) e com a versão dele — edições seguidas do mesmo
-   * utilizador não geram 409 entre si.
+   * seguem em série; cada um leva só os campos editáveis que o utilizador mudou (validação e texto/pin da
+   * morada), que o servidor funde no candidato guardado, com a versão do candidato mais recente conhecido
+   * (já com o resultado do envio anterior) — edições seguidas do mesmo utilizador não geram 409 entre si.
    */
   const handleAtualizarCandidato = (atualizado: CandidatoSU): Promise<boolean> => {
     const id = atualizado.id;
     const base = stateRef.current.candidatos.find((c) => c.id === id) ?? atualizado;
     const alteracoes = calcularAlteracoes(base, atualizado);
-    if (Object.keys(alteracoes).length === 0) return Promise.resolve(true);
+    if (!entradaAtualizarCandidato(id, base.versao, alteracoes)) return Promise.resolve(true);
     const anterior = filaCandidatoRef.current.get(id) ?? Promise.resolve();
     const envio = anterior.then(async () => {
       const recente = stateRef.current.candidatos.find((c) => c.id === id) ?? atualizado;
-      return Boolean(
-        await comando('atualizarCandidato', {
-          ...aplicarAlteracoes(recente, alteracoes),
-          versao: recente.versao,
-        })
-      );
+      return Boolean(await comando('atualizarCandidato', entradaAtualizarCandidato(id, recente.versao, alteracoes)));
     });
     const fim = envio.then(() => undefined);
     filaCandidatoRef.current.set(id, fim);

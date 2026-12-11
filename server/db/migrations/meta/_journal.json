@@ -71,6 +71,20 @@
       "when": 1796999555368,
       "tag": "0009_avaliacoes_recusas",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797000678008,
+      "tag": "0010_avaliacoes_dados_jsonb_adicionar",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797000694883,
+      "tag": "0011_avaliacoes_dados_jsonb_remover_colunas",
+      "breakpoints": true
     }
   ]
 }

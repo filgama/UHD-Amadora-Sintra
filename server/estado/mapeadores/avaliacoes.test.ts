@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { SEED_EPISODIOS_UHD, SEED_EQUIPAS, SEED_RECUSAS } from '../../../src/data/seedAmadoraSintra';
 import { SEED_AVALIACOES_UHD_INICIAIS, normalizarRegistoRecusa } from '../../../src/engine/uhdAssessment';
 import type { Db } from '../../db/cliente';
+import { ZodError } from 'zod';
 import { criarBaseTeste } from '../../test/bdTeste';
 import { ConflitoVersaoError } from '../erros';
 import { AGORA_TESTE, semVersao } from '../testeUtil';
@@ -66,67 +67,65 @@ test('avaliações: update com versao antiga lança ConflitoVersaoError; motivos
   }
 });
 
-test('avaliações: CHECK exigem campos de admissão, limites de texto e motivos existentes', async () => {
+test('avaliações: dados com campo de tipo errado → erro de validação e nada gravado', async () => {
   const bd = await criarBaseTeste();
   try {
     await preparar(bd.db);
-    const base = SEED_AVALIACOES_UHD_INICIAIS[0];
-    const nova = (o: Partial<typeof base>, id: string) => ({ ...base, ...o, id });
+    const mau = { ...SEED_AVALIACOES_UHD_INICIAIS[0], cuidadorNaoAplicavelAutonomo: 'sim' as never };
+    await assert.rejects(gravarAvaliacao(bd.db, undefined, mau, ctx), (e) => e instanceof ZodError);
+    assert.equal((await carregarAvaliacoes(bd.db, AGORA_TESTE)).length, 0);
+  } finally {
+    await bd.terminar();
+  }
+});
 
-    // admissão 'sim' sem data de transferência
+test('avaliações: dados corrompidos na base → carregarAvaliacoes lança erro explícito', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await preparar(bd.db);
+    await gravarAvaliacao(bd.db, undefined, SEED_AVALIACOES_UHD_INICIAIS[0], ctx);
+    await bd.pool.query(`update avaliacoes_uhd set dados = '{"x":1}'::jsonb`);
+    await assert.rejects(carregarAvaliacoes(bd.db, AGORA_TESTE), (e) => e instanceof ZodError);
+  } finally {
+    await bd.terminar();
+  }
+});
+
+test('avaliações: insert direto com dados = [] → 23514; motivo/episódio inexistente → 23503', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    const ins = (dados: string, episodio: string | null = null) =>
+      bd.pool.query(
+        `insert into avaliacoes_uhd (candidato_id, episodio_id, processo, nome_doente, diagnostico, registado_em_rotulo,
+           registado_por_nome, registado_por_mecanografico, tipo_avaliacao, admissao_uhd, dados)
+         values ('c', $1, 'p','n','d','r','x','1','primeira_avaliacao','nao', $2::jsonb)`,
+        [episodio, dados]
+      );
+    await rejeitaComCodigo(ins('[]'), '23514');
+    await rejeitaComCodigo(ins('{}', 'nao-existe'), '23503');
     await rejeitaComCodigo(
-      gravarAvaliacao(bd.db, undefined, nova({ dataTransferenciaPrevista: '' }, 'a1'), ctx),
-      '23514'
-    );
-    // 'sim' sem cada um dos 9 obrigatórios
-    for (const campo of [
-      'condicoesHabitabilidade', 'ruaAvTravessa', 'numeroAndar', 'freguesiaLocalidadeCP',
-      'terapeuticaDisponivel', 'mcdtsProgramados', 'articulacaoOutrasEspecialidades',
-      'dispositivosMedicosDisponiveis', 'estabilidadeClinica',
-    ] as const) {
-      await rejeitaComCodigo(gravarAvaliacao(bd.db, undefined, nova({ [campo]: '' }, `b-${campo}`), ctx), '23514');
-    }
-    // 'nao' dispensa-os
-    await gravarAvaliacao(
-      bd.db,
-      undefined,
-      nova(
-        {
-          admissaoUHD: 'nao', condicoesHabitabilidade: '', ruaAvTravessa: '', numeroAndar: '',
-          freguesiaLocalidadeCP: '', terapeuticaDisponivel: '', mcdtsProgramados: '',
-          articulacaoOutrasEspecialidades: '', dispositivosMedicosDisponiveis: '', estabilidadeClinica: '',
-          dataTransferenciaPrevista: '', tipoTransporte: '', motivosIncumprimento: ['sem_vaga_uhd'],
-        },
-        'nao-ok'
-      ),
-      ctx
-    );
-    // 'outro' transporte sem especificação
-    await rejeitaComCodigo(
-      gravarAvaliacao(bd.db, undefined, nova({ tipoTransporte: 'outro', outroTipoTransporte: '' }, 'c1'), ctx),
-      '23514'
-    );
-    await gravarAvaliacao(bd.db, undefined, nova({ tipoTransporte: 'outro', outroTipoTransporte: 'Táxi' }, 'c2'), ctx);
-    // limites de texto
-    await rejeitaComCodigo(
-      gravarAvaliacao(bd.db, undefined, nova({ terapeuticaJustificacao: 'x'.repeat(1501) }, 'd1'), ctx),
-      '23514'
-    );
-    await gravarAvaliacao(bd.db, undefined, nova({ terapeuticaJustificacao: 'x'.repeat(1500) }, 'd2'), ctx);
-    await rejeitaComCodigo(
-      gravarAvaliacao(bd.db, undefined, nova({ observacoes: 'x'.repeat(2001) }, 'd3'), ctx),
-      '23514'
-    );
-    await gravarAvaliacao(bd.db, undefined, nova({ observacoes: 'x'.repeat(2000) }, 'd4'), ctx);
-    // motivo inexistente
-    await rejeitaComCodigo(
-      gravarAvaliacao(
-        bd.db,
-        undefined,
-        nova({ admissaoUHD: 'nao', dataTransferenciaPrevista: '', tipoTransporte: '', motivosIncumprimento: ['inexistente' as never] }, 'e1'),
-        ctx
-      ),
+      gravarRecusa(bd.db, undefined, { ...RECUSAS[0], id: 'r-z', motivo: 'inexistente' as never }, ctx),
       '23503'
+    );
+  } finally {
+    await bd.terminar();
+  }
+});
+
+test('avaliações: v_avaliacoes_uhd devolve uma linha por avaliação com campos de dados', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await preparar(bd.db);
+    for (const a of SEED_AVALIACOES_UHD_INICIAIS) await gravarAvaliacao(bd.db, undefined, a, ctx);
+    const r = await bd.pool.query(
+      'select id, cuidador_nome, motivos_incumprimento, data_consentimento_informado::text as dc, cuidador_nao_aplicavel_autonomo from v_avaliacoes_uhd order by ordem_insercao'
+    );
+    assert.equal(r.rows.length, 2);
+    assert.deepEqual(
+      r.rows.map((x) => [x.id, x.cuidador_nome, x.motivos_incumprimento, x.dc, x.cuidador_nao_aplicavel_autonomo]),
+      SEED_AVALIACOES_UHD_INICIAIS.map((a) => [
+        a.id, a.cuidadorNome, a.motivosIncumprimento.join('; '), a.dataConsentimentoInformado, a.cuidadorNaoAplicavelAutonomo,
+      ])
     );
   } finally {
     await bd.terminar();

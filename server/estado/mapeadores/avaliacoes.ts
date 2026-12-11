@@ -1,7 +1,6 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Tx } from '../../db/cliente';
 import {
-  avaliacaoMotivosIncumprimento,
   avaliacoesUhd,
   recusaMotivos,
   registosRecusa,
@@ -11,6 +10,7 @@ import type {
   RegistoAvaliacaoUHD,
   RegistoRecusa,
 } from '../../../src/types/uhd';
+import { esquemaDadosAvaliacao, type DadosAvaliacao } from './esquemaFormularios';
 import { ConflitoVersaoError, type ContextoGravacao } from '../erros';
 
 /** '' (por responder) no domínio ↔ NULL na base. */
@@ -19,7 +19,41 @@ const doBd = (s: string | null): string => s ?? '';
 
 // ------------------------------------------------------------- avaliações
 
+/** Campos de `RegistoAvaliacaoUHD` sem coluna própria: vão para `dados` (jsonb). */
+function dadosDe(a: RegistoAvaliacaoUHD): DadosAvaliacao {
+  return esquemaDadosAvaliacao.parse({
+    dataConsentimentoInformado: a.dataConsentimentoInformado,
+    contactoDoente: a.contactoDoente,
+    cuidadorNaoAplicavelAutonomo: a.cuidadorNaoAplicavelAutonomo,
+    cuidadorNome: a.cuidadorNome,
+    cuidadorParentesco: a.cuidadorParentesco,
+    cuidadorTelefone: a.cuidadorTelefone,
+    cuidadorTelemovel: a.cuidadorTelemovel,
+    condicoesHabitabilidade: a.condicoesHabitabilidade,
+    condicoesHabitabilidadeJustificacao: a.condicoesHabitabilidadeJustificacao,
+    ruaAvTravessa: a.ruaAvTravessa,
+    numeroAndar: a.numeroAndar,
+    freguesiaLocalidadeCP: a.freguesiaLocalidadeCP,
+    pontoReferencia: a.pontoReferencia,
+    terapeuticaDisponivel: a.terapeuticaDisponivel,
+    terapeuticaJustificacao: a.terapeuticaJustificacao,
+    mcdtsProgramados: a.mcdtsProgramados,
+    mcdtsJustificacao: a.mcdtsJustificacao,
+    articulacaoOutrasEspecialidades: a.articulacaoOutrasEspecialidades,
+    articulacaoJustificacao: a.articulacaoJustificacao,
+    dispositivosMedicosDisponiveis: a.dispositivosMedicosDisponiveis,
+    dispositivosJustificacao: a.dispositivosJustificacao,
+    estabilidadeClinica: a.estabilidadeClinica,
+    tipoTransporte: a.tipoTransporte,
+    outroTipoTransporte: a.outroTipoTransporte,
+    motivosIncumprimento: a.motivosIncumprimento,
+    outrosMotivosTexto: a.outrosMotivosTexto,
+    observacoes: a.observacoes,
+  });
+}
+
 function linhaAvaliacao(a: RegistoAvaliacaoUHD) {
+  const dados = dadosDe(a);
   return {
     candidatoId: a.candidatoId,
     episodioId: a.episodioId ?? null,
@@ -30,110 +64,46 @@ function linhaAvaliacao(a: RegistoAvaliacaoUHD) {
     registadoPorNome: a.registadoPorNome,
     registadoPorMecanografico: a.registadoPorMecanografico,
     tipoAvaliacao: a.tipoAvaliacao,
-    dataConsentimentoInformado: paraBd(a.dataConsentimentoInformado),
-    contactoDoente: paraBd(a.contactoDoente),
-    cuidadorNaoAplicavelAutonomo: a.cuidadorNaoAplicavelAutonomo,
-    cuidadorNome: paraBd(a.cuidadorNome),
-    cuidadorParentesco: a.cuidadorParentesco || null,
-    cuidadorTelefone: paraBd(a.cuidadorTelefone),
-    cuidadorTelemovel: paraBd(a.cuidadorTelemovel),
-    condicoesHabitabilidade: a.condicoesHabitabilidade || null,
-    condicoesHabitabilidadeJustificacao: paraBd(a.condicoesHabitabilidadeJustificacao),
-    ruaAvTravessa: paraBd(a.ruaAvTravessa),
-    numeroAndar: paraBd(a.numeroAndar),
-    freguesiaLocalidadeCp: paraBd(a.freguesiaLocalidadeCP),
-    pontoReferencia: paraBd(a.pontoReferencia),
-    terapeuticaDisponivel: a.terapeuticaDisponivel || null,
-    terapeuticaJustificacao: paraBd(a.terapeuticaJustificacao),
-    mcdtsProgramados: a.mcdtsProgramados || null,
-    mcdtsJustificacao: paraBd(a.mcdtsJustificacao),
-    articulacaoOutrasEspecialidades: a.articulacaoOutrasEspecialidades || null,
-    articulacaoJustificacao: paraBd(a.articulacaoJustificacao),
-    dispositivosMedicosDisponiveis: a.dispositivosMedicosDisponiveis || null,
-    dispositivosJustificacao: paraBd(a.dispositivosJustificacao),
-    estabilidadeClinica: a.estabilidadeClinica || null,
     admissaoUhd: a.admissaoUHD,
     dataTransferenciaPrevista: paraBd(a.dataTransferenciaPrevista),
-    tipoTransporte: a.tipoTransporte || null,
-    outroTipoTransporte: paraBd(a.outroTipoTransporte),
-    outrosMotivosTexto: paraBd(a.outrosMotivosTexto),
-    observacoes: paraBd(a.observacoes),
     avaliadorMedicoNome: paraBd(a.avaliadorMedico.nome),
     avaliadorMedicoMecanografico: paraBd(a.avaliadorMedico.numeroMecanografico),
     avaliadorEnfermeiroNome: paraBd(a.avaliadorEnfermeiro.nome),
     avaliadorEnfermeiroMecanografico: paraBd(a.avaliadorEnfermeiro.numeroMecanografico),
+    dados,
   };
 }
 
 export async function carregarAvaliacoes(tx: Tx, _agora: Date): Promise<RegistoAvaliacaoUHD[]> {
   const linhas = await tx.select().from(avaliacoesUhd).orderBy(asc(avaliacoesUhd.ordemInsercao));
-  if (linhas.length === 0) return [];
-  const motivos = await tx
-    .select()
-    .from(avaliacaoMotivosIncumprimento)
-    .where(inArray(avaliacaoMotivosIncumprimento.avaliacaoId, linhas.map((l) => l.id)))
-    .orderBy(asc(avaliacaoMotivosIncumprimento.ordem));
-  return linhas.map((l) => ({
-    versao: l.versao,
-    id: l.id,
-    candidatoId: l.candidatoId,
-    ...(l.episodioId !== null ? { episodioId: l.episodioId } : {}),
-    processo: l.processo,
-    nomeDoente: l.nomeDoente,
-    diagnostico: l.diagnostico,
-    registadoEm: l.registadoEmRotulo,
-    registadoPorNome: l.registadoPorNome,
-    registadoPorMecanografico: l.registadoPorMecanografico,
-    tipoAvaliacao: l.tipoAvaliacao,
-    dataConsentimentoInformado: doBd(l.dataConsentimentoInformado),
-    contactoDoente: doBd(l.contactoDoente),
-    cuidadorNaoAplicavelAutonomo: l.cuidadorNaoAplicavelAutonomo,
-    cuidadorNome: doBd(l.cuidadorNome),
-    cuidadorParentesco: l.cuidadorParentesco ?? '',
-    cuidadorTelefone: doBd(l.cuidadorTelefone),
-    cuidadorTelemovel: doBd(l.cuidadorTelemovel),
-    condicoesHabitabilidade: l.condicoesHabitabilidade ?? '',
-    condicoesHabitabilidadeJustificacao: doBd(l.condicoesHabitabilidadeJustificacao),
-    ruaAvTravessa: doBd(l.ruaAvTravessa),
-    numeroAndar: doBd(l.numeroAndar),
-    freguesiaLocalidadeCP: doBd(l.freguesiaLocalidadeCp),
-    pontoReferencia: doBd(l.pontoReferencia),
-    terapeuticaDisponivel: l.terapeuticaDisponivel ?? '',
-    terapeuticaJustificacao: doBd(l.terapeuticaJustificacao),
-    mcdtsProgramados: l.mcdtsProgramados ?? '',
-    mcdtsJustificacao: doBd(l.mcdtsJustificacao),
-    articulacaoOutrasEspecialidades: l.articulacaoOutrasEspecialidades ?? '',
-    articulacaoJustificacao: doBd(l.articulacaoJustificacao),
-    dispositivosMedicosDisponiveis: l.dispositivosMedicosDisponiveis ?? '',
-    dispositivosJustificacao: doBd(l.dispositivosJustificacao),
-    estabilidadeClinica: l.estabilidadeClinica ?? '',
-    admissaoUHD: l.admissaoUhd,
-    dataTransferenciaPrevista: doBd(l.dataTransferenciaPrevista),
-    tipoTransporte: l.tipoTransporte ?? '',
-    outroTipoTransporte: doBd(l.outroTipoTransporte),
-    motivosIncumprimento: motivos
-      .filter((m) => m.avaliacaoId === l.id)
-      .map((m) => m.motivo as MotivoIncumprimentoHFF),
-    outrosMotivosTexto: doBd(l.outrosMotivosTexto),
-    observacoes: doBd(l.observacoes),
-    avaliadorMedico: {
-      nome: doBd(l.avaliadorMedicoNome),
-      numeroMecanografico: doBd(l.avaliadorMedicoMecanografico),
-    },
-    avaliadorEnfermeiro: {
-      nome: doBd(l.avaliadorEnfermeiroNome),
-      numeroMecanografico: doBd(l.avaliadorEnfermeiroMecanografico),
-    },
-  }));
-}
-
-async function reescreverMotivosAvaliacao(tx: Tx, a: RegistoAvaliacaoUHD) {
-  await tx.delete(avaliacaoMotivosIncumprimento).where(eq(avaliacaoMotivosIncumprimento.avaliacaoId, a.id));
-  if (a.motivosIncumprimento.length > 0) {
-    await tx.insert(avaliacaoMotivosIncumprimento).values(
-      a.motivosIncumprimento.map((motivo, ordem) => ({ avaliacaoId: a.id, motivo, ordem }))
-    );
-  }
+  return linhas.map((l) => {
+    const r = esquemaDadosAvaliacao.safeParse(l.dados);
+    if (!r.success) throw r.error;
+    return {
+      versao: l.versao,
+      id: l.id,
+      candidatoId: l.candidatoId,
+      ...(l.episodioId !== null ? { episodioId: l.episodioId } : {}),
+      processo: l.processo,
+      nomeDoente: l.nomeDoente,
+      diagnostico: l.diagnostico,
+      registadoEm: l.registadoEmRotulo,
+      registadoPorNome: l.registadoPorNome,
+      registadoPorMecanografico: l.registadoPorMecanografico,
+      tipoAvaliacao: l.tipoAvaliacao,
+      admissaoUHD: l.admissaoUhd,
+      dataTransferenciaPrevista: doBd(l.dataTransferenciaPrevista),
+      avaliadorMedico: {
+        nome: doBd(l.avaliadorMedicoNome),
+        numeroMecanografico: doBd(l.avaliadorMedicoMecanografico),
+      },
+      avaliadorEnfermeiro: {
+        nome: doBd(l.avaliadorEnfermeiroNome),
+        numeroMecanografico: doBd(l.avaliadorEnfermeiroMecanografico),
+      },
+      ...r.data,
+    };
+  });
 }
 
 export async function gravarAvaliacao(
@@ -155,7 +125,6 @@ export async function gravarAvaliacao(
       criadoPor: ctx.utilizadorId,
       atualizadoPor: ctx.utilizadorId,
     });
-    await reescreverMotivosAvaliacao(tx, depois);
     return;
   }
   if (antes.versao === undefined) throw new Error('gravarAvaliacao: `antes` tem de incluir `versao`.');
@@ -170,7 +139,6 @@ export async function gravarAvaliacao(
     .where(and(eq(avaliacoesUhd.id, antes.id), eq(avaliacoesUhd.versao, antes.versao)))
     .returning({ id: avaliacoesUhd.id });
   if (atualizadas.length === 0) throw new ConflitoVersaoError('avaliacoes_uhd', antes.id);
-  await reescreverMotivosAvaliacao(tx, depois);
 }
 
 // ----------------------------------------------------------------- recusas

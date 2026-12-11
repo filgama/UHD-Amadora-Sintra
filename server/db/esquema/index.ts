@@ -10,3 +10,4 @@ export * from './sinaisVitais';
 export * from './logistica';
 export * from './avaliacoes';
 export * from './monitorizacoes';
+export * from './eventos';

@@ -92,6 +92,13 @@
       "when": 1797001089977,
       "tag": "0012_monitorizacoes_visita",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797001471556,
+      "tag": "0013_eventos_conflitos",
+      "breakpoints": true
     }
   ]
 }

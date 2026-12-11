@@ -433,6 +433,7 @@ export interface EquipamentoHospitalar {
 }
 
 export interface EventoClinicoLog {
+  versao?: number;
   id: string;
   episodioId: string;
   equipaId: string;

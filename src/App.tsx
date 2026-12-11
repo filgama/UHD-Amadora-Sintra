@@ -33,6 +33,9 @@ import type {
   SinaisVitais,
 } from './types/uhd';
 import type { EstadoDominio as PersistedState, ResultadoComando } from '../shared/estado';
+import { ErroComando } from '../shared/estado';
+import { COMANDOS } from './dominio/comandos';
+import { criarFilaOffline, type FilaOffline, type PedidoFila } from './api/filaOffline';
 import {
   ErroApi,
   executarComando,
@@ -95,6 +98,44 @@ type ActiveTab =
 
 /** Atualização periódica do estado partilhado (além do regresso ao separador). */
 const INTERVALO_POLLING_MS = 20_000;
+
+/** Fila dos comandos de terreno feitos sem rede (localStorage; indisponível fora do browser). */
+const filaOffline: FilaOffline | null =
+  typeof window !== 'undefined' && window.localStorage ? criarFilaOffline(window.localStorage) : null;
+
+/** Comandos de terreno que se podem guardar na fila offline (os que devolvem `ResultadoEnvio`). */
+const COMANDOS_FILAVEIS = new Set([
+  'registarCheckIn',
+  'registarSinaisVitais',
+  'registarAdministracao',
+  'registarColheitaSangue',
+  'registarAtrasoCascata',
+  'registarCheckOut',
+  'registarMonitorizacaoVisita',
+]);
+
+/** Aplica um pedido da fila ao estado com a mesma `DefinicaoComando` do servidor (lança `ErroComando` se inválido). */
+function aplicarPedidoLocal(estado: PersistedState, pedido: PedidoFila, perfil: SessaoAD['perfil']): PersistedState {
+  const def = COMANDOS[pedido.nome];
+  if (!def) throw new ErroComando('invalido', `Comando desconhecido: ${pedido.nome}`);
+  return def.executar(estado, def.entrada.parse(pedido.entrada), { agora: new Date(), perfil, modoDemo: false }).estado;
+}
+
+/**
+ * Estado do servidor + os pedidos ainda na fila deste utilizador, para o ecrã não perder ações feitas sem rede
+ * quando chega um estado novo (polling, resposta de outro comando). Um pedido que já não se aplica é ignorado.
+ */
+function reaplicarFila(estado: PersistedState, perfil: SessaoAD['perfil']): PersistedState {
+  let atual = estado;
+  for (const pedido of filaOffline?.itens(perfil.id) ?? []) {
+    try {
+      atual = aplicarPedidoLocal(atual, pedido, perfil);
+    } catch {
+      // Será recusado no reenvio e comunicado ao utilizador.
+    }
+  }
+  return atual;
+}
 
 const MSG_CONFLITO = 'Este registo foi alterado por outro utilizador. Os dados foram atualizados.';
 const MSG_REDE =
@@ -241,8 +282,11 @@ function AreaAutenticada({
   onChangeThemeMode: setThemeMode,
   onSessaoTerminada,
 }: AreaAutenticadaProps) {
-  const [state, setState] = useState<PersistedState>(estadoInicial);
+  const [state, setState] = useState<PersistedState>(() => reaplicarFila(estadoInicial, sessaoInicial.perfil));
   const [sessaoAD, setSessaoAD] = useState<SessaoAD>(sessaoInicial);
+  const [filaOfflineCount, setFilaOfflineCount] = useState<number>(
+    () => filaOffline?.tamanho(sessaoInicial.perfil.id) ?? 0
+  );
   const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
     podeAcederBackofficeIT(sessaoInicial.perfil) ? 'backoffice' : 'radar'
   );
@@ -300,10 +344,14 @@ function AreaAutenticada({
     setNotificacao(msg);
   };
 
+  const atualizarContagemFila = () => setFilaOfflineCount(filaOffline?.tamanho(sessaoAD.perfil.id) ?? 0);
+
+  /** Estado vindo do servidor (com as ações ainda na fila offline por cima). */
   const aplicarEstadoServidor = (estado: PersistedState) => {
+    const completo = reaplicarFila(estado, sessaoAD.perfil);
     geracaoEstadoRef.current += 1;
-    stateRef.current = estado;
-    setState(estado);
+    stateRef.current = completo;
+    setState(completo);
   };
 
   const marcarSessaoExpirada = () => {
@@ -325,6 +373,89 @@ function AreaAutenticada({
    * comunicado). Num 401 a promessa só resolve depois do desbloqueio, com o resultado da repetição — o
    * formulário que a aguarda mantém o rascunho entretanto.
    */
+  /**
+   * Guarda um comando de terreno na fila offline e aplica-o já ao estado local (mesma `executar` do servidor), para o
+   * ecrã refletir a ação. `false` (nada guardado, erro já comunicado) se o comando não é válido ou a storage falha.
+   * O pedido segue com `modoAviao: true`/`estadoRede: 'offline'`: o dispositivo está sem rede, e os eventos ficam
+   * `criadoOffline` e por sincronizar.
+   */
+  const enfileirarPedido = (pedido: PedidoComando): boolean => {
+    if (!filaOffline) return false;
+    const entrada = { ...(pedido.entrada as Record<string, unknown>), modoAviao: true, estadoRede: 'offline' };
+    const item: PedidoFila = {
+      idComando: pedido.idComando,
+      nome: pedido.nome,
+      entrada,
+      criadoEm: new Date().toISOString(),
+      utilizadorId: sessaoAD.perfil.id,
+    };
+    let novoEstado: PersistedState;
+    try {
+      novoEstado = aplicarPedidoLocal(stateRef.current, item, sessaoAD.perfil);
+    } catch (e) {
+      showToast(e instanceof ErroComando ? e.message : MSG_REDE);
+      return false;
+    }
+    if (!filaOffline.enfileirar(item)) {
+      showToast('Sem ligação ao servidor e sem espaço para guardar o registo no dispositivo.');
+      return false;
+    }
+    geracaoEstadoRef.current += 1;
+    stateRef.current = novoEstado;
+    setState(novoEstado);
+    atualizarContagemFila();
+    showToast('Sem ligação: registo guardado no dispositivo e enviado quando houver rede.');
+    return true;
+  };
+
+  /** Reenvio em curso (um só de cada vez; quem chega a meio recebe a mesma promessa). */
+  const reenvioRef = useRef<Promise<void> | null>(null);
+
+  /**
+   * Reenvia a fila offline deste utilizador (FIFO, mesmo idComando). Pára no primeiro erro de rede; os recusados
+   * (4xx) saem da fila e são listados; 401 mantém a fila e pede a reautenticação. No fim o estado vem da última
+   * resposta e é refrescado com `obterEstado()`.
+   */
+  const reenviarFilaOffline = (): Promise<void> => {
+    if (reenvioRef.current) return reenvioRef.current;
+    if (!filaOffline || filaOffline.tamanho(sessaoAD.perfil.id) === 0) return Promise.resolve();
+    if (modoAviao || (typeof navigator !== 'undefined' && navigator.onLine === false)) return Promise.resolve();
+    const execucao = (async () => {
+      comandosEmCursoRef.current += 1;
+      let r;
+      try {
+        r = await filaOffline.reenviarFila(
+          (p) => executarComando(p.nome, p.entrada, p.idComando),
+          sessaoAD.perfil.id
+        );
+      } finally {
+        comandosEmCursoRef.current -= 1;
+        atualizarContagemFila();
+      }
+      if (r.paragem === 'sessao') marcarSessaoExpirada();
+      if (r.enviados + r.falhados > 0) {
+        if (r.ultimo) aplicarEstadoServidor(r.ultimo.estado);
+        try {
+          aplicarEstadoServidor(await obterEstado());
+        } catch (e) {
+          if (e instanceof ErroApi && e.estado === 401) marcarSessaoExpirada();
+        }
+      }
+      if (r.falhas.length > 0) {
+        const motivos = [...new Set(r.falhas.map((f) => f.mensagem ?? f.codigo))].join('; ');
+        showToast(
+          `${r.falhas.length} registo(s) feito(s) sem rede foi(ram) recusado(s) pelo servidor e descartado(s): ${motivos}`
+        );
+      } else if (r.enviados > 0) {
+        showToast(`${r.enviados} registo(s) feito(s) sem rede enviado(s) para o servidor.`);
+      }
+    })().finally(() => {
+      reenvioRef.current = null;
+    });
+    reenvioRef.current = execucao;
+    return execucao;
+  };
+
   const enviarComando = async <D,>(pedido: PedidoComando): Promise<ResultadoComando<D> | null> => {
     comandosEmCursoRef.current += 1;
     try {
@@ -344,8 +475,8 @@ function AreaAutenticada({
         });
       }
       if (erro.codigo === 'rede') {
-        // Ponto de entrada da fila offline (Task 16) para os comandos de terreno.
-        showToast(MSG_REDE);
+        // Comandos de terreno: guarda na fila e aplica localmente (o chamador vê 'em_fila' pelo idComando).
+        if (!(COMANDOS_FILAVEIS.has(pedido.nome) && enfileirarPedido(pedido))) showToast(MSG_REDE);
         return null;
       }
       if (erro.estado === 409) {
@@ -386,7 +517,7 @@ function AreaAutenticada({
       try {
         const estado = await obterEstado({ auto: !houveInteracao });
         if (cancelado || comandosEmCursoRef.current > 0 || geracao !== geracaoEstadoRef.current) return;
-        setState(estado);
+        setState(reaplicarFila(estado, sessaoAD.perfil));
       } catch (e) {
         if (!cancelado && e instanceof ErroApi && e.estado === 401) marcarSessaoExpirada();
         // Outras falhas (rede): mantém o estado atual e tenta no próximo ciclo.
@@ -404,6 +535,32 @@ function AreaAutenticada({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pollingAtivo]);
+
+  // Reenvio da fila offline: ao carregar, ao voltar a rede (evento `online`, saída do modo offline, rede HFF) e ao
+  // reautenticar. Itens de outro utilizador ficam guardados (só o próprio os envia).
+  useEffect(() => {
+    if (!filaOffline) return;
+    const outros = filaOffline.tamanho() - filaOffline.tamanho(sessaoAD.perfil.id);
+    if (outros > 0) {
+      showToast(
+        `Há ${outros} registo(s) offline de outro utilizador neste dispositivo; só são enviados quando essa pessoa iniciar sessão.`
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (sessaoExpirada || estadoRedeTerreno === 'offline') return;
+    void reenviarFilaOffline();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estadoRedeTerreno, sessaoExpirada]);
+
+  useEffect(() => {
+    const aoVoltarRede = () => void reenviarFilaOffline();
+    window.addEventListener('online', aoVoltarRede);
+    return () => window.removeEventListener('online', aoVoltarRede);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modoAviao, sessaoAD.perfil.id]);
 
   const eventosOfflinePendentes = useMemo(
     () => state.eventosLog.filter((e) => !e.sincronizado),
@@ -692,8 +849,18 @@ function AreaAutenticada({
    * Comando de terreno com o resultado que a vista usa para o feedback. Hoje uma falha de rede é 'falhou';
    * a fila offline (Task 16) passa a devolver 'em_fila' para estes comandos.
    */
-  const comandoTerreno = async (nome: string, entrada: unknown): Promise<ResultadoEnvio> =>
-    (await comando(nome, entrada)) ? 'ok' : 'falhou';
+  const comandoTerreno = async (nome: string, entrada: unknown): Promise<ResultadoEnvio> => {
+    const pedido: PedidoComando = { nome, entrada, idComando: gerarIdComando() };
+    // Sem rede (ou com ações anteriores ainda por enviar, para manter a ordem): vai direto para a fila.
+    const semRede = modoAviao || (typeof navigator !== 'undefined' && navigator.onLine === false);
+    if (semRede || (filaOffline?.tamanho(sessaoAD.perfil.id) ?? 0) > 0) {
+      if (!enfileirarPedido(pedido)) return 'falhou';
+      if (!semRede) void reenviarFilaOffline();
+      return 'em_fila';
+    }
+    if (await enviarComando(pedido)) return 'ok';
+    return filaOffline?.itens(sessaoAD.perfil.id).some((p) => p.idComando === pedido.idComando) ? 'em_fila' : 'falhou';
+  };
 
   const handleRegistarCheckIn = async (
     episodioId: string,
@@ -792,7 +959,10 @@ function AreaAutenticada({
     void comando('resolverPedidoNaoProgramado', { pedidoId });
 
   const executarSincronizacaoLote = async (origem: 'automatica_rede_hff' | 'manual') => {
-    if (eventosOfflinePendentes.length === 0) return;
+    // As ações feitas sem rede têm de chegar ao servidor antes de sincronizar os eventos.
+    await reenviarFilaOffline();
+    if ((filaOffline?.tamanho(sessaoAD.perfil.id) ?? 0) > 0) return;
+    if (!stateRef.current.eventosLog.some((e) => !e.sincronizado)) return;
     const r = await comando<ResumoSincronizacao>('sincronizarEventosTerreno', {
       origem: origem === 'manual' ? 'manual' : 'automatica',
     });
@@ -853,6 +1023,10 @@ function AreaAutenticada({
   };
 
   const handleLimparCacheRGPD = () => {
+    // A limpeza RGPD esvazia também a fila offline; o ecrã volta ao estado do servidor.
+    filaOffline?.limpar();
+    atualizarContagemFila();
+    void recarregarEstado();
     const concluidos = state.episodios.filter((e) => e.visitaConcluidaHoje).length;
     setRotaDescarregadaEm(null);
     showToast(
@@ -1396,6 +1570,7 @@ function AreaAutenticada({
               equipamentos={state.equipamentos}
               monitorizacoes={state.monitorizacoes}
               eventosOfflinePendentes={eventosOfflinePendentes}
+              filaOfflineCount={filaOfflineCount}
               conflitosAbertosCount={conflitosAbertosCount}
               modoAviao={modoAviao}
               estadoRedeTerreno={estadoRedeTerreno}

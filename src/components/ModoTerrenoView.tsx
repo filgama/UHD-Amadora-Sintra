@@ -61,6 +61,8 @@ interface ModoTerrenoViewProps {
   equipamentos: EquipamentoHospitalar[];
   monitorizacoes: RegistoMonitorizacaoVisita[];
   eventosOfflinePendentes: EventoClinicoLog[];
+  /** Ações feitas sem rede, guardadas no dispositivo e ainda por enviar ao servidor. */
+  filaOfflineCount: number;
   conflitosAbertosCount: number;
   modoAviao: boolean;
   estadoRedeTerreno: EstadoRedeTerreno;
@@ -120,6 +122,7 @@ export function ModoTerrenoView({
   equipamentos,
   monitorizacoes,
   eventosOfflinePendentes,
+  filaOfflineCount,
   conflitosAbertosCount,
   modoAviao,
   estadoRedeTerreno,
@@ -389,6 +392,11 @@ export function ModoTerrenoView({
               <span className="tabular-nums font-semibold text-[var(--eds-text-icon-default)]">
                 {eventosOfflinePendentes.length} por sincronizar
               </span>
+              {filaOfflineCount > 0 && (
+                <span className="tabular-nums font-semibold text-[var(--eds-text-icon-orange)]">
+                  {filaOfflineCount} na fila offline
+                </span>
+              )}
             </div>
           </div>
 
@@ -421,7 +429,7 @@ export function ModoTerrenoView({
             <EdsButton
               variant="primary"
               size="md"
-              disabled={modoAviao || eventosOfflinePendentes.length === 0}
+              disabled={modoAviao || (eventosOfflinePendentes.length === 0 && filaOfflineCount === 0)}
               onClick={onSincronizarLote}
               className="col-span-2 sm:col-span-1 !min-h-[42px] sm:!min-h-9"
             >

@@ -38,6 +38,8 @@ import type {
   SessaoAD,
   SinaisVitais,
 } from './types/uhd';
+import type { EstadoDominio as PersistedState } from '../shared/estado';
+import { construirEstadoSeed as buildCleanSeedState } from './dominio/estadoInicial';
 import {
   SEED_AMOSTRAS,
   SEED_CANDIDATOS_SU,
@@ -122,46 +124,6 @@ type ActiveTab =
 
 const STORAGE_KEY = 'uhd_amadora_sintra_pilot_v1';
 const CAPACIDADE_MAX_CAMAS = 10;
-
-interface PersistedState {
-  candidatos: CandidatoSU[];
-  episodios: EpisodioUHD[];
-  equipas: EquipaTurno[];
-  amostras: AmostraBiologica[];
-  equipamentos: EquipamentoHospitalar[];
-  recusas: RegistoRecusa[];
-  eventosLog: EventoClinicoLog[];
-  conflitos: ConflitoSync[];
-  monitorizacoes: RegistoMonitorizacaoVisita[];
-  avaliacoesUHD: RegistoAvaliacaoUHD[];
-  pedidosNaoProgramados: PedidoVisitaNaoProgramada[];
-  malaCheckedIds: Record<string, boolean>;
-  kmPoupadosHoje: number;
-  politicaElegibilidade: PoliticaElegibilidade;
-  auditoriaPolitica: EntradaAuditoriaPolitica[];
-  configuracaoIT: ConfiguracaoIntegracaoIT;
-}
-
-function buildCleanSeedState(): PersistedState {
-  return {
-    candidatos: SEED_CANDIDATOS_SU,
-    episodios: SEED_EPISODIOS_UHD,
-    equipas: SEED_EQUIPAS,
-    amostras: SEED_AMOSTRAS,
-    equipamentos: SEED_EQUIPAMENTOS,
-    recusas: SEED_RECUSAS,
-    eventosLog: [],
-    conflitos: [],
-    monitorizacoes: SEED_MONITORIZACOES_INICIAIS,
-    avaliacoesUHD: SEED_AVALIACOES_UHD_INICIAIS,
-    pedidosNaoProgramados: [],
-    malaCheckedIds: {},
-    kmPoupadosHoje: 14.6,
-    politicaElegibilidade: POLITICA_DGS_BASE,
-    auditoriaPolitica: [],
-    configuracaoIT: CONFIG_INTEGRACAO_IT_BASE,
-  };
-}
 
 function loadInitialState(): PersistedState {
   try {

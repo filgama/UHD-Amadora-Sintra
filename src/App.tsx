@@ -415,6 +415,9 @@ function AreaAutenticada({
         atualizarContagemFila();
       }
       if (r.paragem === 'sessao') marcarSessaoExpirada();
+      if (r.paragem === 'armazenamento') {
+        showToast('Não foi possível atualizar a fila offline no dispositivo (armazenamento indisponível). O envio foi interrompido; os registos por enviar mantêm-se.');
+      }
       if (r.enviados + r.falhados > 0) {
         if (r.ultimo) aplicarEstadoServidor(r.ultimo.estado);
         try {

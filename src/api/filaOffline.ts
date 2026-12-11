@@ -35,8 +35,8 @@ export interface ResultadoReenvio<R = unknown> {
   falhados: number;
   /** Pedidos recusados pelo servidor (4xx): já removidos da fila, para mostrar ao utilizador. */
   falhas: FalhaFila[];
-  /** Porque parou antes do fim: rede, sessão expirada (401), erro do servidor (5xx) ou nada. */
-  paragem: 'rede' | 'sessao' | 'servidor' | null;
+  /** Porque parou antes do fim: rede, sessão expirada (401), erro do servidor (5xx), falha a escrever na storage ou nada. */
+  paragem: 'rede' | 'sessao' | 'servidor' | 'armazenamento' | null;
   /** Resposta do último pedido confirmado. */
   ultimo?: R;
 }
@@ -125,12 +125,13 @@ export function criarFilaOffline(armazenamento: ArmazenamentoFila) {
       emCurso = true;
       try {
         // Repete enquanto houver pedidos (entraram durante o reenvio) e a última volta tiver progredido sem parar.
+        const tentados = new Set<string>();
         let progresso = true;
         while (progresso && resultado.paragem === null) {
           const antes = resultado.enviados + resultado.falhados;
-          const lote = lerFila(armazenamento).filter((p) => p.utilizadorId === utilizadorId);
+          const lote = lerFila(armazenamento).filter((p) => p.utilizadorId === utilizadorId && !tentados.has(p.idComando));
           if (lote.length === 0) break;
-          await enviarLote(lote);
+          await enviarLote(lote, tentados);
           progresso = resultado.enviados + resultado.falhados > antes;
         }
       } finally {
@@ -138,14 +139,18 @@ export function criarFilaOffline(armazenamento: ArmazenamentoFila) {
       }
       return resultado;
 
-      async function enviarLote(lote: PedidoFila[]) {
+      async function enviarLote(lote: PedidoFila[], tentados: Set<string>) {
         for (const pedido of lote) {
+          tentados.add(pedido.idComando);
           const remover = () =>
             guardar(lerFila(armazenamento).filter((p) => p.idComando !== pedido.idComando));
           try {
             resultado.ultimo = await executar(pedido);
-            remover();
             resultado.enviados += 1;
+            if (!remover()) {
+              resultado.paragem = 'armazenamento';
+              break;
+            }
           } catch (e) {
             if (!(e instanceof ErroApi) || e.codigo === 'rede') {
               resultado.paragem = 'rede';
@@ -159,16 +164,20 @@ export function criarFilaOffline(armazenamento: ArmazenamentoFila) {
               resultado.paragem = 'servidor';
               break;
             }
-            remover();
-            resultado.falhados += 1;
-            resultado.falhas.push({ pedido, estado: e.estado, codigo: e.codigo, mensagem: e.mensagem });
-            guardar(
+            const gravado = guardar(
               [
-                ...lerFila(armazenamento, CHAVE_RECUSADOS_OFFLINE),
+                ...lerFila(armazenamento, CHAVE_RECUSADOS_OFFLINE).filter((p) => p.idComando !== pedido.idComando),
                 { ...pedido, estado: e.estado, codigo: e.codigo, mensagem: e.mensagem, recusadoEm: new Date().toISOString() },
               ],
               CHAVE_RECUSADOS_OFFLINE,
             );
+            // Sem registo dos recusados o pedido não sai da fila (não se perde um registo clínico).
+            if (!gravado || !remover()) {
+              resultado.paragem = 'armazenamento';
+              break;
+            }
+            resultado.falhados += 1;
+            resultado.falhas.push({ pedido, estado: e.estado, codigo: e.codigo, mensagem: e.mensagem });
           }
         }
       }

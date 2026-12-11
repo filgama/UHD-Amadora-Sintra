@@ -186,4 +186,45 @@ describe('filaOffline', () => {
     assert.equal(chamadas, 1);
     assert.equal(r.paragem, 'rede');
   });
+
+  it('storage que falha ao escrever: termina, cada pedido é enviado no máximo uma vez, paragem armazenamento', async () => {
+    const m = memoria();
+    let falhar = false;
+    const fila = criarFilaOffline({
+      getItem: m.getItem,
+      setItem: (k, v) => {
+        if (falhar) throw new Error('quota');
+        m.setItem(k, v);
+      },
+      removeItem: (k) => {
+        if (falhar) throw new Error('quota');
+        m.removeItem(k);
+      },
+    });
+    [1, 2].forEach((n) => fila.enfileirar(pedido(n)));
+    falhar = true;
+    const vistos: string[] = [];
+    const r = await fila.reenviarFila(async (p) => void vistos.push(p.idComando), 'u1');
+    assert.equal(r.paragem, 'armazenamento');
+    assert.deepEqual(vistos, ['id-1']);
+  });
+
+  it('falha a gravar os recusados: o pedido não sai da fila e pára com armazenamento', async () => {
+    const m = memoria();
+    const fila = criarFilaOffline({
+      getItem: m.getItem,
+      setItem: (k, v) => {
+        if (k === 'uhd_fila_offline_recusados_v1') throw new Error('quota');
+        m.setItem(k, v);
+      },
+      removeItem: m.removeItem,
+    });
+    fila.enfileirar(pedido(1));
+    const r = await fila.reenviarFila(async () => {
+      throw new ErroApi(400, 'invalido', 'antigo');
+    }, 'u1');
+    assert.equal(r.paragem, 'armazenamento');
+    assert.equal(r.falhados, 0);
+    assert.deepEqual(fila.itens().map((p) => p.idComando), ['id-1']);
+  });
 });

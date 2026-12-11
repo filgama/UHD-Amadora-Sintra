@@ -1,0 +1,195 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ErroComando } from '../../../shared/estado';
+import type { EstadoDominio } from '../../../shared/estado';
+import { CONFIG_INTEGRACAO_IT_BASE } from '../../engine/policyPermissions';
+import type { ConflitoSync, EventoClinicoLog, PoliticaElegibilidade } from '../../types/uhd';
+import { construirEstadoSeed } from '../estadoInicial';
+import { COMANDOS } from './index';
+import { AGORA_COMANDOS_TESTE, ctxTeste } from './testeUtil';
+import { horaHHMM } from './tempo';
+import {
+  alterarPrescricaoServidor,
+  guardarConfiguracaoIT,
+  publicarPolitica,
+  reporDadosPiloto,
+  resolverConflito,
+  MAX_DESCRICAO_PRESCRICAO_CHARS,
+} from './gestao';
+
+const clinico = ctxTeste('medico_uhd');
+const dir = ctxTeste('direcao_clinica');
+const it = ctxTeste('informatica_it');
+const HORA = horaHHMM(AGORA_COMANDOS_TESTE);
+const parse = <I>(c: { entrada: { parse(v: unknown): I } }, v: unknown) => c.entrada.parse(v);
+const codigo = (fn: () => unknown) => {
+  try {
+    fn();
+  } catch (e) {
+    assert.ok(e instanceof ErroComando, String(e));
+    return e.codigo;
+  }
+  return 'sem_erro';
+};
+const msgErro = (fn: () => unknown) => {
+  try {
+    fn();
+  } catch (e) {
+    return (e as Error).message;
+  }
+  return '';
+};
+const politicaBase = (s: EstadoDominio): PoliticaElegibilidade => ({ ...s.politicaElegibilidade, nome: 'Política revista' });
+const conflito = (s: EstadoDominio, id = 'conf-1'): ConflitoSync => {
+  const ep = s.episodios[0];
+  return {
+    id,
+    episodioId: ep.id,
+    nomeDoente: ep.nome,
+    eventoLocal: { id: 'ev-1', episodioId: ep.id, equipaId: ep.equipaId, tipo: 'administracao_terapeutica', timestamp: '09:00', criadoOffline: true } as unknown as EventoClinicoLog,
+    prescricaoServidor: ep.prescricao,
+    detetadoEm: '09:05',
+    resolvido: false,
+  };
+};
+
+test('COMANDOS contém todos os handlers que alteram estado persistido do App', () => {
+  const esperados = [
+    // triagem
+    'gerarHL7', 'simularRegressoSU', 'atualizarCandidato', 'submeterAvaliacaoUHD', 'cancelarVisitaDoenteSU',
+    'confirmarPinCandidato', 'agendarVisitaNaoProgramada', 'resolverPedidoNaoProgramado',
+    // terreno
+    'registarCheckIn', 'registarSinaisVitais', 'registarAdministracao', 'registarColheitaSangue',
+    'registarAtrasoCascata', 'registarCheckOut', 'registarMonitorizacaoVisita', 'sincronizarEventosTerreno',
+    // rotas
+    'toggleEquipaAtiva', 'otimizarRotas', 'reordenarParagem', 'transferirDoenteEquipa', 'resolverLoneWorker',
+    'toggleItemMala', 'entregarAmostraLab', 'avancarEstadoEquipamento',
+    // gestão
+    'publicarPolitica', 'guardarConfiguracaoIT', 'alterarPrescricaoServidor', 'resolverConflito', 'reporDadosPiloto',
+  ];
+  for (const n of esperados) assert.ok(COMANDOS[n], `falta ${n}`);
+  for (const [k, c] of Object.entries(COMANDOS)) assert.equal(c.nome, k);
+});
+
+test('publicarPolitica: nova versão + auditoria à cabeça (append-only), hora de Lisboa', () => {
+  const s = construirEstadoSeed();
+  const antes: EstadoDominio = { ...s, auditoriaPolitica: [{ id: 'aud-velha', versao: 'X-1', autorNome: 'A', autorCargo: 'B', timestamp: 't', resumoAlteracao: 'r' }] };
+  const r = publicarPolitica.executar(antes, parse(publicarPolitica, { rascunho: politicaBase(s), resumoAlteracao: '  Ajuste do limiar  ' }), dir);
+  assert.equal(r.estado.politicaElegibilidade.policyId, 'HFF-UHD-2026.2');
+  assert.equal(r.estado.politicaElegibilidade.nome, 'Política revista');
+  assert.equal(r.estado.politicaElegibilidade.atualizadoPor, `${dir.perfil.nome} (Direção Clínica UHD)`);
+  assert.match(r.estado.politicaElegibilidade.atualizadoEm, /11\/12.*09:00/);
+  assert.equal(r.estado.auditoriaPolitica.length, 2);
+  const nova = r.estado.auditoriaPolitica[0];
+  assert.equal(nova.versao, 'HFF-UHD-2026.2');
+  assert.equal(nova.autorNome, dir.perfil.nome);
+  assert.equal(nova.resumoAlteracao, 'Ajuste do limiar');
+  assert.match(nova.id, /^aud-[0-9a-f-]{36}$/);
+  assert.deepEqual(r.estado.auditoriaPolitica[1], antes.auditoriaPolitica[0]);
+  assert.equal(antes.auditoriaPolitica.length, 1);
+  assert.match(r.mensagem!, /HFF-UHD-2026\.2.*Radar SU reavaliado/);
+});
+
+test('publicarPolitica: resumo vazio usa o texto por omissão; sem critérios é inválido; entrada malformada recusada', () => {
+  const s = construirEstadoSeed();
+  const r = publicarPolitica.executar(s, parse(publicarPolitica, { rascunho: politicaBase(s), resumoAlteracao: '   ' }), dir);
+  assert.equal(r.estado.auditoriaPolitica[0].resumoAlteracao, 'Atualização de critérios hospitalares de elegibilidade UHD.');
+  assert.equal(codigo(() => publicarPolitica.executar(s, { rascunho: { ...politicaBase(s), criterios: [] }, resumoAlteracao: 'x' }, dir)), 'invalido');
+  assert.throws(() => publicarPolitica.entrada.parse({ rascunho: { policyId: 1 }, resumoAlteracao: 'x' }));
+  assert.throws(() => publicarPolitica.entrada.parse({ rascunho: politicaBase(s), resumoAlteracao: 'x'.repeat(1501) }));
+});
+
+test('publicarPolitica: só direção clínica com podeEditarPolitica', () => {
+  for (const role of ['enfermeiro_uhd', 'medico_uhd', 'informatica_it'] as const) {
+    const c = ctxTeste(role);
+    assert.equal(publicarPolitica.permitido(c.perfil, c), false, role);
+  }
+  assert.equal(publicarPolitica.permitido(dir.perfil, dir), true);
+  assert.equal(publicarPolitica.permitido({ ...dir.perfil, podeEditarPolitica: false }, dir), false);
+});
+
+const cfg = (extra: Record<string, unknown> = {}) => ({ ...CONFIG_INTEGRACAO_IT_BASE, versao: 1, ...extra });
+
+test('guardarConfiguracaoIT: grava a configuração, atribui autor/hora no servidor e devolve mensagem', () => {
+  const s = construirEstadoSeed();
+  const r = guardarConfiguracaoIT.executar(s, parse(guardarConfiguracaoIT, cfg({ raioGeofenceMetros: 200, atualizadoPor: 'Falsificado' })), it);
+  assert.equal(r.estado.configuracaoIT.raioGeofenceMetros, 200);
+  assert.equal(r.estado.configuracaoIT.atualizadoPor, `${it.perfil.nome} (IT)`);
+  assert.match(r.estado.configuracaoIT.atualizadoEm, /11\/12.*09:00/);
+  assert.match(r.mensagem!, /^Configuração IT guardada \(Rede HFF: raio \d+ m/);
+  assert.equal(guardarConfiguracaoIT.tipo, 'edicao_registo');
+  assert.throws(() => guardarConfiguracaoIT.entrada.parse({ ...CONFIG_INTEGRACAO_IT_BASE }), 'exige versao');
+});
+
+test('guardarConfiguracaoIT: configuração inválida -> invalido com a primeira mensagem; clínico recusado', () => {
+  const s = construirEstadoSeed();
+  const m = msgErro(() => guardarConfiguracaoIT.executar(s, parse(guardarConfiguracaoIT, cfg({ raioGeofenceMetros: 20 })), it));
+  assert.match(m, /50 m e 500 m/);
+  assert.equal(codigo(() => guardarConfiguracaoIT.executar(s, cfg({ raioGeofenceMetros: 20 }) as never, it)), 'invalido');
+  assert.equal(guardarConfiguracaoIT.permitido(clinico.perfil, clinico), false);
+  assert.equal(guardarConfiguracaoIT.permitido(dir.perfil, dir), false);
+  assert.equal(guardarConfiguracaoIT.permitido(it.perfil, it), true);
+});
+
+test('alterarPrescricaoServidor: sobe a versão do domínio e atualiza descrição/autor/hora só do episódio', () => {
+  const s = construirEstadoSeed();
+  const alvo = s.episodios[0];
+  const r = alterarPrescricaoServidor.executar(s, parse(alterarPrescricaoServidor, { episodioId: alvo.id }), clinico);
+  const novo = r.estado.episodios.find((e) => e.id === alvo.id)!;
+  assert.equal(novo.prescricao.versao, alvo.prescricao.versao + 1);
+  assert.equal(novo.prescricao.descricao, `${alvo.prescricao.descricao} (dose ajustada)`);
+  assert.equal(novo.prescricao.atualizadoPor, clinico.perfil.nome);
+  assert.equal(novo.prescricao.atualizadoEm, `Hoje ${HORA}`);
+  assert.deepEqual(r.estado.episodios.filter((e) => e.id !== alvo.id), s.episodios.filter((e) => e.id !== alvo.id));
+  assert.equal(r.mensagem, 'Prescrição atualizada. A equipa será alertada se houver divergência.');
+});
+
+test('alterarPrescricaoServidor: inexistente, descrição acima do limite e permissões', () => {
+  const s = construirEstadoSeed();
+  assert.equal(codigo(() => alterarPrescricaoServidor.executar(s, { episodioId: 'nope' }, clinico)), 'nao_encontrado');
+  assert.throws(() => alterarPrescricaoServidor.entrada.parse({ episodioId: 'x'.repeat(101) }));
+  const longo: EstadoDominio = {
+    ...s,
+    episodios: s.episodios.map((e, i) => (i === 0 ? { ...e, prescricao: { ...e.prescricao, descricao: 'x'.repeat(MAX_DESCRICAO_PRESCRICAO_CHARS - 5) } } : e)),
+  };
+  assert.equal(codigo(() => alterarPrescricaoServidor.executar(longo, { episodioId: s.episodios[0].id }, clinico)), 'invalido');
+  assert.equal(alterarPrescricaoServidor.permitido(it.perfil, it), false);
+  assert.equal(alterarPrescricaoServidor.permitido(dir.perfil, dir), true);
+});
+
+test('resolverConflito: marca só o conflito indicado e mantém o evento imutável', () => {
+  const s = construirEstadoSeed();
+  const com: EstadoDominio = { ...s, conflitos: [conflito(s, 'conf-1'), conflito(s, 'conf-2')] };
+  const r = resolverConflito.executar(com, parse(resolverConflito, { conflitoId: 'conf-1', decisao: 'validar_administracao_terreno' }), clinico);
+  assert.equal(r.estado.conflitos[0].resolvido, true);
+  assert.equal(r.estado.conflitos[0].resolucao, 'validar_administracao_terreno');
+  assert.deepEqual(r.estado.conflitos[0].eventoLocal, com.conflitos[0].eventoLocal);
+  assert.deepEqual(r.estado.conflitos[1], com.conflitos[1]);
+  assert.equal(r.mensagem, 'Divergência de prescrição resolvida.');
+});
+
+test('resolverConflito: inexistente -> nao_encontrado; já resolvido -> invalido; decisão inválida; IT proibido', () => {
+  const s = construirEstadoSeed();
+  const com: EstadoDominio = { ...s, conflitos: [{ ...conflito(s), resolvido: true, resolucao: 'manter_servidor_anexar_registo' }] };
+  assert.equal(codigo(() => resolverConflito.executar(com, { conflitoId: 'nope', decisao: 'manter_servidor_anexar_registo' }, clinico)), 'nao_encontrado');
+  assert.equal(codigo(() => resolverConflito.executar(com, { conflitoId: 'conf-1', decisao: 'validar_administracao_terreno' }, clinico)), 'invalido');
+  assert.throws(() => resolverConflito.entrada.parse({ conflitoId: 'conf-1', decisao: 'outra' }));
+  assert.equal(resolverConflito.permitido(it.perfil, it), false);
+});
+
+test('reporDadosPiloto: devolve o seed e sinaliza reposicaoTotal', () => {
+  const s = construirEstadoSeed();
+  const sujo: EstadoDominio = { ...s, kmPoupadosHoje: 99, eventosLog: [{ id: 'e' } as unknown as EventoClinicoLog] };
+  const r = reporDadosPiloto.executar(sujo, parse(reporDadosPiloto, {}), it);
+  assert.deepEqual(r.estado, construirEstadoSeed());
+  assert.deepEqual(r.dados, { reposicaoTotal: true });
+  assert.equal(r.mensagem, 'Dados sintéticos do piloto repostos para o estado inicial.');
+});
+
+test('reporDadosPiloto: só informatica_it com modo demo', () => {
+  assert.equal(reporDadosPiloto.permitido(it.perfil, it), true);
+  const semDemo = ctxTeste('informatica_it', { modoDemo: false });
+  assert.equal(reporDadosPiloto.permitido(semDemo.perfil, semDemo), false);
+  assert.equal(reporDadosPiloto.permitido(clinico.perfil, clinico), false);
+  assert.equal(reporDadosPiloto.permitido(dir.perfil, dir), false);
+});

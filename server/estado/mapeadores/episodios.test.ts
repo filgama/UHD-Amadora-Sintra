@@ -4,13 +4,9 @@ import { SEED_EPISODIOS_UHD, SEED_EQUIPAS } from '../../../src/data/seedAmadoraS
 import type { Db } from '../../db/cliente';
 import { criarBaseTeste } from '../../test/bdTeste';
 import { ConflitoVersaoError } from '../erros';
-import { AGORA_TESTE } from '../testeUtil';
+import { AGORA_TESTE, semVersao } from '../testeUtil';
 import { carregarEpisodios, gravarEpisodio } from './episodios';
 import { gravarEquipa } from './equipas';
-
-/** Retira só a `versao` do registo (a de `prescricao.versao` é dado do domínio e fica). */
-const semVersao = <T extends { versao?: number }>(x: T | T[]) =>
-  Array.isArray(x) ? x.map(({ versao: _v, ...r }) => r) : (({ versao: _v, ...r }) => r)(x);
 
 const ctx = { utilizadorId: null, agora: AGORA_TESTE };
 

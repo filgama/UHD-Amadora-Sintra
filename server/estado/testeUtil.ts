@@ -1,14 +1,14 @@
 export const AGORA_TESTE = new Date('2026-12-11T09:00:00Z');
 
-/** Cópia profunda sem qualquer chave `versao` (recursivo por arrays e objetos). */
+/**
+ * Cópia sem a `versao` de topo (de cada elemento, se for array). NÃO recursivo:
+ * `versao` aninhada (ex. `EpisodioUHD.prescricao.versao`) é dado do domínio.
+ */
 export function semVersao<T>(x: T): T {
-  if (Array.isArray(x)) return x.map((e) => semVersao(e)) as unknown as T;
-  if (x !== null && typeof x === 'object' && !(x instanceof Date)) {
-    const saida: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(x as Record<string, unknown>)) {
-      if (k !== 'versao') saida[k] = semVersao(v);
-    }
-    return saida as T;
-  }
-  return x;
+  const retirar = (o: unknown) => {
+    if (o === null || typeof o !== 'object' || o instanceof Date) return o;
+    const { versao: _v, ...resto } = o as Record<string, unknown>;
+    return resto;
+  };
+  return (Array.isArray(x) ? x.map(retirar) : retirar(x)) as T;
 }

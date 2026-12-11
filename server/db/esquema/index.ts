@@ -7,3 +7,4 @@ export * from './doentes';
 export * from './candidatos';
 export * from './episodios';
 export * from './sinaisVitais';
+export * from './logistica';

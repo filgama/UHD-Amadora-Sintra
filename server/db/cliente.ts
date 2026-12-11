@@ -4,7 +4,7 @@ import pg from 'pg';
 import * as esquema from './esquema/index';
 
 export type Db = NodePgDatabase<typeof esquema>;
-/** Aceite pelos mapeadores: a `Db` ou uma transação Drizzle (ambas estendem `PgDatabase`). */
+/** Aceite pelos mapeadores: a `Db` ou uma transaÃ§Ã£o Drizzle (ambas estendem `PgDatabase`). */
 export type Tx = PgDatabase<NodePgQueryResultHKT, typeof esquema>;
 
 export function criarPool(url: string): pg.Pool {

@@ -15,6 +15,13 @@
       "when": 1796997736075,
       "tag": "0001_catalogos",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796998024586,
+      "tag": "0002_equipas",
+      "breakpoints": true
     }
   ]
 }

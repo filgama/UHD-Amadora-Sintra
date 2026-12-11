@@ -23,6 +23,7 @@ import { dataOuVazio, esquemaDadosAvaliacao } from '../../../shared/esquemaFormu
 import { permitirClinico, permitirDemo } from './permissoes';
 import { CAPACIDADE_MAX_CAMAS } from '../../../shared/constantes';
 import { horaHHMM } from './tempo';
+import { novoId } from '../id';
 
 
 const objeto = <T>(nome: string, extra?: (v: Record<string, unknown>) => boolean) =>
@@ -60,7 +61,7 @@ export const gerarHL7: DefinicaoComando<Record<string, never>> = {
   executar(estado, _entrada, ctx) {
     const contador = estado.candidatos.filter((c) => c.hl7Raw).length;
     const base = gerarCandidatoHL7(contador, ctx.agora);
-    const novo: CandidatoSU = { ...base, id: `cand-hl7-${globalThis.crypto.randomUUID()}` };
+    const novo: CandidatoSU = { ...base, id: `cand-hl7-${novoId()}` };
     return {
       estado: { ...estado, candidatos: [novo, ...estado.candidatos] },
       mensagem: `Mensagem ${novo.hl7Tipo} ingerida no canal Mirth e encaminhada para o Radar SU (${novo.nome}).`,
@@ -143,7 +144,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
     }
 
     const hora = horaHHMM(ctx.agora);
-    const uuid = globalThis.crypto.randomUUID();
+    const uuid = novoId();
     const textoMoradaAtualizado =
       comporTextoMorada(rascunho.ruaAvTravessa, rascunho.numeroAndar) || candidato.moradaInternamento.texto;
     const moradaAtualizada = { ...candidato.moradaInternamento, texto: textoMoradaAtualizado };

@@ -10,6 +10,7 @@ import type { ConfiguracaoIntegracaoIT, PoliticaElegibilidade } from '../../type
 import { construirEstadoSeed } from '../estadoInicial';
 import { permitirClinico } from './permissoes';
 import { horaHHMM } from './tempo';
+import { novoId } from '../id';
 
 const id100 = z.string().min(1).max(100);
 const texto = (max: number) => z.string().max(max);
@@ -71,7 +72,7 @@ export const publicarPolitica: DefinicaoComando<EntradaPublicarPolitica> = {
   tipo: 'intencao',
   permitido: (perfil) => podeEditarPoliticaElegibilidade(perfil),
   executar(estado, { rascunho, resumoAlteracao }, ctx) {
-    // aplicarAlteracaoPolitica usa o relógio da máquina; sobrepomos hora e id com ctx.agora/randomUUID.
+    // aplicarAlteracaoPolitica usa o relógio da máquina; sobrepomos hora e id com ctx.agora/novoId.
     const res = aplicarAlteracaoPolitica(estado.politicaElegibilidade, rascunho, ctx.perfil, resumoAlteracao);
     if (!res.ok) throw new ErroComando('invalido', res.erro);
     const agoraTxt = dataHoraLisboa(ctx.agora);
@@ -84,7 +85,7 @@ export const publicarPolitica: DefinicaoComando<EntradaPublicarPolitica> = {
     };
     const auditoria = {
       ...res.entradaAuditoria,
-      id: `aud-${globalThis.crypto.randomUUID()}`,
+      id: `aud-${novoId()}`,
       timestamp: agoraTxt,
     };
     return {

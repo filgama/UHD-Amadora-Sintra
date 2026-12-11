@@ -1,5 +1,6 @@
 import type { EstadoDominio, ResultadoComando } from '../../shared/estado';
 import type { SessaoAD } from '../types/uhd';
+import { novoId } from '../dominio/id';
 
 /**
  * Erro de um pedido à API.
@@ -62,15 +63,8 @@ async function pedido<T>(
   throw new ErroApi(resposta.status, erro.erro, typeof erro.mensagem === 'string' ? erro.mensagem : undefined, erro.detalhes);
 }
 
-/** UUID v4 para `idComando`. `crypto.randomUUID` só existe em contextos seguros (https/localhost); fora disso usa `getRandomValues`. */
-export function gerarIdComando(): string {
-  if (typeof globalThis.crypto.randomUUID === 'function') return globalThis.crypto.randomUUID();
-  const b = globalThis.crypto.getRandomValues(new Uint8Array(16));
-  b[6] = (b[6] & 0x0f) | 0x40;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
-}
+/** UUID v4 para `idComando` (funciona fora de contextos seguros; ver `novoId`). */
+export const gerarIdComando = novoId;
 
 /**
  * Estado partilhado. `auto: true` só no polling: o servidor não o conta como atividade, para o timeout de

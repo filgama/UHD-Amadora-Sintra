@@ -18,6 +18,7 @@ import type {
 } from '../../types/uhd';
 import { permitirClinico } from './permissoes';
 import { horaHHMM } from './tempo';
+import { novoId } from '../id';
 
 /** Fator de trânsito por omissão (o mesmo valor inicial do App). */
 const FATOR_TRANSITO = 1.1;
@@ -86,7 +87,7 @@ function novoEvento(
   sincronizadoOverride?: boolean,
 ): EventoClinicoLog {
   return {
-    id: `ev-${globalThis.crypto.randomUUID()}`,
+    id: `ev-${novoId()}`,
     episodioId: ep.id,
     equipaId: ep.equipaId,
     tipo,
@@ -285,7 +286,7 @@ export const registarColheitaSangue: DefinicaoComando<EntradaColheita> = {
     const d = instante(entrada, ctx);
     const ep = episodioDe(estado, entrada.episodioId);
     const amostra: AmostraBiologica = {
-      id: `amo-${globalThis.crypto.randomUUID()}`,
+      id: `amo-${novoId()}`,
       episodioId: ep.id,
       nomeDoente: ep.nome,
       equipaId: ep.equipaId,
@@ -442,7 +443,7 @@ export const registarMonitorizacaoVisita: DefinicaoComando<EntradaMonitorizacao,
     const emTerreno = entrada.contextoOrigem === 'terreno';
     const sincronizado = emTerreno ? sincronizadoImediato(estado, entrada) : true;
     const registo = {
-      id: `mon-${globalThis.crypto.randomUUID()}`,
+      id: `mon-${novoId()}`,
       episodioId: ep.id,
       nomeDoente: ep.nome,
       registadoEm: `Hoje ${horaHHMM(d)}`,
@@ -462,7 +463,7 @@ export const registarMonitorizacaoVisita: DefinicaoComando<EntradaMonitorizacao,
 
     const escalonado = avaliarEscalonamentoP2P4(registo, ep, estado.equipas, FATOR_TRANSITO);
     const pedido = escalonado
-      ? { ...escalonado, id: `ped-np-${globalThis.crypto.randomUUID()}`, criadoEm: registo.registadoEm }
+      ? { ...escalonado, id: `ped-np-${novoId()}`, criadoEm: registo.registadoEm }
       : null;
     const encerraNaoProgramada = incluiPresencial && registo.presencial?.modalidade === 'nao_programada';
     const nivelTel = registo.telefonica?.nivelPrevencao;

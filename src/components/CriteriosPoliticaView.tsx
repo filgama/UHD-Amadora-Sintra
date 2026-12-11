@@ -28,7 +28,7 @@ interface CriteriosPoliticaViewProps {
   auditoria: EntradaAuditoriaPolitica[];
   perfilAtivo: PerfilUtilizador;
   onTerminarSessao: () => void;
-  onPublicarPolitica: (rascunho: PoliticaElegibilidade, resumoAlteracao: string) => void;
+  onPublicarPolitica: (rascunho: PoliticaElegibilidade, resumoAlteracao: string) => Promise<boolean>;
 }
 
 const PARAMETROS_ADICIONAVEIS: {
@@ -250,12 +250,13 @@ export function CriteriosPoliticaView({
     setResumoAlteracao('Reposição integral da norma base DGS-HD-2025.1.');
   };
 
-  const handlePublicar = () => {
+  const handlePublicar = async () => {
     if (!podeEditar) return;
-    onPublicarPolitica(
+    const publicada = await onPublicarPolitica(
       rascunho,
       resumoAlteracao.trim() || 'Personalização hospitalar de critérios de elegibilidade UHD.'
     );
+    if (!publicada) return;
     setResumoAlteracao('');
     setTemAlteracoes(false);
   };

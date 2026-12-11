@@ -51,7 +51,7 @@ interface CamasCapacidadeViewProps {
     conflitoId: string,
     decisao: 'manter_servidor_anexar_registo' | 'validar_administracao_terreno'
   ) => void;
-  onRegistarMonitorizacaoVisita: (registo: RegistoMonitorizacaoVisita) => void;
+  onRegistarMonitorizacaoVisita: (registo: RegistoMonitorizacaoVisita) => Promise<boolean>;
   onAgendarVisitaNaoProgramada: (pedidoId: string) => void;
   onResolverPedidoNaoProgramado: (pedidoId: string) => void;
   onAbrirModoTerreno: (episodioId: string) => void;
@@ -692,8 +692,9 @@ export function CamasCapacidadeView({
                   perfilAtivo={perfilAtivo}
                   equipaTurno={equipas.find((eq) => eq.id === episodioModal.equipaId)}
                   fatorTransito={fatorTransito}
-                  onSubmeter={(registo) => {
-                    onRegistarMonitorizacaoVisita(registo);
+                  onSubmeter={async (registo) => {
+                    // Só passa ao histórico quando o servidor gravou; senão o rascunho fica no formulário.
+                    if (!(await onRegistarMonitorizacaoVisita(registo))) return;
                     setAbaModal('historico');
                   }}
                   onCancelar={() => setEpisodioModalId(null)}

@@ -96,3 +96,10 @@ export async function carregarPerfilPorIdentificador(
   const grupos = await gruposPorUtilizador(tx, [linha.id]);
   return paraPerfil(linha, grupos.get(linha.id) ?? []);
 }
+
+export async function carregarPerfilPorId(tx: Tx, id: string): Promise<PerfilComVersao | null> {
+  const [linha] = await tx.select().from(utilizadores).where(eq(utilizadores.id, id)).limit(1);
+  if (!linha) return null;
+  const grupos = await gruposPorUtilizador(tx, [linha.id]);
+  return paraPerfil(linha, grupos.get(linha.id) ?? []);
+}

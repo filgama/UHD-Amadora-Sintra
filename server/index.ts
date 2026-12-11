@@ -1,0 +1,23 @@
+import 'dotenv/config';
+import { lerConfig } from './config';
+import { criarApp } from './app';
+import { criarDb, criarPool } from './db/cliente';
+import { migrar } from './db/migrar';
+import { seedDemoSeVazia } from './estado/repositorio';
+
+async function main(): Promise<void> {
+  const config = lerConfig(process.env);
+  const pool = criarPool(config.databaseUrl);
+  await migrar(pool);
+  const db = criarDb(pool);
+  if (config.seedDemo) await seedDemoSeVazia(db, new Date());
+  const app = criarApp({ db, pool, config });
+  app.listen(config.port, () => {
+    console.log(`UHD API a ouvir na porta ${config.port} (modo demo: ${config.modoDemo ? 'sim' : 'não'})`);
+  });
+}
+
+main().catch((e) => {
+  console.error('Falha ao arrancar:', e instanceof Error ? e.message : e);
+  process.exit(1);
+});

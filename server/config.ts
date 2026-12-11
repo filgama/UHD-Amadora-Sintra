@@ -7,7 +7,10 @@ export interface Config {
   modoDemo: boolean;
   seedDemo: boolean;
   cookieSecure: boolean;
+  nodeEnv: string;
 }
+
+const SEGREDO_DEV = 'segredo-de-desenvolvimento-nao-usar-em-producao';
 
 const verdadeiro = (v: string | undefined): boolean => v?.trim().toLowerCase() === 'true';
 
@@ -16,14 +19,20 @@ export function lerConfig(env: NodeJS.ProcessEnv): Config {
   if (!databaseUrl) throw new Error('DATABASE_URL é obrigatória');
   const port = env.PORT ? Number(env.PORT) : 3000;
   if (!Number.isInteger(port) || port <= 0) throw new Error(`PORT inválida: ${env.PORT}`);
+  const nodeEnv = env.NODE_ENV ?? 'development';
+  const segredo = env.SESSION_SECRET ?? '';
+  if (nodeEnv === 'production' && segredo.length < 32) {
+    throw new Error('SESSION_SECRET é obrigatória em produção e deve ter pelo menos 32 caracteres');
+  }
   return {
     databaseUrl,
     testDatabaseUrl: env.TEST_DATABASE_URL,
     port,
-    sessionSecret: env.SESSION_SECRET ?? '',
+    sessionSecret: segredo || SEGREDO_DEV,
     authModo: env.AUTH_MODO ?? 'piloto',
     modoDemo: verdadeiro(env.MODO_DEMO),
     seedDemo: verdadeiro(env.SEED_DEMO),
     cookieSecure: verdadeiro(env.COOKIE_SECURE),
+    nodeEnv,
   };
 }

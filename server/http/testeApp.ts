@@ -1,0 +1,44 @@
+import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
+import { criarApp } from '../app';
+import { lerConfig, type Config } from '../config';
+import { seedDemoSeVazia } from '../estado/repositorio';
+import { AGORA_TESTE } from '../estado/testeUtil';
+import { criarBaseTeste, type BaseTeste } from '../test/bdTeste';
+
+export interface ServidorTeste {
+  base: BaseTeste;
+  url: string;
+  /** `fetch` que acumula o cookie de sessão devolvido pelo servidor. */
+  pedir(caminho: string, init?: RequestInit & { json?: unknown }): Promise<Response>;
+  terminar(): Promise<void>;
+}
+
+export async function iniciarServidorTeste(sobrepor: Partial<Config> = {}): Promise<ServidorTeste> {
+  const base = await criarBaseTeste();
+  await seedDemoSeVazia(base.db, AGORA_TESTE);
+  const config = { ...lerConfig({ DATABASE_URL: 'postgres://x', NODE_ENV: 'test' }), ...sobrepor };
+  const app = criarApp({ db: base.db, pool: base.pool, config });
+  const servidor: Server = await new Promise((ok) => {
+    const s = app.listen(0, '127.0.0.1', () => ok(s));
+  });
+  const url = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;
+  let cookie = '';
+  return {
+    base,
+    url,
+    async pedir(caminho, { json, ...init } = {}) {
+      const headers = new Headers(init.headers);
+      if (cookie) headers.set('cookie', cookie);
+      if (json !== undefined) headers.set('content-type', 'application/json');
+      const r = await fetch(url + caminho, { ...init, headers, body: json !== undefined ? JSON.stringify(json) : init.body });
+      const sc = r.headers.get('set-cookie');
+      if (sc) cookie = sc.split(';')[0]!;
+      return r;
+    },
+    async terminar() {
+      await new Promise<void>((ok) => servidor.close(() => ok()));
+      await base.terminar();
+    },
+  };
+}

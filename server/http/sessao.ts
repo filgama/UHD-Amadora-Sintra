@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { lerConfigIT, type Autenticador } from '../auth/autenticador';
-import { exigirSessao, NOME_COOKIE } from '../auth/sessao';
+import { exigirSessao, minutosTimeoutSessao, NOME_COOKIE } from '../auth/sessao';
 import type { Db } from '../db/cliente';
 import { registarAcesso } from './auditoria';
 import type { SessaoAD } from '../../src/types/uhd';
@@ -24,7 +24,7 @@ export function rotasSessao(db: Db, autenticador: Autenticador, agora: () => Dat
       }
       const { perfil } = resultado;
       const config = await lerConfigIT(db);
-      const minutos = perfil.role === 'informatica_it' ? config.timeoutBackofficeITMinutos : config.timeoutClinicoMinutos;
+      const minutos = minutosTimeoutSessao(perfil.role, config);
       const metodoAuth: SessaoAD['metodoAuth'] = 'AD_CREDENCIAL_DOMINIO';
       const autenticadoEm = agora().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' });
       // Nova sessão a cada login (evita fixação de sessão).
@@ -33,6 +33,7 @@ export function rotasSessao(db: Db, autenticador: Autenticador, agora: () => Dat
       req.session.role = perfil.role;
       req.session.metodoAuth = metodoAuth;
       req.session.autenticadoEm = autenticadoEm;
+      req.session.ultimaAtividade = agora().getTime();
       req.session.cookie.maxAge = minutos * 60_000;
       await new Promise<void>((ok, ko) => req.session.save((e) => (e ? ko(e) : ok())));
       await registarAcesso(db, { utilizadorId: perfil.id, acao: 'login_ok', ip: req.ip });
@@ -43,7 +44,7 @@ export function rotasSessao(db: Db, autenticador: Autenticador, agora: () => Dat
     }
   });
 
-  r.get('/sessao', exigirSessao(db), async (req, res, next) => {
+  r.get('/sessao', exigirSessao(db, agora), async (req, res, next) => {
     try {
       const config = await lerConfigIT(db);
       const sessao: SessaoAD = {

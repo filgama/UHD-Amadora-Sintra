@@ -17,6 +17,7 @@ import type {
   PerfilUtilizador,
   RegistoAvaliacaoUHD,
   RegistoMonitorizacaoVisita,
+  ResultadoEnvio,
 } from '../types/uhd';
 import { LABELS_PROCEDIMENTO } from '../engine/clinicalOps';
 import { LABELS_TIPO_TRANSPORTE_UHD } from '../engine/uhdAssessment';
@@ -51,7 +52,7 @@ interface CamasCapacidadeViewProps {
     conflitoId: string,
     decisao: 'manter_servidor_anexar_registo' | 'validar_administracao_terreno'
   ) => void;
-  onRegistarMonitorizacaoVisita: (registo: RegistoMonitorizacaoVisita) => Promise<boolean>;
+  onRegistarMonitorizacaoVisita: (registo: RegistoMonitorizacaoVisita) => Promise<ResultadoEnvio>;
   onAgendarVisitaNaoProgramada: (pedidoId: string) => void;
   onResolverPedidoNaoProgramado: (pedidoId: string) => void;
   onAbrirModoTerreno: (episodioId: string) => void;
@@ -694,8 +695,9 @@ export function CamasCapacidadeView({
                   fatorTransito={fatorTransito}
                   onSubmeter={async (registo) => {
                     // Só passa ao histórico quando o servidor gravou; senão o rascunho fica no formulário.
-                    if (!(await onRegistarMonitorizacaoVisita(registo))) return;
-                    setAbaModal('historico');
+                    const resultado = await onRegistarMonitorizacaoVisita(registo);
+                    if (resultado !== 'falhou') setAbaModal('historico');
+                    return resultado;
                   }}
                   onCancelar={() => setEpisodioModalId(null)}
                 />

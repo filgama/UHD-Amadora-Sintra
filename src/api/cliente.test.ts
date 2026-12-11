@@ -123,6 +123,14 @@ describe('cliente da API', () => {
     assert.equal(chamadas[0].init.credentials, 'same-origin');
   });
 
+  it('obterEstado({auto:true}) marca a leitura automática; a leitura normal não', async () => {
+    const chamadas = simularFetch(respostaJson(200, {}), respostaJson(200, {}));
+    await obterEstado({ auto: true });
+    await obterEstado();
+    assert.equal(new Headers(chamadas[0].init.headers).get('X-UHD-Atualizacao'), 'auto');
+    assert.equal(new Headers(chamadas[1].init.headers).get('X-UHD-Atualizacao'), null);
+  });
+
   it('iniciarSessao: POST /api/sessao com credenciais; 401 → ErroApi com o erro do servidor', async () => {
     const chamadas = simularFetch(
       respostaJson(200, { perfil: { id: 'usr-enf' } }),

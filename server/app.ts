@@ -26,7 +26,7 @@ export function criarApp({ db, pool, config, agora = () => new Date(), registo =
   const api = express.Router();
   api.use(rotasSessao(db, criarAutenticador(config, db), agora, registo));
   // Por omissão tudo o que vem a seguir exige sessão válida: rotas públicas têm de ser montadas antes desta linha.
-  api.use(exigirSessao(db));
+  api.use(exigirSessao(db, agora));
   api.use(rotasEstado(db, agora));
   api.use(rotasComandos(db, agora, config.modoDemo, registo));
   api.use((_req, res) => {

@@ -1,12 +1,12 @@
 import connectPgSimple from 'connect-pg-simple';
-import type { RequestHandler } from 'express';
+import type { Request, RequestHandler } from 'express';
 import session from 'express-session';
 import type pg from 'pg';
 import type { Config } from '../config';
 import type { Db } from '../db/cliente';
 import { carregarPerfilPorId } from '../estado/mapeadores/utilizadores';
 import { aplicarRBAC, lerConfigIT } from './autenticador';
-import type { PerfilUtilizador, RoleUtilizador, SessaoAD } from '../../src/types/uhd';
+import type { ConfiguracaoIntegracaoIT, PerfilUtilizador, RoleUtilizador, SessaoAD } from '../../src/types/uhd';
 
 declare module 'express-session' {
   interface SessionData {
@@ -14,10 +14,25 @@ declare module 'express-session' {
     role: RoleUtilizador;
     metodoAuth: SessaoAD['metodoAuth'];
     autenticadoEm: string;
+    /** Último pedido do utilizador (ms). As leituras automáticas (polling) não o atualizam. */
+    ultimaAtividade: number;
   }
 }
 
 export const NOME_COOKIE = 'uhd.sid';
+
+/** Cabeçalho com que o frontend marca as leituras automáticas (polling): não são atividade do utilizador. */
+export const CABECALHO_ATUALIZACAO = 'x-uhd-atualizacao';
+
+/** Timeout de inatividade do perfil, em minutos (a mesma regra do `maxAge` atribuído no login). */
+export function minutosTimeoutSessao(role: RoleUtilizador, config: ConfiguracaoIntegracaoIT): number {
+  return role === 'informatica_it' ? config.timeoutBackofficeITMinutos : config.timeoutClinicoMinutos;
+}
+
+/** O pedido é uma leitura automática (não renova a atividade da sessão). */
+export function eAtualizacaoAutomatica(req: Request): boolean {
+  return req.get(CABECALHO_ATUALIZACAO) === 'auto';
+}
 
 export function criarMiddlewareSessao(pool: pg.Pool, config: Config): RequestHandler {
   const Store = connectPgSimple(session);
@@ -43,19 +58,36 @@ declare global {
 }
 
 /** Recarrega o utilizador e resolve o RBAC com a configuração atual; `null` se já não existe ou não está autorizado. */
-export async function resolverPerfil(db: Db, utilizadorId: string): Promise<PerfilUtilizador | null> {
+export async function resolverPerfil(
+  db: Db,
+  utilizadorId: string,
+  config?: ConfiguracaoIntegracaoIT,
+): Promise<PerfilUtilizador | null> {
   const conta = await carregarPerfilPorId(db, utilizadorId);
   if (!conta) return null;
   const { versao: _versao, ...base } = conta;
-  return aplicarRBAC(base, await lerConfigIT(db));
+  return aplicarRBAC(base, config ?? (await lerConfigIT(db)));
 }
 
-export function exigirSessao(db: Db): RequestHandler {
+/**
+ * Exige sessão válida e aplica o timeout de inatividade do perfil (configuracao_it): passado o limite desde
+ * o último pedido do utilizador, a sessão é destruída. As leituras automáticas (cabeçalho
+ * `X-UHD-Atualizacao: auto`) não contam como atividade — o polling não mantém a sessão viva.
+ */
+export function exigirSessao(db: Db, agora: () => Date = () => new Date()): RequestHandler {
   return async (req, res, next) => {
     try {
       const id = req.session.utilizadorId;
-      const perfil = id ? await resolverPerfil(db, id) : null;
-      if (!perfil) {
+      const config = id ? await lerConfigIT(db) : null;
+      const perfil = id && config ? await resolverPerfil(db, id, config) : null;
+      const agoraMs = agora().getTime();
+      const ultima = req.session.ultimaAtividade;
+      const inativa =
+        perfil !== null &&
+        config !== null &&
+        typeof ultima === 'number' &&
+        agoraMs - ultima > minutosTimeoutSessao(perfil.role, config) * 60_000;
+      if (!perfil || inativa) {
         if (id) {
           await new Promise<void>((ok) => req.session.destroy(() => ok()));
           res.clearCookie(NOME_COOKIE);
@@ -63,6 +95,7 @@ export function exigirSessao(db: Db): RequestHandler {
         res.status(401).json({ erro: 'sessao_expirada' });
         return;
       }
+      if (!eAtualizacaoAutomatica(req) || typeof ultima !== 'number') req.session.ultimaAtividade = agoraMs;
       req.perfil = perfil;
       next();
     } catch (e) {

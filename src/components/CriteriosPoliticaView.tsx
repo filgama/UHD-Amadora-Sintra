@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   History,
@@ -129,10 +129,17 @@ export function CriteriosPoliticaView({
   const [novoCodigoICD, setNovoCodigoICD] = useState('');
   const [novoNomeICD, setNovoNomeICD] = useState('');
 
+  const [aPublicar, setAPublicar] = useState(false);
+
+  // O polling entrega um objeto novo a cada 20 s: só uma política realmente diferente (nova publicação)
+  // substitui o rascunho, e nunca enquanto há alterações por publicar.
+  const chavePolitica = `${politicaAtiva.policyId}|${politicaAtiva.versao ?? ''}|${politicaAtiva.atualizadoEm}`;
+  const chaveAplicadaRef = useRef(chavePolitica);
   useEffect(() => {
+    if (temAlteracoes || chaveAplicadaRef.current === chavePolitica) return;
+    chaveAplicadaRef.current = chavePolitica;
     setRascunho(politicaAtiva);
-    setTemAlteracoes(false);
-  }, [politicaAtiva]);
+  }, [chavePolitica, temAlteracoes, politicaAtiva]);
 
   const atualizarRascunho = (updater: (prev: PoliticaElegibilidade) => PoliticaElegibilidade) => {
     if (!podeEditar) return;
@@ -251,11 +258,17 @@ export function CriteriosPoliticaView({
   };
 
   const handlePublicar = async () => {
-    if (!podeEditar) return;
-    const publicada = await onPublicarPolitica(
-      rascunho,
-      resumoAlteracao.trim() || 'Personalização hospitalar de critérios de elegibilidade UHD.'
-    );
+    if (!podeEditar || aPublicar) return;
+    setAPublicar(true);
+    let publicada = false;
+    try {
+      publicada = await onPublicarPolitica(
+        rascunho,
+        resumoAlteracao.trim() || 'Personalização hospitalar de critérios de elegibilidade UHD.'
+      );
+    } finally {
+      setAPublicar(false);
+    }
     if (!publicada) return;
     setResumoAlteracao('');
     setTemAlteracoes(false);
@@ -350,7 +363,7 @@ export function CriteriosPoliticaView({
             >
               Descartar
             </EdsButton>
-            <EdsButton variant="primary" size="sm" onClick={handlePublicar}>
+            <EdsButton variant="primary" size="sm" onClick={handlePublicar} disabled={aPublicar}>
               Publicar Nova Versão
             </EdsButton>
           </div>

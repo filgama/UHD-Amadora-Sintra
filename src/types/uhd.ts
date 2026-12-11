@@ -669,3 +669,9 @@ export interface RegistoAvaliacaoUHD extends Omit<RascunhoAvaliacaoUHD, 'origemA
 }
 
 
+
+/**
+ * Resultado de enviar um registo ao servidor, para a vista decidir o feedback e se limpa o formulário.
+ * `em_fila`: guardado no dispositivo para envio posterior (fila offline dos comandos de terreno, Task 16).
+ */
+export type ResultadoEnvio = 'ok' | 'em_fila' | 'falhou';

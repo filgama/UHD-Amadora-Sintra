@@ -21,13 +21,25 @@ export class ErroApi extends Error {
 
 const ESTADOS_GATEWAY = new Set([502, 503, 504]);
 
-async function pedido<T>(metodo: 'GET' | 'POST' | 'DELETE', caminho: string, corpo?: unknown): Promise<T> {
+/** Cabeçalho das leituras automáticas (polling): não contam como atividade do utilizador no servidor. */
+export const CABECALHO_ATUALIZACAO = 'X-UHD-Atualizacao';
+
+async function pedido<T>(
+  metodo: 'GET' | 'POST' | 'DELETE',
+  caminho: string,
+  corpo?: unknown,
+  cabecalhosExtra: Record<string, string> = {},
+): Promise<T> {
   let resposta: Response;
   try {
     resposta = await fetch(`/api${caminho}`, {
       method: metodo,
       credentials: 'same-origin',
-      headers: corpo === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+      headers: {
+        Accept: 'application/json',
+        ...(corpo === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...cabecalhosExtra,
+      },
       body: corpo === undefined ? undefined : JSON.stringify(corpo),
     });
   } catch {
@@ -60,8 +72,12 @@ export function gerarIdComando(): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-export function obterEstado(): Promise<EstadoDominio> {
-  return pedido<EstadoDominio>('GET', '/estado');
+/**
+ * Estado partilhado. `auto: true` só no polling: o servidor não o conta como atividade, para o timeout de
+ * inatividade da sessão continuar a correr enquanto o separador está aberto sem uso.
+ */
+export function obterEstado(opcoes: { auto?: boolean } = {}): Promise<EstadoDominio> {
+  return pedido<EstadoDominio>('GET', '/estado', undefined, opcoes.auto ? { [CABECALHO_ATUALIZACAO]: 'auto' } : {});
 }
 
 /**

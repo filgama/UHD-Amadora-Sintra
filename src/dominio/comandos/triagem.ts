@@ -21,10 +21,9 @@ import type {
 } from '../../types/uhd';
 import { dataOuVazio, esquemaDadosAvaliacao } from '../../../shared/esquemaFormularios';
 import { permitirClinico, permitirDemo } from './permissoes';
+import { CAPACIDADE_MAX_CAMAS } from '../../../shared/constantes';
 import { horaHHMM } from './tempo';
 
-/** Capacidade máxima de camas virtuais (mesmo valor que o App usa para as vagas). */
-export const CAPACIDADE_MAX_CAMAS = 10;
 
 const objeto = <T>(nome: string, extra?: (v: Record<string, unknown>) => boolean) =>
   z.custom<T>(

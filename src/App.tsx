@@ -27,6 +27,7 @@ import type {
   PoliticaElegibilidade,
   RascunhoAvaliacaoUHD,
   RegistoMonitorizacaoVisita,
+  ResultadoEnvio,
   ResultadoSincronizacaoAuto,
   SessaoAD,
   SinaisVitais,
@@ -40,7 +41,8 @@ import {
   obterSessao,
   terminarSessao,
 } from './api/cliente';
-import { CAPACIDADE_MAX_CAMAS } from './dominio/comandos/triagem';
+import { aplicarAlteracoes, calcularAlteracoes } from './api/alteracoesRegisto';
+import { CAPACIDADE_MAX_CAMAS } from '../shared/constantes';
 import type { ResumoSincronizacao } from './dominio/comandos/terreno';
 import type { ResumoOtimizacao } from './dominio/comandos/rotas';
 import { podeAcederBackofficeIT } from './engine/policyPermissions';
@@ -283,6 +285,11 @@ function AreaAutenticada({
   const geracaoEstadoRef = useRef(0);
   /** Comandos recusados com 401, repetidos (mesmo idComando) depois do desbloqueio. */
   const pendentesRef = useRef<ComandoPendente[]>([]);
+  /** Estado mais recente (também o acabado de chegar de um comando, antes de o React voltar a renderizar). */
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  /** Envios de edição em curso por candidato (série). */
+  const filaCandidatoRef = useRef(new Map<string, Promise<void>>());
   const autoSyncEmCursoRef = useRef(false);
 
   useEffect(() => {
@@ -295,6 +302,7 @@ function AreaAutenticada({
 
   const aplicarEstadoServidor = (estado: PersistedState) => {
     geracaoEstadoRef.current += 1;
+    stateRef.current = estado;
     setState(estado);
   };
 
@@ -361,17 +369,22 @@ function AreaAutenticada({
   const comando = <D,>(nome: string, entrada: unknown) =>
     enviarComando<D>({ nome, entrada, idComando: gerarIdComando() });
 
-  // Polling do estado partilhado (20 s + regresso ao separador). Pára com o ecrã bloqueado ou a sessão expirada,
-  // para não renovar a sessão no servidor sem atividade do utilizador.
-  const pollingAtivo = estadoBloqueio !== 'bloqueada' && !sessaoExpirada;
+  // Polling do estado partilhado: a cada 20 s com o separador visível, e logo ao voltar ao separador.
+  // Não corre com o aviso de inatividade, o ecrã bloqueado ou a sessão expirada. Uma leitura sem interação
+  // do utilizador desde a anterior vai marcada como automática (`auto`) e não renova a sessão no servidor;
+  // se houve interação (ler, rolar, clicar), a leitura conta como atividade, como o bloqueio local.
+  const pollingAtivo = estadoBloqueio === 'ativa' && !sessaoExpirada;
+  const ultimaLeituraRef = useRef<number>(Date.now());
   useEffect(() => {
     if (!pollingAtivo) return;
     let cancelado = false;
     const atualizar = async () => {
-      if (comandosEmCursoRef.current > 0) return;
+      if (document.visibilityState !== 'visible' || comandosEmCursoRef.current > 0) return;
       const geracao = geracaoEstadoRef.current;
+      const houveInteracao = ultimaAtividadeRef.current > ultimaLeituraRef.current;
+      ultimaLeituraRef.current = Date.now();
       try {
-        const estado = await obterEstado();
+        const estado = await obterEstado({ auto: !houveInteracao });
         if (cancelado || comandosEmCursoRef.current > 0 || geracao !== geracaoEstadoRef.current) return;
         setState(estado);
       } catch (e) {
@@ -389,6 +402,7 @@ function AreaAutenticada({
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', aoMudarVisibilidade);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pollingAtivo]);
 
   const eventosOfflinePendentes = useMemo(
@@ -532,15 +546,19 @@ function AreaAutenticada({
     onSessaoTerminada();
   };
 
-  const handleGuardarConfiguracaoIT = async (novaConfig: ConfiguracaoIntegracaoIT) => {
+  const handleGuardarConfiguracaoIT = async (
+    novaConfig: ConfiguracaoIntegracaoIT
+  ): Promise<boolean> => {
+    // A versão é a do rascunho (a que o utilizador começou a editar): se outro gravou entretanto → 409.
     const r = await comando('guardarConfiguracaoIT', {
       ...novaConfig,
       versao: novaConfig.versao ?? state.configuracaoIT.versao,
     });
-    if (!r) return;
+    if (!r) return false;
     // Os timeouts podem ter mudado: recomeça a contagem de inatividade.
     ultimaAtividadeRef.current = Date.now();
     setEstadoBloqueio('ativa');
+    return true;
   };
 
   const handleReporDadosPiloto = async () => {
@@ -565,27 +583,50 @@ function AreaAutenticada({
   const handleSimularRegressoSU = () => void comando('simularRegressoSU', {});
 
   // --- Handlers: Radar SU ---
-  const handleAtualizarCandidato = async (atualizado: CandidatoSU): Promise<boolean> =>
-    Boolean(
-      await comando('atualizarCandidato', {
-        ...atualizado,
-        versao:
-          atualizado.versao ?? state.candidatos.find((c) => c.id === atualizado.id)?.versao,
-      })
-    );
+  /**
+   * Edição do candidato (sincronização da avaliação, confirmação do pin). Os envios do mesmo candidato
+   * seguem em série; cada um leva só os campos que o utilizador mudou, aplicados ao candidato mais recente
+   * conhecido (já com o resultado do envio anterior) e com a versão dele — edições seguidas do mesmo
+   * utilizador não geram 409 entre si.
+   */
+  const handleAtualizarCandidato = (atualizado: CandidatoSU): Promise<boolean> => {
+    const id = atualizado.id;
+    const base = stateRef.current.candidatos.find((c) => c.id === id) ?? atualizado;
+    const alteracoes = calcularAlteracoes(base, atualizado);
+    if (Object.keys(alteracoes).length === 0) return Promise.resolve(true);
+    const anterior = filaCandidatoRef.current.get(id) ?? Promise.resolve();
+    const envio = anterior.then(async () => {
+      const recente = stateRef.current.candidatos.find((c) => c.id === id) ?? atualizado;
+      return Boolean(
+        await comando('atualizarCandidato', {
+          ...aplicarAlteracoes(recente, alteracoes),
+          versao: recente.versao,
+        })
+      );
+    });
+    const fim = envio.then(() => undefined);
+    filaCandidatoRef.current.set(id, fim);
+    void fim.then(() => {
+      if (filaCandidatoRef.current.get(id) === fim) filaCandidatoRef.current.delete(id);
+    });
+    return envio;
+  };
 
   const handleSubmeterAvaliacaoUHD = async (
     candidato: CandidatoSU,
     rascunho: RascunhoAvaliacaoUHD,
     equipaRecomendadaId?: string
-  ): Promise<boolean> =>
-    Boolean(
+  ): Promise<boolean> => {
+    // A sincronização do candidato ainda em fila segue antes da avaliação (que também altera o candidato).
+    await filaCandidatoRef.current.get(candidato.id);
+    return Boolean(
       await comando('submeterAvaliacaoUHD', {
         candidatoId: candidato.id,
         rascunho,
         equipaRecomendadaId,
       })
     );
+  };
 
   // --- Handlers: Camas Virtuais & Capacidade ---
   const handleToggleEquipaAtiva = (equipaId: string) =>
@@ -647,66 +688,92 @@ function AreaAutenticada({
 
   const episodioPorId = (episodioId: string) => state.episodios.find((e) => e.id === episodioId);
 
-  const handleRegistarCheckIn = (
+  /**
+   * Comando de terreno com o resultado que a vista usa para o feedback. Hoje uma falha de rede é 'falhou';
+   * a fila offline (Task 16) passa a devolver 'em_fila' para estes comandos.
+   */
+  const comandoTerreno = async (nome: string, entrada: unknown): Promise<ResultadoEnvio> =>
+    (await comando(nome, entrada)) ? 'ok' : 'falhou';
+
+  const handleRegistarCheckIn = async (
     episodioId: string,
     modo: 'gps_geofence' | 'manual_override',
     distanciaMetros: number
-  ) => {
+  ): Promise<ResultadoEnvio> => {
     const ep = episodioPorId(episodioId);
-    if (!ep) return;
-    void comando('registarCheckIn', { ...contextoTerreno(ep), episodioId, modo, distanciaMetros });
+    if (!ep) return 'falhou';
+    return comandoTerreno('registarCheckIn', { ...contextoTerreno(ep), episodioId, modo, distanciaMetros });
   };
 
-  const handleRegistarSinaisVitais = (episodioId: string, vitais: SinaisVitais) => {
+  const handleRegistarSinaisVitais = async (
+    episodioId: string,
+    vitais: SinaisVitais
+  ): Promise<ResultadoEnvio> => {
     const ep = episodioPorId(episodioId);
-    if (!ep) return;
-    void comando('registarSinaisVitais', { ...contextoTerreno(ep), episodioId, vitais });
+    if (!ep) return 'falhou';
+    return comandoTerreno('registarSinaisVitais', { ...contextoTerreno(ep), episodioId, vitais });
   };
 
-  const handleRegistarAdministracao = (episodioId: string, nota: string) => {
+  const handleRegistarAdministracao = async (
+    episodioId: string,
+    nota: string
+  ): Promise<ResultadoEnvio> => {
     const ep = episodioPorId(episodioId);
-    if (!ep) return;
+    if (!ep) return 'falhou';
     // Demo: fora da rede interna HFF (4G ou offline) a equipa age sobre a versão em cache da prescrição
     // (versão − 1 se o servidor já a alterou), para demonstrar a deteção de conflitos.
     const versaoBase =
       estadoRedeTerreno !== 'rede_hospital_hff'
         ? Math.max(1, ep.prescricao.versao - (ep.prescricao.versao > 1 ? 1 : 0))
         : ep.prescricao.versao;
-    void comando('registarAdministracao', { ...contextoTerreno(ep, versaoBase), episodioId, nota });
+    return comandoTerreno('registarAdministracao', { ...contextoTerreno(ep, versaoBase), episodioId, nota });
   };
 
-  const handleRegistarColheitaSangue = (
+  const handleRegistarColheitaSangue = async (
     episodioId: string,
     tipoAnalise: string,
     refrigerada: boolean
-  ) => {
+  ): Promise<ResultadoEnvio> => {
     const ep = episodioPorId(episodioId);
-    if (!ep) return;
-    void comando('registarColheitaSangue', { ...contextoTerreno(ep), episodioId, tipoAnalise, refrigerada });
+    if (!ep) return 'falhou';
+    return comandoTerreno('registarColheitaSangue', {
+      ...contextoTerreno(ep),
+      episodioId,
+      tipoAnalise,
+      refrigerada,
+    });
   };
 
-  const handleRegistarAtrasoCascata = (episodioId: string, minutos: 15 | 30 | 60) => {
+  const handleRegistarAtrasoCascata = async (
+    episodioId: string,
+    minutos: 15 | 30 | 60
+  ): Promise<ResultadoEnvio> => {
     const ep = episodioPorId(episodioId);
-    if (!ep) return;
-    void comando('registarAtrasoCascata', { ...contextoTerreno(ep), episodioId, minutos });
+    if (!ep) return 'falhou';
+    return comandoTerreno('registarAtrasoCascata', { ...contextoTerreno(ep), episodioId, minutos });
   };
 
-  const handleRegistarCheckOut = (
+  const handleRegistarCheckOut = async (
     episodioId: string,
     notaFinal: string,
     acaoEquipamento?: 'recolhido_viatura' | 'recolha_posterior'
-  ) => {
+  ): Promise<ResultadoEnvio> => {
     const ep = episodioPorId(episodioId);
-    if (!ep) return;
-    void comando('registarCheckOut', { ...contextoTerreno(ep), episodioId, notaFinal, acaoEquipamento });
+    if (!ep) return 'falhou';
+    return comandoTerreno('registarCheckOut', {
+      ...contextoTerreno(ep),
+      episodioId,
+      notaFinal,
+      acaoEquipamento,
+    });
   };
 
   const handleRegistarMonitorizacaoVisita = async (
     registo: RegistoMonitorizacaoVisita
-  ): Promise<boolean> => {
+  ): Promise<ResultadoEnvio> => {
     const ep = episodioPorId(registo.episodioId);
-    if (!ep) return false;
-    const r = await comando('registarMonitorizacaoVisita', {
+    if (!ep) return 'falhou';
+    return comandoTerreno('registarMonitorizacaoVisita', {
       ...contextoTerreno(ep),
       episodioId: ep.id,
       contextoOrigem: registo.contextoOrigem,
@@ -716,7 +783,6 @@ function AreaAutenticada({
         observacoes: registo.observacoes,
       },
     });
-    return Boolean(r);
   };
 
   const handleAgendarVisitaNaoProgramada = (pedidoId: string) =>

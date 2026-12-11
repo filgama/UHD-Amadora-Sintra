@@ -16,12 +16,15 @@ export interface ServidorTeste {
   terminar(): Promise<void>;
 }
 
-export async function iniciarServidorTeste(sobrepor: Partial<Config> = {}): Promise<ServidorTeste> {
+export async function iniciarServidorTeste(
+  sobrepor: Partial<Config> = {},
+  opcoes: { agora?: () => Date } = {},
+): Promise<ServidorTeste> {
   const base = await criarBaseTeste();
   await seedDemoSeVazia(base.db, AGORA_TESTE);
   const config = { ...lerConfig({ DATABASE_URL: 'postgres://x', NODE_ENV: 'test' }), ...sobrepor };
   const motivos: string[] = [];
-  const app = criarApp({ db: base.db, pool: base.pool, config, registo: (m) => motivos.push(m) });
+  const app = criarApp({ db: base.db, pool: base.pool, config, agora: opcoes.agora, registo: (m) => motivos.push(m) });
   const servidor: Server = await new Promise((ok) => {
     const s = app.listen(0, '127.0.0.1', () => ok(s));
   });

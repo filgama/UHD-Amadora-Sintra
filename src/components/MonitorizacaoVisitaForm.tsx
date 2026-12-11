@@ -21,6 +21,7 @@ import type {
   SlotProfissionalHFF,
   TipoEquipaAvaliacao,
   TipoVisitaPresencial,
+  ResultadoEnvio,
 } from '../types/uhd';
 import {
   DIRETORIO_PROFISSIONAIS_UHD,
@@ -48,7 +49,8 @@ interface MonitorizacaoVisitaFormProps {
   fatorTransito?: number;
   modoAviao?: boolean;
   notaSugerida?: string;
-  onSubmeter: (registo: RegistoMonitorizacaoVisita) => void;
+  /** Resolve com o resultado do envio; o formulário só confirma a gravação quando não falhou. */
+  onSubmeter: (registo: RegistoMonitorizacaoVisita) => Promise<ResultadoEnvio>;
   onCancelar?: () => void;
 }
 
@@ -81,6 +83,7 @@ export function MonitorizacaoVisitaForm({
   const [erros, setErros] = useState<string[]>([]);
   const [errosPorCampo, setErrosPorCampo] = useState<Record<string, string>>({});
   const [ultimoGuardado, setUltimoGuardado] = useState<string | null>(null);
+  const [aSubmeter, setASubmeter] = useState(false);
 
   useEffect(() => {
     setRascunho(
@@ -252,8 +255,9 @@ export function MonitorizacaoVisitaForm({
     return ativos.length > 0 ? ativos : SLOTS_PROFISSIONAIS_HFF.slice(0, 4);
   }, [mostrarTodosTel, rascunho.telefonica.equipa]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (aSubmeter) return;
     const validacao = validarRascunhoMonitorizacao(rascunho);
     if (!validacao.valido) {
       setErros(validacao.erros);
@@ -294,9 +298,16 @@ export function MonitorizacaoVisitaForm({
       observacoes: rascunho.observacoes.trim(),
     };
 
-    onSubmeter(registo);
+    setASubmeter(true);
+    let resultado: ResultadoEnvio;
+    try {
+      resultado = await onSubmeter(registo);
+    } finally {
+      setASubmeter(false);
+    }
+    if (resultado === 'falhou') return;
     setUltimoGuardado(
-      modoAviao
+      modoAviao || resultado === 'em_fila'
         ? `Monitorização guardada na cache offline às ${agoraHora} (pendente de sincronização).`
         : `Monitorização de visita registada às ${agoraHora}.`
     );
@@ -1017,7 +1028,7 @@ export function MonitorizacaoVisitaForm({
             Cancelar
           </EdsButton>
         )}
-        <EdsButton type="submit" variant="primary" size={btnSize}>
+        <EdsButton type="submit" variant="primary" size={btnSize} disabled={aSubmeter}>
           {modoAviao ? 'Gravar Monitorização (Offline)' : 'Gravar Monitorização de Visita'}
         </EdsButton>
       </div>

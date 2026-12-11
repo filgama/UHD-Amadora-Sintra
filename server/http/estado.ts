@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { Db } from '../db/cliente';
 import { carregarEstado, comTransacao } from '../estado/repositorio';
+import { eAtualizacaoAutomatica } from '../auth/sessao';
 import { registarAcesso } from './auditoria';
 
 export function rotasEstado(db: Db, agora: () => Date): Router {
@@ -9,7 +10,8 @@ export function rotasEstado(db: Db, agora: () => Date): Router {
     try {
       const estado = await comTransacao(db, async (tx) => {
         const e = await carregarEstado(tx, agora());
-        await registarAcesso(tx, { utilizadorId: req.perfil!.id, acao: 'leitura_estado', ip: req.ip });
+        const acao = eAtualizacaoAutomatica(req) ? 'leitura_estado_auto' : 'leitura_estado';
+        await registarAcesso(tx, { utilizadorId: req.perfil!.id, acao, ip: req.ip });
         return e;
       });
       res.json(estado);

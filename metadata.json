@@ -1,0 +1,6 @@
+{
+  "name": "UHD Amadora-Sintra",
+  "description": "Plataforma piloto de Hospitalização Domiciliária para a ULS Amadora/Sintra com Radar SU, motor de regras DGS, otimização de rotas GIS, mala inteligente e modo terreno offline-first.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

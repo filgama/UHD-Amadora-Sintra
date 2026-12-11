@@ -1,0 +1,1336 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  ClipboardCheck,
+  MapPin,
+  XCircle,
+} from 'lucide-react';
+import type {
+  CandidatoSU,
+  CriterioElegibilidade,
+  MotivoIncumprimentoHFF,
+  ParentescoCuidador,
+  PerfilUtilizador,
+  RascunhoAvaliacaoUHD,
+  RegistoAvaliacaoUHD,
+  RespostaSimNao,
+  ResultadoDecisaoDGS,
+  TipoAvaliacaoUHD,
+  TipoTransporteUHD,
+} from '../types/uhd';
+import {
+  comporTextoMorada,
+  gerarRascunhoAvaliacaoUHD,
+  inferirMotivosSugeridosDGS,
+  LABELS_MOTIVO_INCUMPRIMENTO_HFF,
+  LABELS_PARENTESCO_CUIDADOR,
+  LABELS_TIPO_AVALIACAO_UHD,
+  LABELS_TIPO_TRANSPORTE_UHD,
+  MAX_JUSTIFICACAO_CHARS,
+  MAX_OBSERVACOES_AVALIACAO_CHARS,
+  ORDEM_MOTIVOS_INCUMPRIMENTO_HFF,
+  ORDEM_PARENTESCOS_CUIDADOR,
+  ORDEM_TIPOS_TRANSPORTE_UHD,
+  validarRascunhoAvaliacaoUHD,
+} from '../engine/uhdAssessment';
+import { LABELS_PROCEDIMENTO } from '../engine/clinicalOps';
+import { EdsBadge, EdsButton, EdsSystemNotification } from './eds/EdsPrimitives';
+
+interface AvaliacaoUHDFormProps {
+  candidato: CandidatoSU;
+  decisaoDGS: ResultadoDecisaoDGS;
+  perfilAtivo: PerfilUtilizador;
+  avaliacaoAnterior?: RegistoAvaliacaoUHD;
+  criteriosPersonalizados: CriterioElegibilidade[];
+  vagasDisponiveis: number;
+  equipaWhatIfNome?: string;
+  onSincronizarCandidato: (atualizado: CandidatoSU) => void;
+  onConfirmarPinRapido: (candidato: CandidatoSU) => void;
+  onAbrirMapaAjustePin: (candidatoId: string) => void;
+  onSubmeter: (rascunho: RascunhoAvaliacaoUHD) => void;
+  onCancelar?: () => void;
+}
+
+interface SimNaoRowProps {
+  id: string;
+  label: string;
+  obrigatorio: boolean;
+  valor: RespostaSimNao | '';
+  onChange: (v: RespostaSimNao) => void;
+  erro?: string;
+  justificacao?: string;
+  justificacaoPlaceholder?: string;
+  onJustificacaoChange?: (v: string) => void;
+  justificacaoErro?: string;
+  notaExtra?: string;
+}
+
+function SimNaoRow({
+  id,
+  label,
+  obrigatorio,
+  valor,
+  onChange,
+  erro,
+  justificacao,
+  justificacaoPlaceholder,
+  onJustificacaoChange,
+  justificacaoErro,
+  notaExtra,
+}: SimNaoRowProps) {
+  return (
+    <div id={`campo-${id}`} className="py-3 space-y-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="min-w-0">
+          <div className="text-xs font-semibold text-[var(--eds-text-icon-default)] leading-snug">
+            {label}
+            {obrigatorio && (
+              <span className="text-[var(--eds-text-icon-red)] font-bold ml-1" aria-label="obrigatório">
+                *
+              </span>
+            )}
+          </div>
+          {notaExtra && (
+            <div className="text-[11px] text-[var(--eds-text-icon-label)] mt-0.5">{notaExtra}</div>
+          )}
+        </div>
+
+        <div
+          role="radiogroup"
+          aria-label={label}
+          className="inline-flex items-center p-0.5 bg-[var(--eds-background-fill-03)] border border-[var(--eds-border-subtle-divider)] rounded-[var(--eds-shape-small)] shrink-0 self-start sm:self-center"
+        >
+          {(['sim', 'nao'] as const).map((opt) => {
+            const active = valor === opt;
+            const activeClass =
+              opt === 'sim'
+                ? 'bg-[var(--eds-status-success-border)] text-[var(--eds-status-text-icon-light)]'
+                : 'bg-[var(--eds-status-high-fill)] text-[var(--eds-status-text-icon-light)]';
+            return (
+              <button
+                key={opt}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => onChange(opt)}
+                className={`min-h-[34px] min-w-[62px] px-3 text-xs font-semibold rounded-[var(--eds-shape-small)] transition-colors cursor-pointer ${
+                  active
+                    ? activeClass
+                    : 'text-[var(--eds-text-icon-label)] hover:text-[var(--eds-text-icon-default)]'
+                }`}
+              >
+                {opt === 'sim' ? 'Sim' : 'Não'}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {erro && (
+        <p role="alert" className="text-xs font-semibold text-[var(--eds-input-error-text)]">
+          {erro}
+        </p>
+      )}
+
+      {valor === 'nao' && onJustificacaoChange && (
+        <div className="pt-1 space-y-1">
+          <label
+            htmlFor={`${id}-just`}
+            className="block text-xs font-semibold text-[var(--eds-text-icon-label)]"
+          >
+            Justificação / detalhe (quando Não)
+          </label>
+          <textarea
+            id={`${id}-just`}
+            rows={2}
+            maxLength={MAX_JUSTIFICACAO_CHARS}
+            value={justificacao ?? ''}
+            onChange={(e) => onJustificacaoChange(e.target.value)}
+            placeholder={justificacaoPlaceholder ?? 'Descreva brevemente o motivo ou limitação...'}
+            className={`eds-input w-full px-3 py-2 text-xs ${
+              justificacaoErro ? 'eds-input-error' : ''
+            }`}
+          />
+          {justificacaoErro && (
+            <p role="alert" className="text-xs font-semibold text-[var(--eds-input-error-text)]">
+              {justificacaoErro}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function AvaliacaoUHDForm({
+  candidato,
+  decisaoDGS,
+  perfilAtivo,
+  avaliacaoAnterior,
+  criteriosPersonalizados,
+  vagasDisponiveis,
+  equipaWhatIfNome,
+  onSincronizarCandidato,
+  onConfirmarPinRapido,
+  onAbrirMapaAjustePin,
+  onSubmeter,
+  onCancelar,
+}: AvaliacaoUHDFormProps) {
+  const [rascunho, setRascunho] = useState<RascunhoAvaliacaoUHD>(() =>
+    gerarRascunhoAvaliacaoUHD({
+      candidato,
+      decisaoDGS,
+      perfilAtivo,
+      avaliacaoAnterior,
+      vagasDisponiveis,
+    })
+  );
+  const [erros, setErros] = useState<Record<string, string>>({});
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    setRascunho(
+      gerarRascunhoAvaliacaoUHD({
+        candidato,
+        decisaoDGS,
+        perfilAtivo,
+        avaliacaoAnterior,
+        vagasDisponiveis,
+      })
+    );
+    setErros({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [candidato.id, avaliacaoAnterior?.id, perfilAtivo.id]);
+
+  const criteriosAdmissaoObrigatorios = rascunho.admissaoUHD !== 'nao';
+
+  const limparErro = (campo: string) => {
+    setErros((prev) => {
+      if (!prev[campo]) return prev;
+      const next = { ...prev };
+      delete next[campo];
+      return next;
+    });
+  };
+
+  const syncValidacaoCandidato = (
+    parcialValidacao: Partial<CandidatoSU['validacao']>,
+    novaMoradaTexto?: string
+  ) => {
+    onSincronizarCandidato({
+      ...candidato,
+      moradaInternamento:
+        novaMoradaTexto !== undefined
+          ? {
+              ...candidato.moradaInternamento,
+              texto: novaMoradaTexto,
+            }
+          : candidato.moradaInternamento,
+      validacao: {
+        ...candidato.validacao,
+        ...parcialValidacao,
+      },
+    });
+  };
+
+  const handleToggleMotivo = (motivo: MotivoIncumprimentoHFF) => {
+    limparErro('motivosIncumprimento');
+    if (motivo === 'outros') limparErro('outrosMotivosTexto');
+    setRascunho((prev) => {
+      const existe = prev.motivosIncumprimento.includes(motivo);
+      const proximos = existe
+        ? prev.motivosIncumprimento.filter((m) => m !== motivo)
+        : [...prev.motivosIncumprimento, motivo];
+      return {
+        ...prev,
+        motivosIncumprimento: proximos,
+      };
+    });
+  };
+
+  const handleChangeAdmissao = (decisao: RespostaSimNao) => {
+    setErros({});
+    setRascunho((prev) => {
+      if (decisao === 'nao') {
+        const sugeridos =
+          prev.motivosIncumprimento.length > 0
+            ? prev.motivosIncumprimento
+            : inferirMotivosSugeridosDGS(decisaoDGS, vagasDisponiveis);
+        return {
+          ...prev,
+          admissaoUHD: 'nao',
+          motivosIncumprimento: sugeridos,
+        };
+      }
+      return {
+        ...prev,
+        admissaoUHD: 'sim',
+      };
+    });
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = validarRascunhoAvaliacaoUHD(rascunho, vagasDisponiveis);
+    if (!res.valido) {
+      setErros(res.errosPorCampo);
+      const primeiroCampo = Object.keys(res.errosPorCampo)[0];
+      if (primeiroCampo && formRef.current) {
+        const el =
+          formRef.current.querySelector<HTMLElement>(`#campo-${primeiroCampo}`) ??
+          formRef.current.querySelector<HTMLElement>(`[name="${primeiroCampo}"]`);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      return;
+    }
+    setErros({});
+    onSubmeter(rascunho);
+  };
+
+  const precisaAjustePin =
+    candidato.moradaInternamento.confiancaGeocoder === 'baixa' &&
+    !candidato.moradaInternamento.pinConfirmadoManualmente;
+
+  const totalErros = Object.keys(erros).length;
+
+  return (
+    <form
+      ref={formRef}
+      onSubmit={handleSubmit}
+      noValidate
+      aria-label="Formulário oficial de Avaliação UHD"
+      className="space-y-6 pt-2"
+    >
+      {/* Form Header: 1ª Avaliação / Reavaliação */}
+      <div className="pt-4 border-t border-[var(--eds-border-subtle-divider)] space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <ClipboardCheck
+                className="w-4 h-4 text-[var(--eds-navigation-active)]"
+                aria-hidden="true"
+              />
+              <h4 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
+                Avaliação da Unidade de Hospitalização Domiciliária
+              </h4>
+            </div>
+            <p className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
+              Dados pré-preenchidos a partir da urgência e editáveis.
+            </p>
+          </div>
+
+          <div
+            id="campo-tipoAvaliacao"
+            role="radiogroup"
+            aria-label="Tipo de Avaliação UHD"
+            className="inline-flex items-center p-1 bg-[var(--eds-background-fill-03)] border border-[var(--eds-border-subtle-divider)] rounded-[var(--eds-shape-small)] shrink-0 self-start sm:self-center"
+          >
+            {(['primeira_avaliacao', 'reavaliacao'] as TipoAvaliacaoUHD[]).map((tipo) => {
+              const active = rascunho.tipoAvaliacao === tipo;
+              return (
+                <button
+                  key={tipo}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => {
+                    limparErro('tipoAvaliacao');
+                    setRascunho((prev) => ({ ...prev, tipoAvaliacao: tipo }));
+                  }}
+                  className={`min-h-[34px] px-3 text-xs font-semibold rounded-[var(--eds-shape-small)] transition-colors whitespace-nowrap cursor-pointer ${
+                    active
+                      ? 'bg-[var(--eds-button-primary)] text-[var(--eds-text-icon-inverse)]'
+                      : 'text-[var(--eds-text-icon-label)] hover:text-[var(--eds-text-icon-default)]'
+                  }`}
+                >
+                  {LABELS_TIPO_AVALIACAO_UHD[tipo]}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {erros.tipoAvaliacao && (
+          <p role="alert" className="text-xs font-semibold text-[var(--eds-input-error-text)]">
+            {erros.tipoAvaliacao}
+          </p>
+        )}
+
+        <div className="text-xs text-[var(--eds-text-icon-label)] flex flex-wrap items-center justify-between gap-2 eds-card-filled px-3.5 py-2.5">
+          <span>
+            <span className="font-semibold text-[var(--eds-text-icon-default)]">
+              Procedimentos previstos:
+            </span>{' '}
+            {candidato.procedimentosPrevistos.map((p) => LABELS_PROCEDIMENTO[p]).join(', ')}
+          </span>
+          {rascunho.origemAutopreenchimento.baseadoEmReavaliacao && (
+            <EdsBadge severity="info">Dados pré-carregados da avaliação anterior</EdsBadge>
+          )}
+        </div>
+      </div>
+
+      {/* Block 1: Voluntariedade & Contacto */}
+      <fieldset className="space-y-3 pt-1">
+        <legend className="text-xs font-bold uppercase tracking-wider text-[var(--eds-text-icon-label)]">
+          1. Voluntariedade do Doente / Cuidador &amp; Contacto
+        </legend>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-1">
+            <label
+              htmlFor="aval-data-consentimento"
+              className="block text-xs font-semibold text-[var(--eds-text-icon-default)]"
+            >
+              Data de Consentimento informado assinado
+            </label>
+            <input
+              id="aval-data-consentimento"
+              name="dataConsentimentoInformado"
+              type="date"
+              value={rascunho.dataConsentimentoInformado}
+              onChange={(e) => {
+                const v = e.target.value;
+                setRascunho((prev) => ({ ...prev, dataConsentimentoInformado: v }));
+                syncValidacaoCandidato({ consentimentoInformado: Boolean(v) });
+              }}
+              className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor="aval-contacto-doente"
+              className="block text-xs font-semibold text-[var(--eds-text-icon-default)]"
+            >
+              Contacto telefónico do doente
+            </label>
+            <input
+              id="aval-contacto-doente"
+              name="contactoDoente"
+              type="tel"
+              inputMode="tel"
+              value={rascunho.contactoDoente}
+              onChange={(e) => {
+                const v = e.target.value;
+                setRascunho((prev) => ({ ...prev, contactoDoente: v }));
+                syncValidacaoCandidato({
+                  telefoneContacto: v,
+                  contactoValidado: v.trim().length >= 9,
+                });
+              }}
+              placeholder="Ex: 916 204 511"
+              className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular"
+            />
+          </div>
+        </div>
+      </fieldset>
+
+      {/* Block 2: Critérios Sociais & Cuidador */}
+      <div className="pt-5 border-t border-[var(--eds-border-subtle-divider)]">
+        <fieldset className="space-y-3">
+          <legend className="text-xs font-bold uppercase tracking-wider text-[var(--eds-text-icon-label)] mb-3">
+            2. Critérios Sociais &amp; Familiar / Cuidador
+          </legend>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[var(--eds-text-icon-default)]">
+              Identificação do familiar / cuidador
+            </span>
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-[var(--eds-text-icon-default)] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={rascunho.cuidadorNaoAplicavelAutonomo}
+                onChange={(e) => {
+                  const autonomo = e.target.checked;
+                  setRascunho((prev) => ({
+                    ...prev,
+                    cuidadorNaoAplicavelAutonomo: autonomo,
+                  }));
+                  syncValidacaoCandidato({
+                    cuidador24h:
+                      autonomo ||
+                      Boolean(
+                        rascunho.cuidadorNome.trim() ||
+                          rascunho.cuidadorTelemovel.trim() ||
+                          rascunho.cuidadorTelefone.trim()
+                      ),
+                  });
+                }}
+                className="w-4 h-4 accent-[var(--eds-button-primary)]"
+              />
+              Não aplicável (Se doente autónomo)
+            </label>
+          </div>
+
+          {rascunho.cuidadorNaoAplicavelAutonomo ? (
+            <EdsSystemNotification severity="info">
+              <span className="text-xs">
+                Doente assinalado como autónomo — os dados de familiar/cuidador ficam dispensados e
+                esta indicação será transmitida à Cama Virtual e ao Modo Terreno.
+              </span>
+            </EdsSystemNotification>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="space-y-1">
+                <label
+                  htmlFor="aval-cuidador-nome"
+                  className="block text-xs font-semibold text-[var(--eds-text-icon-default)]"
+                >
+                  Nome do familiar / cuidador
+                </label>
+                <input
+                  id="aval-cuidador-nome"
+                  type="text"
+                  value={rascunho.cuidadorNome}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setRascunho((prev) => ({ ...prev, cuidadorNome: v }));
+                    syncValidacaoCandidato({
+                      cuidador24h: Boolean(
+                        v.trim() || rascunho.cuidadorTelemovel.trim() || rascunho.cuidadorTelefone.trim()
+                      ),
+                    });
+                  }}
+                  placeholder="Nome completo do cuidador"
+                  className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label
+                  htmlFor="aval-cuidador-parentesco"
+                  className="block text-xs font-semibold text-[var(--eds-text-icon-default)]"
+                >
+                  Parentesco
+                </label>
+                <select
+                  id="aval-cuidador-parentesco"
+                  value={rascunho.cuidadorParentesco}
+                  onChange={(e) =>
+                    setRascunho((prev) => ({
+                      ...prev,
+                      cuidadorParentesco: e.target.value as ParentescoCuidador | '',
+                    }))
+                  }
+                  className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs"
+                >
+                  <option value="">Selecionar parentesco...</option>
+                  {ORDEM_PARENTESCOS_CUIDADOR.map((p) => (
+                    <option key={p} value={p}>
+                      {LABELS_PARENTESCO_CUIDADOR[p]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label
+                  htmlFor="aval-cuidador-tel"
+                  className="block text-xs font-semibold text-[var(--eds-text-icon-default)]"
+                >
+                  Telefone do cuidador
+                </label>
+                <input
+                  id="aval-cuidador-tel"
+                  type="tel"
+                  inputMode="tel"
+                  value={rascunho.cuidadorTelefone}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setRascunho((prev) => ({ ...prev, cuidadorTelefone: v }));
+                  }}
+                  placeholder="Telefone fixo (opcional)"
+                  className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label
+                  htmlFor="aval-cuidador-telemovel"
+                  className="block text-xs font-semibold text-[var(--eds-text-icon-default)]"
+                >
+                  Telemóvel do cuidador
+                </label>
+                <input
+                  id="aval-cuidador-telemovel"
+                  type="tel"
+                  inputMode="tel"
+                  value={rascunho.cuidadorTelemovel}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setRascunho((prev) => ({ ...prev, cuidadorTelemovel: v }));
+                    syncValidacaoCandidato({
+                      cuidador24h: Boolean(
+                        rascunho.cuidadorNome.trim() || v.trim() || rascunho.cuidadorTelefone.trim()
+                      ),
+                    });
+                  }}
+                  placeholder="Ex: 918 440 212"
+                  className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="divide-y divide-[var(--eds-border-subtle-divider)] border-t border-[var(--eds-border-subtle-divider)] mt-2">
+            <SimNaoRow
+              id="condicoesHabitabilidade"
+              label="As condições higiénico-sanitárias básicas e de habitabilidade são adequadas para a situação clínica do doente, no domicílio (luz, água e rede de esgoto)?"
+              obrigatorio={criteriosAdmissaoObrigatorios}
+              valor={rascunho.condicoesHabitabilidade}
+              erro={erros.condicoesHabitabilidade}
+              onChange={(v) => {
+                limparErro('condicoesHabitabilidade');
+                setRascunho((prev) => ({ ...prev, condicoesHabitabilidade: v }));
+                syncValidacaoCandidato({ condicoesHabitacao: v === 'sim' });
+              }}
+              justificacao={rascunho.condicoesHabitabilidadeJustificacao}
+              justificacaoErro={erros.condicoesHabitabilidadeJustificacao}
+              justificacaoPlaceholder="Indique que condição higiénico-sanitária ou habitacional compromete a UHD..."
+              onJustificacaoChange={(v) => {
+                limparErro('condicoesHabitabilidadeJustificacao');
+                setRascunho((prev) => ({ ...prev, condicoesHabitabilidadeJustificacao: v }));
+              }}
+            />
+          </div>
+
+          {/* Preserve hospital custom checklist criteria from Direção Clínica */}
+          {criteriosPersonalizados.length > 0 && (
+            <div className="space-y-2 pt-2">
+              <div className="text-xs font-semibold text-[var(--eds-text-icon-label)]">
+                Critérios adicionais da política hospitalar
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {criteriosPersonalizados.map((crit) => {
+                  const checked = Boolean(candidato.validacao.validacoesPersonalizadas?.[crit.id]);
+                  return (
+                    <label
+                      key={crit.id}
+                      className="flex items-center gap-2.5 px-3 py-2.5 border border-[var(--eds-border-container-selected)] bg-[var(--eds-background-selected)] rounded-[var(--eds-shape-small)] cursor-pointer hover:opacity-90"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {
+                          const atual = candidato.validacao.validacoesPersonalizadas ?? {};
+                          syncValidacaoCandidato({
+                            validacoesPersonalizadas: {
+                              ...atual,
+                              [crit.id]: !atual[crit.id],
+                            },
+                          });
+                        }}
+                        className="w-4 h-4 accent-[var(--eds-button-primary)]"
+                      />
+                      <span className="text-xs font-semibold text-[var(--eds-text-icon-default)]">
+                        {crit.label}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </fieldset>
+      </div>
+
+      {/* Block 3: Critérios Geográficos / Localização do Internamento Domiciliário */}
+      <div className="pt-5 border-t border-[var(--eds-border-subtle-divider)]">
+        <fieldset className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <legend className="text-xs font-bold uppercase tracking-wider text-[var(--eds-text-icon-label)]">
+              3. Localização do Internamento Domiciliário (Critérios Geográficos)
+            </legend>
+            <div className="flex flex-wrap items-center gap-2.5 text-xs shrink-0">
+              <span className="font-mono-tabular text-[var(--eds-text-icon-label)] whitespace-nowrap">
+                ~{decisaoDGS.tempoConducaoMin} min ({decisaoDGS.distanciaKm.toFixed(1)} km)
+              </span>
+              {precisaAjustePin ? (
+                <>
+                  <EdsButton
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onConfirmarPinRapido(candidato)}
+                  >
+                    Confirmar morada
+                  </EdsButton>
+                  <EdsButton
+                    variant="tertiary"
+                    size="sm"
+                    onClick={() => onAbrirMapaAjustePin(candidato.id)}
+                  >
+                    <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                    Ajustar no mapa
+                  </EdsButton>
+                </>
+              ) : (
+                <EdsBadge severity="success">Localização validada</EdsBadge>
+              )}
+            </div>
+          </div>
+
+          <div className="px-3.5 py-2 eds-card-filled text-xs text-[var(--eds-text-icon-label)]">
+            <span className="font-semibold text-[var(--eds-text-icon-default)]">
+              Morada de registo:
+            </span>{' '}
+            {candidato.moradaFiscalHL7}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
+            <div id="campo-ruaAvTravessa" className="sm:col-span-8 space-y-1">
+              <label
+                htmlFor="aval-rua"
+                className="block text-xs font-semibold text-[var(--eds-text-icon-default)]"
+              >
+                Rua, Av., travessa
+                {criteriosAdmissaoObrigatorios && (
+                  <span className="text-[var(--eds-text-icon-red)] font-bold ml-1">*</span>
+                )}
+              </label>
+              <input
+                id="aval-rua"
+                name="ruaAvTravessa"
+                type="text"
+                value={rascunho.ruaAvTravessa}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  limparErro('ruaAvTravessa');
+                  setRascunho((prev) => ({ ...prev, ruaAvTravessa: v }));
+                  syncValidacaoCandidato({}, comporTextoMorada(v, rascunho.numeroAndar));
+                }}
+                className={`eds-input w-full min-h-[38px] px-3 py-1.5 text-xs ${
+                  erros.ruaAvTravessa ? 'eds-input-error' : ''
+                }`}
+              />
+              {erros.ruaAvTravessa && (
+                <p role="alert" className="text-xs font-semibold text-[var(--eds-input-error-text)]">
+                  {erros.ruaAvTravessa}
+                </p>
+              )}
+            </div>
+
+            <div id="campo-numeroAndar" className="sm:col-span-4 space-y-1">
+              <label
+                htmlFor="aval-num-andar"
+                className="block text-xs font-semibold text-[var(--eds-text-icon-default)]"
+              >
+                Nº e andar
+                {criteriosAdmissaoObrigatorios && (
+                  <span className="text-[var(--eds-text-icon-red)] font-bold ml-1">*</span>
+                )}
+              </label>
+              <input
+                id="aval-num-andar"
+                name="numeroAndar"
+                type="text"
+                value={rascunho.numeroAndar}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  limparErro('numeroAndar');
+                  setRascunho((prev) => ({ ...prev, numeroAndar: v }));
+                  syncValidacaoCandidato({}, comporTextoMorada(rascunho.ruaAvTravessa, v));
+                }}
+                placeholder="Ex: 54 4º Esq"
+                className={`eds-input w-full min-h-[38px] px-3 py-1.5 text-xs ${
+                  erros.numeroAndar ? 'eds-input-error' : ''
+                }`}
+              />
+              {erros.numeroAndar && (
+                <p role="alert" className="text-xs font-semibold text-[var(--eds-input-error-text)]">
+                  {erros.numeroAndar}
+                </p>
+              )}
+            </div>
+
+            <div id="campo-freguesiaLocalidadeCP" className="sm:col-span-6 space-y-1">
+              <label
+                htmlFor="aval-freguesia"
+                className="block text-xs font-semibold text-[var(--eds-text-icon-default)]"
+              >
+                Freguesia (localidade e CP)
+                {criteriosAdmissaoObrigatorios && (
+                  <span className="text-[var(--eds-text-icon-red)] font-bold ml-1">*</span>
+                )}
+              </label>
+              <input
+                id="aval-freguesia"
+                name="freguesiaLocalidadeCP"
+                type="text"
+                value={rascunho.freguesiaLocalidadeCP}
+                onChange={(e) => {
+                  limparErro('freguesiaLocalidadeCP');
+                  setRascunho((prev) => ({ ...prev, freguesiaLocalidadeCP: e.target.value }));
+                }}
+                className={`eds-input w-full min-h-[38px] px-3 py-1.5 text-xs ${
+                  erros.freguesiaLocalidadeCP ? 'eds-input-error' : ''
+                }`}
+              />
+              {erros.freguesiaLocalidadeCP && (
+                <p role="alert" className="text-xs font-semibold text-[var(--eds-input-error-text)]">
+                  {erros.freguesiaLocalidadeCP}
+                </p>
+              )}
+            </div>
+
+            <div className="sm:col-span-6 space-y-1">
+              <label
+                htmlFor="aval-ponto-ref"
+                className="block text-xs font-semibold text-[var(--eds-text-icon-default)]"
+              >
+                Ponto de referência{' '}
+                <span className="text-[var(--eds-text-icon-label)] font-normal">
+                  (enviado ao Terreno)
+                </span>
+              </label>
+              <input
+                id="aval-ponto-ref"
+                name="pontoReferencia"
+                type="text"
+                value={rascunho.pontoReferencia}
+                onChange={(e) =>
+                  setRascunho((prev) => ({ ...prev, pontoReferencia: e.target.value }))
+                }
+                placeholder="Ex: Junto à farmácia / entrada lateral verde"
+                className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs"
+              />
+            </div>
+          </div>
+        </fieldset>
+      </div>
+
+      {/* Block 4: Exequibilidade do Tratamento & Critérios Clínicos */}
+      <div className="pt-5 border-t border-[var(--eds-border-subtle-divider)]">
+        <fieldset className="space-y-2">
+          <legend className="text-xs font-bold uppercase tracking-wider text-[var(--eds-text-icon-label)] mb-1">
+            4. Exequibilidade do Tratamento &amp; Critérios Clínicos
+          </legend>
+
+          <div className="divide-y divide-[var(--eds-border-subtle-divider)]">
+            <SimNaoRow
+              id="terapeuticaDisponivel"
+              label="Terapêutica disponível"
+              obrigatorio={criteriosAdmissaoObrigatorios}
+              valor={rascunho.terapeuticaDisponivel}
+              erro={erros.terapeuticaDisponivel}
+              onChange={(v) => {
+                limparErro('terapeuticaDisponivel');
+                setRascunho((prev) => ({ ...prev, terapeuticaDisponivel: v }));
+              }}
+              justificacao={rascunho.terapeuticaJustificacao}
+              justificacaoErro={erros.terapeuticaJustificacao}
+              justificacaoPlaceholder="Indique que fármaco ou formulação não está disponível para administração domiciliária..."
+              onJustificacaoChange={(v) => {
+                limparErro('terapeuticaJustificacao');
+                setRascunho((prev) => ({ ...prev, terapeuticaJustificacao: v }));
+              }}
+            />
+
+            <SimNaoRow
+              id="mcdtsProgramados"
+              label="MCDT's Programados"
+              obrigatorio={criteriosAdmissaoObrigatorios}
+              valor={rascunho.mcdtsProgramados}
+              erro={erros.mcdtsProgramados}
+              onChange={(v) => {
+                limparErro('mcdtsProgramados');
+                setRascunho((prev) => ({ ...prev, mcdtsProgramados: v }));
+              }}
+              justificacao={rascunho.mcdtsJustificacao}
+              justificacaoErro={erros.mcdtsJustificacao}
+              justificacaoPlaceholder="Indique que exames ou colheitas condicionam a hospitalização domiciliária..."
+              onJustificacaoChange={(v) => {
+                limparErro('mcdtsJustificacao');
+                setRascunho((prev) => ({ ...prev, mcdtsJustificacao: v }));
+              }}
+            />
+
+            <SimNaoRow
+              id="articulacaoOutrasEspecialidades"
+              label="Articulação programada com outras especialidades"
+              obrigatorio={criteriosAdmissaoObrigatorios}
+              valor={rascunho.articulacaoOutrasEspecialidades}
+              erro={erros.articulacaoOutrasEspecialidades}
+              onChange={(v) => {
+                limparErro('articulacaoOutrasEspecialidades');
+                setRascunho((prev) => ({ ...prev, articulacaoOutrasEspecialidades: v }));
+              }}
+              justificacao={rascunho.articulacaoJustificacao}
+              justificacaoErro={erros.articulacaoJustificacao}
+              justificacaoPlaceholder="Indique que especialidade ou interconsulta impede a transferência..."
+              onJustificacaoChange={(v) => {
+                limparErro('articulacaoJustificacao');
+                setRascunho((prev) => ({ ...prev, articulacaoJustificacao: v }));
+              }}
+            />
+
+            <SimNaoRow
+              id="dispositivosMedicosDisponiveis"
+              label="Dispositivos médicos disponíveis"
+              obrigatorio={criteriosAdmissaoObrigatorios}
+              valor={rascunho.dispositivosMedicosDisponiveis}
+              erro={erros.dispositivosMedicosDisponiveis}
+              onChange={(v) => {
+                limparErro('dispositivosMedicosDisponiveis');
+                setRascunho((prev) => ({ ...prev, dispositivosMedicosDisponiveis: v }));
+              }}
+              justificacao={rascunho.dispositivosJustificacao}
+              justificacaoErro={erros.dispositivosJustificacao}
+              justificacaoPlaceholder="Indique o dispositivo médico em falta (ex: bomba infusora, oxímetro, O2)..."
+              onJustificacaoChange={(v) => {
+                limparErro('dispositivosJustificacao');
+                setRascunho((prev) => ({ ...prev, dispositivosJustificacao: v }));
+              }}
+            />
+
+            <SimNaoRow
+              id="estabilidadeClinica"
+              label="Diagnóstico clínico que requerendo internamento apresenta estabilidade clínica"
+              notaExtra={
+                decisaoDGS.failedRules.some(
+                  (r) => r.categoria === 'estabilidade' || r.categoria === 'diagnostico'
+                )
+                  ? 'Sinalizado com critérios de instabilidade ou exclusão clínica.'
+                  : `Sinais vitais do SU: PA ${candidato.sinaisVitais.pas}/${candidato.sinaisVitais.pad} · SpO2 ${candidato.sinaisVitais.spo2}%.`
+              }
+              obrigatorio={criteriosAdmissaoObrigatorios}
+              valor={rascunho.estabilidadeClinica}
+              erro={erros.estabilidadeClinica}
+              onChange={(v) => {
+                limparErro('estabilidadeClinica');
+                setRascunho((prev) => ({ ...prev, estabilidadeClinica: v }));
+              }}
+            />
+          </div>
+        </fieldset>
+      </div>
+
+      {/* Block 5: Admissão — Unidade de Hospitalização Domiciliária */}
+      <div className="pt-5 border-t border-[var(--eds-border-subtle-divider)]">
+        <fieldset className="space-y-4">
+          <legend className="text-xs font-bold uppercase tracking-wider text-[var(--eds-text-icon-label)] mb-3">
+            5. Admissão — Unidade de Hospitalização Domiciliária
+          </legend>
+
+          <div
+            id="campo-admissaoUHD"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 eds-card-filled"
+          >
+            <div>
+              <div className="text-sm font-bold text-[var(--eds-text-icon-default)]">
+                Admissão UHD <span className="text-[var(--eds-text-icon-red)]">*</span>
+              </div>
+              <p className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
+                {rascunho.admissaoUHD === 'nao'
+                  ? 'Os 9 critérios de admissão acima passaram a opcionais. Selecione os motivos oficiais abaixo.'
+                  : 'Ao selecionar Sim, todos os critérios marcados com * são validados antes de criar a Cama Virtual.'}
+              </p>
+            </div>
+
+            <div
+              role="radiogroup"
+              aria-label="Admissão UHD"
+              className="inline-flex items-center p-1 bg-[var(--eds-background-fill-01)] border border-[var(--eds-border-default)] rounded-[var(--eds-shape-small)] shrink-0 self-start sm:self-center"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={rascunho.admissaoUHD === 'sim'}
+                onClick={() => handleChangeAdmissao('sim')}
+                className={`min-h-[38px] px-4 text-xs font-semibold rounded-[var(--eds-shape-small)] transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+                  rascunho.admissaoUHD === 'sim'
+                    ? 'bg-[var(--eds-status-success-border)] text-[var(--eds-status-text-icon-light)]'
+                    : 'text-[var(--eds-text-icon-default)] hover:bg-[var(--eds-state-hovered-alt-neutral)]'
+                }`}
+              >
+                <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                Sim (Admitir)
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={rascunho.admissaoUHD === 'nao'}
+                onClick={() => handleChangeAdmissao('nao')}
+                className={`min-h-[38px] px-4 text-xs font-semibold rounded-[var(--eds-shape-small)] transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+                  rascunho.admissaoUHD === 'nao'
+                    ? 'bg-[var(--eds-status-high-fill)] text-[var(--eds-status-text-icon-light)]'
+                    : 'text-[var(--eds-text-icon-default)] hover:bg-[var(--eds-state-hovered-alt-neutral)]'
+                }`}
+              >
+                <XCircle className="w-4 h-4" aria-hidden="true" />
+                Não (Não Admitir)
+              </button>
+            </div>
+          </div>
+
+          {erros.admissaoUHD && (
+            <p role="alert" className="text-xs font-semibold text-[var(--eds-input-error-text)]">
+              {erros.admissaoUHD}
+            </p>
+          )}
+
+          {/* Branch A: Admissão = Sim -> Data de Transferência & Tipo de Transporte */}
+          {rascunho.admissaoUHD === 'sim' && (
+            <div className="space-y-3.5 pl-0 sm:pl-1">
+              {vagasDisponiveis === 0 && (
+                <EdsSystemNotification severity="error">
+                  <span className="text-xs">
+                    Sem vaga disponível hoje em Camas Virtuais. Escolha &ldquo;Não&rdquo; e assinale
+                    &ldquo;Vaga em UHD não disponível&rdquo;.
+                  </span>
+                </EdsSystemNotification>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="aval-data-transferencia"
+                    className="block text-xs font-semibold text-[var(--eds-text-icon-default)]"
+                  >
+                    Data de transferência (prevista)
+                  </label>
+                  <input
+                    id="aval-data-transferencia"
+                    type="date"
+                    value={rascunho.dataTransferenciaPrevista}
+                    onChange={(e) =>
+                      setRascunho((prev) => ({
+                        ...prev,
+                        dataTransferenciaPrevista: e.target.value,
+                      }))
+                    }
+                    className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor="aval-tipo-transporte"
+                    className="block text-xs font-semibold text-[var(--eds-text-icon-default)]"
+                  >
+                    Tipo de transporte
+                  </label>
+                  <select
+                    id="aval-tipo-transporte"
+                    value={rascunho.tipoTransporte}
+                    onChange={(e) => {
+                      limparErro('outroTipoTransporte');
+                      setRascunho((prev) => ({
+                        ...prev,
+                        tipoTransporte: e.target.value as TipoTransporteUHD | '',
+                      }));
+                    }}
+                    className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs"
+                  >
+                    <option value="">Selecionar tipo de transporte...</option>
+                    {ORDEM_TIPOS_TRANSPORTE_UHD.map((t) => (
+                      <option key={t} value={t}>
+                        {LABELS_TIPO_TRANSPORTE_UHD[t]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {rascunho.tipoTransporte === 'outro' && (
+                <div id="campo-outroTipoTransporte" className="space-y-1">
+                  <label
+                    htmlFor="aval-outro-transporte"
+                    className="block text-xs font-semibold text-[var(--eds-text-icon-default)]"
+                  >
+                    Outro Tipo de transporte{' '}
+                    <span className="text-[var(--eds-text-icon-red)]">*</span>
+                  </label>
+                  <input
+                    id="aval-outro-transporte"
+                    type="text"
+                    value={rascunho.outroTipoTransporte}
+                    onChange={(e) => {
+                      limparErro('outroTipoTransporte');
+                      setRascunho((prev) => ({ ...prev, outroTipoTransporte: e.target.value }));
+                    }}
+                    placeholder="Especifique o meio de transporte acordado..."
+                    className={`eds-input w-full min-h-[38px] px-3 py-1.5 text-xs ${
+                      erros.outroTipoTransporte ? 'eds-input-error' : ''
+                    }`}
+                  />
+                  {erros.outroTipoTransporte && (
+                    <p role="alert" className="text-xs font-semibold text-[var(--eds-input-error-text)]">
+                      {erros.outroTipoTransporte}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {equipaWhatIfNome && (
+                <div className="text-xs text-[var(--eds-navigation-active)] font-semibold">
+                  Equipa pré-selecionada pelo Simulador de Rota: {equipaWhatIfNome}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Branch B: Admissão = Não -> 11 Official HFF Non-Compliance Reasons (Multi-Select) */}
+          {rascunho.admissaoUHD === 'nao' && (
+            <div id="campo-motivosIncumprimento" className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[var(--eds-text-icon-default)]">
+                  Incumprimento de critério(s) de inclusão devido a:{' '}
+                  <span className="text-[var(--eds-text-icon-red)]">*</span>
+                </span>
+                <span className="text-xs font-mono-tabular text-[var(--eds-text-icon-label)]">
+                  {rascunho.motivosIncumprimento.length} selecionado(s)
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-1.5">
+                {ORDEM_MOTIVOS_INCUMPRIMENTO_HFF.map((codigo) => {
+                  const checked = rascunho.motivosIncumprimento.includes(codigo);
+                  return (
+                    <label
+                      key={codigo}
+                      className={`flex items-start gap-2.5 px-3 py-2.5 border rounded-[var(--eds-shape-small)] cursor-pointer transition-colors ${
+                        checked
+                          ? 'bg-[var(--eds-status-high-surface)] border-[var(--eds-status-high-border)] text-[var(--eds-text-icon-default)]'
+                          : 'bg-[var(--eds-background-fill-01)] border-[var(--eds-border-container-default)] hover:bg-[var(--eds-state-hovered-alt-neutral)] text-[var(--eds-text-icon-default)]'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => handleToggleMotivo(codigo)}
+                        className="mt-0.5 w-4 h-4 accent-[var(--eds-status-high-fill)]"
+                      />
+                      <span className="text-xs leading-snug">
+                        {LABELS_MOTIVO_INCUMPRIMENTO_HFF[codigo]}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+
+              {erros.motivosIncumprimento && (
+                <p role="alert" className="text-xs font-semibold text-[var(--eds-input-error-text)]">
+                  {erros.motivosIncumprimento}
+                </p>
+              )}
+
+              {rascunho.motivosIncumprimento.includes('outros') && (
+                <div id="campo-outrosMotivosTexto" className="space-y-1">
+                  <label
+                    htmlFor="aval-outros-motivos"
+                    className="block text-xs font-semibold text-[var(--eds-text-icon-default)]"
+                  >
+                    Especificar &ldquo;Outros&rdquo;{' '}
+                    <span className="text-[var(--eds-text-icon-red)]">*</span>
+                  </label>
+                  <input
+                    id="aval-outros-motivos"
+                    type="text"
+                    value={rascunho.outrosMotivosTexto}
+                    onChange={(e) => {
+                      limparErro('outrosMotivosTexto');
+                      setRascunho((prev) => ({ ...prev, outrosMotivosTexto: e.target.value }));
+                    }}
+                    placeholder="Descreva o outro motivo de não admissão..."
+                    className={`eds-input w-full min-h-[38px] px-3 py-1.5 text-xs ${
+                      erros.outrosMotivosTexto ? 'eds-input-error' : ''
+                    }`}
+                  />
+                  {erros.outrosMotivosTexto && (
+                    <p role="alert" className="text-xs font-semibold text-[var(--eds-input-error-text)]">
+                      {erros.outrosMotivosTexto}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </fieldset>
+      </div>
+
+      {/* Block 6: Observações & Avaliado por */}
+      <div className="pt-5 border-t border-[var(--eds-border-subtle-divider)]">
+        <fieldset className="space-y-4">
+          <legend className="text-xs font-bold uppercase tracking-wider text-[var(--eds-text-icon-label)] mb-3">
+            6. Observações &amp; Avaliado por
+          </legend>
+
+          <div id="campo-observacoes" className="space-y-1">
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="aval-observacoes"
+                className="text-xs font-semibold text-[var(--eds-text-icon-default)]"
+              >
+                Observações clínicas e sociais
+              </label>
+              <span className="text-[11px] font-mono-tabular text-[var(--eds-text-icon-label)]">
+                {rascunho.observacoes.length} / {MAX_OBSERVACOES_AVALIACAO_CHARS}
+              </span>
+            </div>
+            <textarea
+              id="aval-observacoes"
+              rows={3}
+              maxLength={MAX_OBSERVACOES_AVALIACAO_CHARS}
+              value={rascunho.observacoes}
+              onChange={(e) => {
+                limparErro('observacoes');
+                setRascunho((prev) => ({ ...prev, observacoes: e.target.value }));
+              }}
+              placeholder="Notas relevantes para a equipa domiciliária, articulação com o SU ou motivos de reavaliação..."
+              className={`eds-input w-full px-3 py-2 text-xs ${
+                erros.observacoes ? 'eds-input-error' : ''
+              }`}
+            />
+            {erros.observacoes && (
+              <p role="alert" className="text-xs font-semibold text-[var(--eds-input-error-text)]">
+                {erros.observacoes}
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="text-xs font-semibold text-[var(--eds-text-icon-default)]">
+              Avaliado por
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <div className="sm:col-span-8 space-y-1">
+                <label
+                  htmlFor="aval-medico-nome"
+                  className="block text-xs font-medium text-[var(--eds-text-icon-label)]"
+                >
+                  Médico (Nome)
+                </label>
+                <input
+                  id="aval-medico-nome"
+                  type="text"
+                  value={rascunho.avaliadorMedico.nome}
+                  onChange={(e) =>
+                    setRascunho((prev) => ({
+                      ...prev,
+                      avaliadorMedico: { ...prev.avaliadorMedico, nome: e.target.value },
+                    }))
+                  }
+                  placeholder="Ex: Dr. Tiago Mendes"
+                  className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs"
+                />
+              </div>
+              <div className="sm:col-span-4 space-y-1">
+                <label
+                  htmlFor="aval-medico-mec"
+                  className="block text-xs font-medium text-[var(--eds-text-icon-label)]"
+                >
+                  Nº Mec (Médico)
+                </label>
+                <input
+                  id="aval-medico-mec"
+                  type="text"
+                  value={rascunho.avaliadorMedico.numeroMecanografico}
+                  onChange={(e) =>
+                    setRascunho((prev) => ({
+                      ...prev,
+                      avaliadorMedico: {
+                        ...prev.avaliadorMedico,
+                        numeroMecanografico: e.target.value,
+                      },
+                    }))
+                  }
+                  placeholder="Nº mecanográfico"
+                  className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular"
+                />
+              </div>
+
+              <div className="sm:col-span-8 space-y-1">
+                <label
+                  htmlFor="aval-enf-nome"
+                  className="block text-xs font-medium text-[var(--eds-text-icon-label)]"
+                >
+                  Enfermeiro (Nome)
+                </label>
+                <input
+                  id="aval-enf-nome"
+                  type="text"
+                  value={rascunho.avaliadorEnfermeiro.nome}
+                  onChange={(e) =>
+                    setRascunho((prev) => ({
+                      ...prev,
+                      avaliadorEnfermeiro: { ...prev.avaliadorEnfermeiro, nome: e.target.value },
+                    }))
+                  }
+                  placeholder="Ex: Enf.ª Sofia Antunes"
+                  className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs"
+                />
+              </div>
+              <div className="sm:col-span-4 space-y-1">
+                <label
+                  htmlFor="aval-enf-mec"
+                  className="block text-xs font-medium text-[var(--eds-text-icon-label)]"
+                >
+                  Nº Mec (Enfermeiro)
+                </label>
+                <input
+                  id="aval-enf-mec"
+                  type="text"
+                  value={rascunho.avaliadorEnfermeiro.numeroMecanografico}
+                  onChange={(e) =>
+                    setRascunho((prev) => ({
+                      ...prev,
+                      avaliadorEnfermeiro: {
+                        ...prev.avaliadorEnfermeiro,
+                        numeroMecanografico: e.target.value,
+                      },
+                    }))
+                  }
+                  placeholder="Nº mecanográfico"
+                  className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular"
+                />
+              </div>
+            </div>
+          </div>
+        </fieldset>
+      </div>
+
+      {/* Validation summary banner if submit attempted with missing fields */}
+      {totalErros > 0 && (
+        <EdsSystemNotification severity="error">
+          <span className="text-xs">
+            Existem <strong>{totalErros}</strong> campo(s) obrigatório(s) por concluir na avaliação
+            UHD. Verifique os avisos assinalados acima.
+          </span>
+        </EdsSystemNotification>
+      )}
+
+      {/* Primary Decision Action Footer */}
+      <div className="pt-4 border-t border-[var(--eds-border-subtle-divider)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="text-xs text-[var(--eds-text-icon-label)]">
+          {onCancelar ? (
+            <EdsButton variant="neutral" size="sm" onClick={onCancelar}>
+              Cancelar Reavaliação
+            </EdsButton>
+          ) : (
+            <span>
+              Avaliação UHD ·{' '}
+              {LABELS_TIPO_AVALIACAO_UHD[
+                (rascunho.tipoAvaliacao || 'primeira_avaliacao') as TipoAvaliacaoUHD
+              ]}
+            </span>
+          )}
+        </div>
+
+        <EdsButton
+          type="submit"
+          size="touch"
+          variant={rascunho.admissaoUHD === 'nao' ? 'danger' : 'primary'}
+        >
+          {rascunho.admissaoUHD === 'sim'
+            ? rascunho.tipoAvaliacao === 'reavaliacao'
+              ? 'Confirmar Reavaliação e Admitir em UHD'
+              : 'Confirmar Avaliação e Admitir em UHD'
+            : rascunho.admissaoUHD === 'nao'
+              ? rascunho.tipoAvaliacao === 'reavaliacao'
+                ? 'Registar Reavaliação de Não Admissão'
+                : 'Registar Avaliação de Não Admissão'
+              : 'Submeter Avaliação UHD'}
+        </EdsButton>
+      </div>
+    </form>
+  );
+}

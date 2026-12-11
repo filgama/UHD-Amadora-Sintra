@@ -1,0 +1,680 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+/* Dual-theme Tailwind v4 dark variant synced with EDS data-eds-theme-mode="dark" and .dark */
+@custom-variant dark (&:where([data-eds-theme-mode="dark"], [data-eds-theme-mode="dark"] *, .dark, .dark *));
+
+/* ==========================================================================
+   Ethos Design System (EDS 2.0) + Paleta Oficial ULS / SNS (DE-SNS 2024)
+   Regra 60-30-10: Neutros derivados de #504F51, Identidade Verde SNS #096F35,
+   Semântica em Amarelo #E9B903/#B89100, Vermelho #CC0000, Bordô #80171B e Azul #1D5B8C
+   ========================================================================== */
+
+:root,
+html {
+  /* Official EDS 2.0 Typography */
+  --eds-font-family: "Source Sans 3", "Source Sans Pro", -apple-system, BlinkMacSystemFont, sans-serif;
+  --eds-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Official ULS/SNS Brand Reference Constants */
+  --sns-green: #096f35;
+  --sns-yellow: #e9b903;
+  --sns-red: #cc0000;
+  --sns-bordeaux: #80171b;
+  --sns-gray: #504f51;
+
+  /* Official EDS 2.0 Global Neutral Palette */
+  --eds-color-white: #ffffff;
+  --eds-color-black: #000000;
+  --eds-color-gray-100: #f6f7f8;
+  --eds-color-gray-200: #f0f2f1;
+  --eds-color-gray-300: #e2e4e6;
+  --eds-color-gray-400: #c6c8cc;
+  --eds-color-gray-500: #a2a5aa;
+  --eds-color-gray-600: #878a8f;
+  --eds-color-gray-700: #767679;
+  --eds-color-gray-725: #68686b;
+  --eds-color-gray-750: #5c5b5e;
+  --eds-color-gray-800: #504f51;
+  --eds-color-gray-850: #3d3e40;
+  --eds-color-gray-900: #2f3032;
+  --eds-color-gray-925: #26282a;
+  --eds-color-gray-950: #1e1f20;
+  --eds-color-gray-975: #141415;
+
+  /* Official EDS 2.0 Shapes */
+  --eds-shape-zero: 0px;
+  --eds-shape-small: 4px;
+  --eds-shape-medium: 8px;
+  --eds-shape-large: 12px;
+  --eds-shape-xlarge: 16px;
+  --eds-shape-xxlarge: 20px;
+  --eds-shape-pill: 9999px;
+
+  /* Official EDS 2.0 Spacing Scale (4px grid) */
+  --eds-spacing-1: 0.25rem;  /* 4px */
+  --eds-spacing-2: 0.5rem;   /* 8px */
+  --eds-spacing-3: 0.75rem;  /* 12px */
+  --eds-spacing-4: 1rem;     /* 16px */
+  --eds-spacing-5: 1.25rem;  /* 20px */
+  --eds-spacing-6: 1.5rem;   /* 24px */
+  --eds-spacing-8: 2rem;     /* 32px */
+  --eds-spacing-10: 2.5rem;  /* 40px */
+
+  /* Official Patient Alarm Tokens Aligned with ULS/SNS Semantic Constants */
+  --eds-patient-alarm-high: #cc0000;
+  --eds-patient-alarm-medium: #e9b903;
+  --eds-patient-alarm-low: #1d5b8c;
+  --eds-patient-alarm-informational: #767679;
+  --eds-patient-alarm-text-black: #1f2022;
+  --eds-patient-alarm-text-white: #ffffff;
+}
+
+/* ==========================================================================
+   Modo Claro Oficial ULS / SNS (Default)
+   ========================================================================== */
+:root,
+html[data-eds-theme-mode="light"] {
+  color-scheme: light;
+
+  /* === IDENTIDADE (Baseada no Verde Oficial ULS/SNS) === */
+  --color-primary: #096f35;
+  --color-primary-hover: #07592a;
+  --color-primary-active: #05421f;
+  --color-primary-subtle: #e8f3ec;
+
+  /* === NEUTROS & SUPERFÍCIES (Derivados do Cinzento Oficial #504F51) === */
+  --bg-app: #f6f7f8;
+  --bg-surface: #ffffff;
+  --bg-surface-hover: #f0f2f1;
+  --border-subtle: #e2e4e6;
+  --border-strong: #c6c8cc;
+
+  /* === TIPOGRAFIA === */
+  --text-primary: #1f2022;
+  --text-secondary: #504f51;
+  --text-muted: #767679;
+
+  /* === SEMÂNTICA (Cores Oficiais ULS/SNS) === */
+  --status-success: #096f35;
+  --status-success-bg: #e8f3ec;
+
+  --status-warning: #b89100;
+  --status-warning-icon: #e9b903;
+  --status-warning-bg: #fdf6dc;
+
+  --status-danger: #cc0000;
+  --status-danger-dark: #80171b;
+  --status-danger-bg: #fbeaea;
+
+  --status-info: #1d5b8c;
+  --status-info-bg: #eaf2f8;
+
+  /* --- Mapeamento EDS 2.0 Superfícies --- */
+  --eds-background-fill-01: var(--bg-surface);
+  --eds-background-fill-02: var(--bg-app);
+  --eds-background-fill-03: var(--bg-surface-hover);
+  --eds-background-fill-04: #e6eae8;
+  --eds-background-modal-window: var(--bg-surface);
+  --eds-background-elevated-container: var(--bg-surface);
+  --eds-background-sign-in-window: var(--bg-surface);
+  --eds-background-fill-zebra: var(--bg-app);
+
+  /* --- Mapeamento EDS 2.0 Identidade & Botões (Verde SNS #096F35) --- */
+  --eds-background-selected: var(--color-primary-subtle);
+  --eds-background-active: var(--color-primary-subtle);
+  --eds-button-primary: var(--color-primary);
+  --eds-button-primary-hover: var(--color-primary-hover);
+  --eds-button-primary-pressed: var(--color-primary-active);
+  --eds-button-secondary: var(--color-primary-subtle);
+  --eds-button-secondary-border: var(--color-primary);
+  --eds-button-tertiary: var(--color-primary);
+  --eds-button-text-icon: var(--color-primary);
+
+  /* --- Mapeamento EDS 2.0 Inputs --- */
+  --eds-input-default: var(--bg-surface-hover);
+  --eds-input-error: var(--status-danger-bg);
+  --eds-input-selected: var(--color-primary);
+  --eds-input-error-text: var(--status-danger-dark);
+
+  /* --- Mapeamento EDS 2.0 Navegação --- */
+  --eds-navigation-background: var(--bg-surface);
+  --eds-navigation-menu: var(--bg-surface);
+  --eds-navigation-selected: var(--color-primary-subtle);
+  --eds-navigation-active: var(--color-primary);
+  --eds-navigation-classic-tab-selected: var(--bg-surface);
+  --eds-navigation-classic-tab-unselected: var(--bg-surface-hover);
+
+  /* --- Mapeamento EDS 2.0 Tipografia & Ícones --- */
+  --eds-text-icon-default: var(--text-primary);
+  --eds-text-icon-inverse: #ffffff;
+  --eds-text-icon-label: var(--text-secondary);
+  --eds-text-icon-hint: var(--text-muted);
+  --eds-text-icon-highlight-fill: var(--color-primary);
+  --eds-text-icon-selected-tool-icon: var(--color-primary);
+  --eds-text-icon-red: var(--status-danger);
+  --eds-text-icon-green: var(--status-success);
+  --eds-text-icon-orange: var(--status-warning);
+  --eds-text-icon-yellow: var(--status-warning);
+  --eds-text-icon-warning-graphic: var(--status-warning-icon);
+  --eds-text-icon-info: var(--status-info);
+
+  /* --- Mapeamento EDS 2.0 Bordas & Divisórias --- */
+  --eds-border-default: var(--border-strong);
+  --eds-border-subtle-divider: var(--border-subtle);
+  --eds-border-strong-divider: var(--text-secondary);
+  --eds-border-error: var(--status-danger);
+  --eds-border-container-default: var(--border-subtle);
+  --eds-border-container-selected: var(--color-primary);
+  --eds-border-container-active: var(--text-secondary);
+
+  /* --- Mapeamento EDS 2.0 Semântica Clínica --- */
+  --eds-status-high-fill: var(--status-danger);
+  --eds-status-high-hover: var(--status-danger-dark);
+  --eds-status-high-border: var(--status-danger);
+  --eds-status-high-surface: var(--status-danger-bg);
+
+  --eds-status-mid-fill: var(--status-warning-icon);
+  --eds-status-mid-border: var(--status-warning-icon);
+  --eds-status-mid-surface: var(--status-warning-bg);
+
+  --eds-status-low-fill: var(--status-warning-icon);
+  --eds-status-low-border: var(--status-warning-icon);
+  --eds-status-low-surface: var(--status-warning-bg);
+
+  --eds-status-success-fill: var(--status-success);
+  --eds-status-success-border: var(--status-success);
+  --eds-status-success-surface: var(--status-success-bg);
+  --eds-status-available: var(--status-success);
+
+  --eds-status-info-fill: var(--status-info);
+  --eds-status-info-border: var(--status-info);
+  --eds-status-info-surface: var(--status-info-bg);
+
+  --eds-status-in-progress-fill: #e9b903;
+  --eds-status-in-progress-border: #b89100;
+  --eds-status-discontinued-fill: #f3d2d2;
+  --eds-status-discontinued-border: #80171b;
+  --eds-status-text-icon-light: #ffffff;
+  --eds-status-text-icon-dark: var(--text-primary);
+
+  /* --- Estados de Interação --- */
+  --eds-state-hovered-default: rgba(31, 32, 34, 0.10);
+  --eds-state-hovered-inverse: rgba(255, 255, 255, 0.24);
+  --eds-state-hovered-alt-neutral: var(--bg-surface-hover);
+  --eds-state-hovered-alt-primary: rgba(9, 111, 53, 0.12);
+  --eds-state-pressed-default: rgba(31, 32, 34, 0.18);
+  --eds-state-pressed-inverse: rgba(255, 255, 255, 0.14);
+  --eds-state-pressed-alt-neutral: rgba(80, 79, 81, 0.14);
+  --eds-state-pressed-alt-primary: rgba(9, 111, 53, 0.20);
+  --eds-state-focused-border: var(--color-primary);
+  --eds-state-focused-inset: #ffffff;
+  --eds-state-open-bg-opened: rgba(80, 79, 81, 0.14);
+  --eds-state-disabled-text-icon-border: rgba(80, 79, 81, 0.38);
+  --eds-state-disabled-fill: rgba(80, 79, 81, 0.08);
+  --eds-state-disabled-input-fill: rgba(80, 79, 81, 0.04);
+
+  /* --- Overlays & Visualização de Dados (Alinhada ULS/SNS) --- */
+  --eds-overlay-screen: rgba(31, 32, 34, 0.52);
+  --eds-data-viz-green: #096f35;
+  --eds-data-viz-blue: #1d5b8c;
+  --eds-data-viz-teal: #157a6e;
+  --eds-data-viz-orange: #e9b903;
+  --eds-data-viz-red: #cc0000;
+
+  /* Official EDS Elevation Levels (Light) */
+  --eds-level-01: 0 1px 1px 0 rgba(31, 32, 34, 0.10), 0 2px 1px -1px rgba(31, 32, 34, 0.12), 0 0 3px 0 rgba(31, 32, 34, 0.16);
+  --eds-level-02: 0 1px 5px 0 rgba(31, 32, 34, 0.24);
+  --eds-level-03: 0 -1px 2px 0 rgba(31, 32, 34, 0.10), 0 3px 5px 0 rgba(31, 32, 34, 0.20);
+  --eds-level-04: 0 3px 8px 0 rgba(31, 32, 34, 0.24), 0 -1px 3px 0 rgba(31, 32, 34, 0.14);
+  --eds-level-05: 0 7px 8px -4px rgba(31, 32, 34, 0.18), 0 5px 22px 4px rgba(31, 32, 34, 0.14), 0 12px 17px 2px rgba(31, 32, 34, 0.14);
+}
+
+/* ==========================================================================
+   Modo Escuro Calibrado ULS / SNS (Contraste WCAG AA/AAA sobre Neutros EDS)
+   ========================================================================== */
+html[data-eds-theme-mode="dark"] {
+  color-scheme: dark;
+
+  /* === IDENTIDADE (Verde SNS calibrado para alto contraste em fundo escuro) === */
+  --color-primary: #4cc37d;
+  --color-primary-hover: #63d18e;
+  --color-primary-active: #38a866;
+  --color-primary-subtle: #12291c;
+
+  /* === NEUTROS & SUPERFÍCIES === */
+  --bg-app: #1e1f20;
+  --bg-surface: #141415;
+  --bg-surface-hover: #2a2c2e;
+  --border-subtle: #3d3f42;
+  --border-strong: #6e7278;
+
+  /* === TIPOGRAFIA === */
+  --text-primary: #f6f7f8;
+  --text-secondary: #c2c4c6;
+  --text-muted: #9a9da2;
+
+  /* === SEMÂNTICA === */
+  --status-success: #5eca88;
+  --status-success-bg: #12291c;
+
+  --status-warning: #f3cc3a;
+  --status-warning-icon: #e9b903;
+  --status-warning-bg: #332b0d;
+
+  --status-danger: #ff6b6b;
+  --status-danger-dark: #80171b;
+  --status-danger-bg: #361416;
+
+  --status-info: #74b4e4;
+  --status-info-bg: #152838;
+
+  /* --- Mapeamento EDS 2.0 Superfícies --- */
+  --eds-background-fill-01: var(--bg-surface);
+  --eds-background-fill-02: var(--bg-app);
+  --eds-background-fill-03: var(--bg-surface-hover);
+  --eds-background-fill-04: #383b3e;
+  --eds-background-modal-window: #26282a;
+  --eds-background-elevated-container: #26282a;
+  --eds-background-sign-in-window: var(--bg-app);
+  --eds-background-fill-zebra: #1b1c1e;
+
+  /* --- Mapeamento EDS 2.0 Identidade & Botões (Verde SNS Dark) --- */
+  --eds-background-selected: var(--color-primary-subtle);
+  --eds-background-active: var(--color-primary-subtle);
+  --eds-button-primary: var(--color-primary);
+  --eds-button-primary-hover: var(--color-primary-hover);
+  --eds-button-primary-pressed: var(--color-primary-active);
+  --eds-button-secondary: var(--color-primary-subtle);
+  --eds-button-secondary-border: #3da86a;
+  --eds-button-tertiary: var(--color-primary);
+  --eds-button-text-icon: var(--color-primary);
+
+  /* --- Mapeamento EDS 2.0 Inputs --- */
+  --eds-input-default: #2e3033;
+  --eds-input-error: var(--status-danger-bg);
+  --eds-input-selected: var(--color-primary);
+  --eds-input-error-text: var(--status-danger);
+
+  /* --- Mapeamento EDS 2.0 Navegação --- */
+  --eds-navigation-background: var(--bg-app);
+  --eds-navigation-menu: #2e3033;
+  --eds-navigation-selected: var(--color-primary-subtle);
+  --eds-navigation-active: var(--color-primary);
+  --eds-navigation-classic-tab-selected: #26282a;
+  --eds-navigation-classic-tab-unselected: var(--bg-app);
+
+  /* --- Mapeamento EDS 2.0 Tipografia & Ícones --- */
+  --eds-text-icon-default: var(--text-primary);
+  --eds-text-icon-inverse: #141415;
+  --eds-text-icon-label: var(--text-secondary);
+  --eds-text-icon-hint: var(--text-muted);
+  --eds-text-icon-highlight-fill: var(--color-primary);
+  --eds-text-icon-selected-tool-icon: var(--color-primary);
+  --eds-text-icon-red: var(--status-danger);
+  --eds-text-icon-green: var(--status-success);
+  --eds-text-icon-orange: var(--status-warning);
+  --eds-text-icon-yellow: var(--status-warning);
+  --eds-text-icon-warning-graphic: var(--status-warning-icon);
+  --eds-text-icon-info: var(--status-info);
+
+  /* --- Mapeamento EDS 2.0 Bordas & Divisórias --- */
+  --eds-border-default: var(--border-strong);
+  --eds-border-subtle-divider: var(--border-subtle);
+  --eds-border-strong-divider: #d1d2d4;
+  --eds-border-error: #e05252;
+  --eds-border-container-default: var(--border-subtle);
+  --eds-border-container-selected: #3da86a;
+  --eds-border-container-active: #d1d2d4;
+
+  /* --- Mapeamento EDS 2.0 Semântica Clínica --- */
+  --eds-status-high-fill: #cc0000;
+  --eds-status-high-hover: #80171b;
+  --eds-status-high-border: #e05252;
+  --eds-status-high-surface: var(--status-danger-bg);
+
+  --eds-status-mid-fill: var(--status-warning-icon);
+  --eds-status-mid-border: var(--status-warning-icon);
+  --eds-status-mid-surface: var(--status-warning-bg);
+
+  --eds-status-low-fill: var(--status-warning-icon);
+  --eds-status-low-border: var(--status-warning-icon);
+  --eds-status-low-surface: var(--status-warning-bg);
+
+  --eds-status-success-fill: var(--status-success);
+  --eds-status-success-border: #3da86a;
+  --eds-status-success-surface: var(--status-success-bg);
+  --eds-status-available: var(--status-success);
+
+  --eds-status-info-fill: var(--status-info);
+  --eds-status-info-border: #4a8cc0;
+  --eds-status-info-surface: var(--status-info-bg);
+
+  --eds-status-in-progress-fill: #d4ad22;
+  --eds-status-in-progress-border: #d4ad22;
+  --eds-status-discontinued-fill: #b87b7e;
+  --eds-status-discontinued-border: #b87b7e;
+  --eds-status-text-icon-light: #ffffff;
+  --eds-status-text-icon-dark: #141415;
+
+  /* --- Estados de Interação --- */
+  --eds-state-hovered-default: rgba(246, 247, 248, 0.18);
+  --eds-state-hovered-inverse: rgba(20, 20, 21, 0.14);
+  --eds-state-hovered-alt-neutral: rgba(246, 247, 248, 0.08);
+  --eds-state-hovered-alt-primary: rgba(76, 195, 125, 0.18);
+  --eds-state-pressed-default: rgba(246, 247, 248, 0.12);
+  --eds-state-pressed-inverse: rgba(20, 20, 21, 0.24);
+  --eds-state-pressed-alt-neutral: rgba(246, 247, 248, 0.14);
+  --eds-state-pressed-alt-primary: rgba(76, 195, 125, 0.12);
+  --eds-state-focused-border: var(--color-primary);
+  --eds-state-focused-inset: #1e1f20;
+  --eds-state-open-bg-opened: rgba(246, 247, 248, 0.14);
+  --eds-state-disabled-text-icon-border: rgba(246, 247, 248, 0.36);
+  --eds-state-disabled-fill: rgba(246, 247, 248, 0.08);
+  --eds-state-disabled-input-fill: rgba(246, 247, 248, 0.04);
+
+  /* --- Overlays & Visualização de Dados --- */
+  --eds-overlay-screen: rgba(0, 0, 0, 0.68);
+  --eds-data-viz-green: #4cc37d;
+  --eds-data-viz-blue: #6aa9dc;
+  --eds-data-viz-teal: #3ec1b2;
+  --eds-data-viz-orange: #e9b903;
+  --eds-data-viz-red: #ef5350;
+
+  /* Official EDS Elevation Levels (Dark) */
+  --eds-level-01: 0 1px 1px 0 rgba(0, 0, 0, 0.40), 0 2px 1px -1px rgba(0, 0, 0, 0.20), 0 1px 3px 0 rgba(0, 0, 0, 0.40);
+  --eds-level-02: 0 2px 6px 0 rgba(0, 0, 0, 0.32);
+  --eds-level-03: 0 3px 5px 0 rgba(0, 0, 0, 0.24), 0 -1px 2px 0 rgba(0, 0, 0, 0.12);
+  --eds-level-04: 0 4px 5px -1px rgba(0, 0, 0, 0.26), 0 4px 8px 0 rgba(0, 0, 0, 0.20), 0 2px 4px -1px rgba(0, 0, 0, 0.20);
+  --eds-level-05: 0 12px 17px 2px rgba(0, 0, 0, 0.14), 0 5px 22px 4px rgba(0, 0, 0, 0.12), 0 7px 8px -4px rgba(0, 0, 0, 0.60);
+}
+
+/* ==========================================================================
+   Base Typography & Focus Discipline (EDS 2.0)
+   ========================================================================== */
+@layer base {
+  body {
+    font-family: var(--eds-font-family);
+    font-size: 1rem;
+    line-height: 1.5rem;
+    font-weight: 400;
+    letter-spacing: 0em;
+    color: var(--eds-text-icon-default);
+    background-color: var(--eds-background-fill-02);
+  }
+
+  h1, .eds-h1 {
+    font-family: var(--eds-font-family);
+    font-size: 1.875rem;
+    line-height: 2.25rem;
+    letter-spacing: 0em;
+    text-wrap: balance;
+  }
+
+  h2, .eds-h2 {
+    font-family: var(--eds-font-family);
+    font-size: 1.625rem;
+    line-height: 2rem;
+    letter-spacing: 0em;
+    text-wrap: balance;
+  }
+
+  h3, .eds-h3 {
+    font-family: var(--eds-font-family);
+    font-size: 1.375rem;
+    line-height: 1.75rem;
+    letter-spacing: 0em;
+  }
+
+  h4, .eds-h4 {
+    font-family: var(--eds-font-family);
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+    letter-spacing: 0em;
+  }
+
+  /* Official EDS Double Focus Ring */
+  :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--eds-state-focused-border);
+    outline-offset: 2px;
+  }
+}
+
+/* ==========================================================================
+   EDS 2.0 Component & Utility Classes
+   ========================================================================== */
+.font-display {
+  font-family: var(--eds-font-family);
+}
+
+.font-mono-tabular {
+  font-family: var(--eds-font-family);
+  font-variant-numeric: tabular-nums;
+}
+
+.font-code {
+  font-family: var(--eds-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* EDS Filled Input (Text field, Select, Textarea) */
+.eds-input {
+  background-color: var(--eds-input-default);
+  color: var(--eds-text-icon-default);
+  border: 1px solid var(--eds-border-default);
+  border-radius: var(--eds-shape-small);
+  font-family: var(--eds-font-family);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.eds-input::placeholder {
+  color: var(--eds-text-icon-hint);
+}
+
+.eds-input:hover:not(:disabled) {
+  border-color: var(--eds-border-strong-divider);
+}
+
+.eds-input:focus {
+  outline: none;
+  border-color: var(--eds-state-focused-border);
+  box-shadow: 0 0 0 1px var(--eds-state-focused-border);
+}
+
+.eds-input:disabled {
+  background-color: var(--eds-state-disabled-input-fill);
+  color: var(--eds-state-disabled-text-icon-border);
+  border-color: var(--eds-state-disabled-text-icon-border);
+  cursor: not-allowed;
+}
+
+.eds-input-error {
+  background-color: var(--eds-input-error);
+  border-color: var(--eds-border-error);
+}
+
+/* EDS Buttons (Primary, Secondary, Tertiary, Neutral, Danger) */
+.eds-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.25rem; /* 36px standard EDS */
+  padding: 0.4375rem 1rem;
+  border-radius: var(--eds-shape-small);
+  font-family: var(--eds-font-family);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, opacity 120ms ease;
+}
+
+.eds-btn:disabled {
+  background-color: var(--eds-state-disabled-fill);
+  color: var(--eds-state-disabled-text-icon-border);
+  border-color: var(--eds-state-disabled-text-icon-border);
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.eds-btn-primary {
+  background-color: var(--eds-button-primary);
+  color: var(--eds-text-icon-inverse);
+  border: 1px solid transparent;
+}
+
+.eds-btn-primary:hover:not(:disabled) {
+  background-color: var(--eds-button-primary-hover);
+}
+
+.eds-btn-primary:active:not(:disabled) {
+  background-color: var(--eds-button-primary-pressed);
+}
+
+.eds-btn-secondary {
+  background-color: var(--eds-button-secondary);
+  color: var(--eds-text-icon-default);
+  border: 1px solid var(--eds-button-secondary-border);
+}
+
+.eds-btn-secondary:hover:not(:disabled) {
+  background-color: var(--eds-state-hovered-alt-primary);
+}
+
+.eds-btn-tertiary {
+  background-color: transparent;
+  color: var(--eds-button-tertiary);
+  border: 1px solid var(--eds-button-secondary-border);
+}
+
+.eds-btn-tertiary:hover:not(:disabled) {
+  background-color: var(--eds-state-hovered-alt-primary);
+}
+
+.eds-btn-ghost {
+  background-color: transparent;
+  color: var(--eds-text-icon-default);
+  border: 1px solid transparent;
+}
+
+.eds-btn-ghost:hover:not(:disabled) {
+  background-color: var(--eds-state-hovered-alt-neutral);
+}
+
+.eds-btn-neutral {
+  background-color: var(--eds-background-fill-01);
+  color: var(--eds-text-icon-default);
+  border: 1px solid var(--eds-border-default);
+}
+
+.eds-btn-neutral:hover:not(:disabled) {
+  background-color: var(--eds-state-hovered-alt-neutral);
+}
+
+.eds-btn-danger {
+  background-color: var(--eds-status-high-fill);
+  color: var(--eds-status-text-icon-light);
+  border: 1px solid var(--eds-status-high-hover);
+}
+
+.eds-btn-danger:hover:not(:disabled) {
+  background-color: var(--eds-status-high-hover);
+  border-color: var(--eds-status-high-hover);
+}
+
+/* EDS Card Container */
+.eds-card {
+  background-color: var(--eds-background-fill-01);
+  border: 1px solid var(--eds-border-container-default);
+  border-radius: var(--eds-shape-large);
+  color: var(--eds-text-icon-default);
+}
+
+.eds-card-filled {
+  background-color: var(--eds-background-fill-03);
+  border: 1px solid var(--eds-border-container-default);
+  border-radius: var(--eds-shape-medium);
+  color: var(--eds-text-icon-default);
+}
+
+/* EDS Data Grid Table */
+.eds-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.eds-table thead th {
+  background-color: var(--eds-background-fill-03);
+  color: var(--eds-text-icon-label);
+  font-weight: 600;
+  text-align: left;
+  padding: 0.625rem 0.875rem;
+  border-bottom: 1px solid var(--eds-border-subtle-divider);
+  white-space: nowrap;
+}
+
+.eds-table tbody tr {
+  min-height: 3rem; /* 48px EDS standard row height */
+  border-bottom: 1px solid var(--eds-border-subtle-divider);
+  transition: background-color 100ms ease;
+}
+
+.eds-table tbody tr:hover {
+  background-color: var(--eds-state-hovered-alt-neutral);
+}
+
+.eds-table tbody td {
+  padding: 0.75rem 0.875rem;
+  color: var(--eds-text-icon-default);
+  vertical-align: middle;
+}
+
+/* Leaflet map EDS styling & Dark Mode tile balance */
+.leaflet-container {
+  font-family: var(--eds-font-family);
+  background: var(--eds-background-fill-04);
+  z-index: 10;
+}
+
+html[data-eds-theme-mode="dark"] .leaflet-tile-pane {
+  filter: brightness(0.82) contrast(1.06) saturate(0.85);
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: var(--eds-shape-medium);
+  box-shadow: var(--eds-level-03);
+  border: 1px solid var(--eds-border-container-default);
+  background-color: var(--eds-background-modal-window);
+  color: var(--eds-text-icon-default);
+  padding: 0;
+}
+
+.leaflet-popup-tip {
+  background-color: var(--eds-background-modal-window);
+}
+
+.leaflet-popup-content {
+  margin: 12px 14px;
+  font-size: 0.875rem;
+  line-height: 1.35rem;
+  color: var(--eds-text-icon-default);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

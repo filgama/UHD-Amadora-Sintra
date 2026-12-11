@@ -1,0 +1,1746 @@
+<html><head><script language="Javascript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//js/uia/messageDialog.js"></script><script language="JavaScript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//js/uia/SuiSet.js"></script><script src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//js/libs/jquery.min.js"></script><script src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//sframe/sframeCommon.js"></script><script src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//sframe/sframe.js"></script><script src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//sframe/sframeWorkFrameObjects.js"></script><meta name="format-detection" content="telephone=no"/><script src='http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/SCRIPT/ICCEVENTS.JS'></script><script src='http://HFFWVSCPAPP1/040310292_HFF_p_040310314//js/uia/SuiGlobal.js'></script><script>function fixIframeForIE(iframeId)
+{
+var isMSIE =navigator.userAgent.indexOf("MSIE")>0;
+if (isMSIE)
+{
+var oldIframe =document.getElementById(iframeId);
+var newIframe =oldIframe.cloneNode(true);
+newIframe.setAttribute("frameBorder",0);
+newIframe.setAttribute("allowTransparency","true");
+oldIframe.parentNode.replaceChild(newIframe,oldIframe);
+}
+}
+</script><script>function handleMouseWheel(e)
+{
+e = IccGetEvent(e);
+if (e.shiftKey)
+{
+e.stopPropagation();
+e.preventDefault();
+}
+}
+function getSframeWin()
+{
+var wSframe = window.parent;
+var bComplete = false;
+while (!bComplete && wSframe != window.top)
+{
+try
+{
+bComplete = !(typeof wSframe.document.body.id != "undefined" &&
+wSframe.document.body.id != "sframeFS");
+}
+catch (e)
+{
+}
+if (!bComplete)
+wSframe = wSframe.parent;
+}
+// Only necessary if sframe is topmost frame
+if ((wSframe.document.body && typeof wSframe.document.body.id != "undefined") &&
+(wSframe.document.body.id == "sframeFS" ||
+wSframe.document.body.id == "sframeGsmEmFrame" ||
+wSframe.document.body.id == "MainFrame"))
+{
+return wSframe;
+}
+// Check if external window
+try
+{
+wSframe = wSframe.top.opener;
+return wSframe;
+}
+catch(e)
+{
+}
+return null;
+}
+var _gSUI_IMG = "http://HFFWVSCPAPP1/040310292_HFF_p_040310314//img/";
+var sUiaPathWithContext = "http://HFFWVSCPAPP1/040310292_HFF_p/uia/";
+var suipath = "http://HFFWVSCPAPP1/040310292_HFF_p/";
+var _gSUI_LogServerUrl = "http://HFFWVSCPAPP1/040310292_HFF_p/uia/suiLogger.pbc";
+
+
+var IccGwtTimeFormatMilitary = false;
+
+var IccGwtWidgetsTypographyOverride = "Tahoma8";
+
+
+window["IccDisableTASpellCheck"] = true;
+
+
+window["iccDisableFallDSTCheck"] = true;
+
+
+window["IccTruncateTextLongerThanMaxLengthOnPaste"] = false;
+
+
+window["IccDisableLTEBrowserSpellCheck"] = false;
+
+
+window["IccLoadTextEditorDependenciesWithIccJSAll"] = true;
+
+
+
+
+
+var ICCTEMACROKEY = 'F8';
+
+var suiInstallVersion = '';
+
+
+
+
+
+var IccLanguagePreference = "en_US";
+
+
+
+
+
+
+
+var __serverTime = "";
+var __pageLoadTime = new Date();
+var _gSUI_Decimal_Point_Char = ".";
+var _gSUI_TRACE=0;
+// function to remove keydown handler from page.
+function keyHandlerStop()
+{
+if (document.removeEventListener) {
+document.removeEventListener("keydown", _gSUI_keyHandler.keyHandler);
+} else if (document.detachEvent) {
+document.detachEvent("onkeydown", _gSUI_keyHandler.keyHandler);
+}
+}
+try
+{
+var _gSUI_SFrame = getSframeWin();
+var _gSUI_DSK = _gSUI_SFrame.getWell();
+var _gSUI_PageBus = _gSUI_SFrame.getPageBus();
+var _gSUI_keyHandler = new _gSUI_SFrame.KeyHandler();
+_gSUI_keyHandler.start(document);
+if (window.addEventListener) {
+window.addEventListener("unload", keyHandlerStop);
+if (IccDetectIE() != false)
+document.addEventListener('wheel', handleMouseWheel, false);
+} else if (window.attachEvent) {
+window.attachEvent("onunload", keyHandlerStop);
+if (IccDetectIE() != false)
+document.attachEvent('onmousewheel', handleMouseWheel);
+}
+}
+catch(e){}
+</script><style>
+input::-ms-clear {  display: none; width : 0; height: 0; }
+</style><script>var baseURL ="";
+var contextPath ="";
+function suiChangeUOM() {}
+function nrsConvertToBase () {}
+function nrsLaunchUOMConvert  () {}
+</script></head><link rel="stylesheet" href="http://HFFWVSCPAPP1/040310292_HFF_p/icc/typography.pbd" type="text/css">
+<link rel="stylesheet" href="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/ICCBODY.CSS" type="text/css">
+<script type="text/javascript" language="javascript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/SCRIPT/ICCBASEOBJECT.JS"></script>
+<script type="text/javascript" language="javascript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/SCRIPT/ICCEVENTS.JS"></script>
+<script type="text/javascript" language="javascript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//js/libs/rangy-core.js"></script>
+<script type="text/javascript" language="javascript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//js/libs/rangy-cssclassapplier.js"></script>
+<script type="text/javascript" language="javascript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//js/libs/rangy-selectionsaverestore.js"></script>
+<script type="text/javascript" language="javascript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//sframe/Popup.js"></script>
+<link rel="stylesheet" href="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/ICCCALENDAR.CSS" type="text/css">
+<link rel="stylesheet" href="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/ICCCOMBOBOX.CSS" type="text/css">
+<link rel="stylesheet" href="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/ICCINDICATORS.CSS" type="text/css">
+<link rel="stylesheet" href="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/ICCMASKEDEDIT.CSS" type="text/css">
+<link rel="stylesheet" href="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/ICCMULTICHECK.CSS" type="text/css">
+<link rel="stylesheet" href="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/ICCRADIOBUTTON.CSS" type="text/css">
+<link rel="stylesheet" href="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/ICCTEXTBOX.CSS" type="text/css">
+<script type="text/javascript" language="javascript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/SCRIPT/ICCCALENDAR.JS"></script>
+<script type="text/javascript" language="javascript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/SCRIPT/ICCCALENDAREVENTS.JS"></script>
+<script type="text/javascript" language="javascript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/SCRIPT/ICCCALENDARPOPUP.JS"></script>
+<script type="text/javascript" language="javascript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/SCRIPT/ICCCOMBOBOX.JS"></script>
+<script type="text/javascript" language="javascript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/SCRIPT/ICCFORM.JS"></script>
+<script type="text/javascript" language="javascript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/SCRIPT/ICCINDICATORS.JS"></script>
+<script type="text/javascript" language="javascript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/SCRIPT/ICCMASKEDEDIT.JS"></script>
+<script type="text/javascript" language="javascript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/SCRIPT/ICCMULTICHECK.JS"></script>
+<script type="text/javascript" language="javascript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/SCRIPT/ICCOPTION.JS"></script>
+<script type="text/javascript" language="javascript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/SCRIPT/ICCRADIOBUTTON.JS"></script>
+<script type="text/javascript" language="javascript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/SCRIPT/ICCTEXTBOX.JS"></script>
+<script type="text/javascript" language="javascript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/SCRIPT/ICCTEXTEDITOR.JS"></script>
+<script type="text/javascript" language="javascript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/innovaeditor.js"></script>
+<script type="text/javascript" language="javascript" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/language/en/editor_lang.js"></script>
+<script id="iccScript" type="text/javascript" language="javascript">
+<!--
+  var iccIso88591Check = true;
+  var iccPopupForceIframe = false;
+  var iccContextPath = "http://HFFWVSCPAPP1/040310292_HFF_p";
+  var iccBaseURL = "http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/";
+  var iccDeferLoad = false;
+  window["IccTruncateTextLongerThanMaxLengthOnPaste"] = false;
+  var iccInvalidCharacters = "";
+  var iccDigitGroupingCharacter = ",";
+  var iccContainerMap = new Array();
+  var iccBrowserInfo = new Array();
+  var ICCLTE_INSROWAFT = 'Insert Row (Below)';
+  var ICCCALCULATION = 'Error in calculated value.';
+  var ICCDATE_MUST_BE_GTR_AND_LESS_MSG = 'Date must be greater than or equal to {0} and less than or equal to {1}';
+  var ICCREQUIRED = 'Value must be entered or selected.';
+  var ICCLTE_INSCELBFR = 'Insert Cell (Left)';
+  var ICCMULTISELECT_ADDDIAGNOSIS = 'Add Diagnosis';
+  var ICCMINUTE_OUT_OF_RANGE = 'Minute out of range. Range is 0-59.';
+  var ICCLTE_INSCOLBFR = 'Insert Column (Left)';
+  var ICCINVALID_VALUE = 'Invalid value. Please select value from list.';
+  var ICC_TIME_RESOLVE = 'Which time do you want to resolve this to?';
+  var ICCLTE_CELLPROP = 'Cell Properties';
+  var ICCTIME_NO_AMPM = 'Non-military time must have AM/PM value.';
+  var ICCLTE_DELCOL = 'Delete Column';
+  var ICCAUTOCORRECT = 'Data entered was invalid. Click button to confirm correction.';
+  var ICCALERTBACKGROUNDCOLOR_1 = '#FFFF00';
+  var ICCMAXLENGTH = 'Text contains {0} characters which exceeds the field\'s limit of {1} characters';
+  var ICCNOTNUMERIC = 'Value must be numeric.';
+  var ICCUNSELECTALL = 'Clear All';
+  var ICCLOADING_MESSAGE = 'Loading...';
+  var ICC_TIME_AMBIGUOUS = 'is an ambiguous time because the switch from Daylight Saving Time to Standard Time causes it to repeat.';
+  var ICCALERTBACKGROUNDCOLOR_0 = '#FFCCD1';
+  var ICCDIGIT_GROUPING_INVALID = 'The digit grouping symbol(s), \"{0}\", are not in the correct position(s).';
+  var ICCINVALIDCHARACTERISO88591 = 'Only characters from IS0-8859-1 are permitted.  The following invalid characters were found: {0}';
+  var ICCNOTINTEGER = 'Value must be an integer.';
+  var ICCSPELLCHECK_ADD = 'Add Word';
+  var ICCSECONDS_OUT_OF_RANGE = 'Seconds out of range. Range is 0-59.';
+  var ICCDATE_MUST_BE_GTR_MSG = 'Date must be greater than or equal to {0}';
+  var ICCRANGECHECK = 'Value out of range {0}.';
+  var ICCSELECTALL = 'Select All';
+  var ICCYEAR_OUT_OF_RANGE_MSG = 'Year is out of range. Valid years are greater than 0.';
+  var ICCENTRYADDERROR = 'The value you entered cannot be accepted by the system. Select a value from the list or contact your System Administrator for assistance.';
+  var ICCDAY_OUT_OF_RANGE_DTL1_MSG = 'Day is out of range. Valid days for month';
+  var ICCHOUR_OUT_OF_RANGE_MIL = 'Hour out of range. Range is 0-23.';
+  var ICCLTE_SPELLCHECKEDITOR = 'Spell Check Editor';
+  var ICC_TIME_DST = 'DST';
+  var ICCDAY_OUT_OF_RANGE_DTL2_MSG = 'are 01-';
+  var ICCAUTOCOMPLETE = 'Data entered was incomplete. Click button to confirm correction.';
+  var ICCLTE_INSCELAFT = 'Insert Cell (Right)';
+  var ICCINVALIDCHARACTER = 'The following special characters are not allowed: {0}';
+  var ICCLTE_DELROW = 'Delete Row';
+  var ICC_TIME_BEFORE = 'Before the time change - Daylight Saving Time';
+  var ICCSPELLCHECK_IGNORE = 'Ignore';
+  var ICCDATE_MUST_BE_LESS_MSG = 'Date must be less than or equal to {0}';
+  var ICCVALUE_GT_MAX = 'Value must be less than or equal to {0}';
+  var ICCLTE_INSROWBFR = 'Insert Row (Above)';
+  var ICCLTE_INSCOLAFT = 'Insert Column (Right)';
+  var ICCHIDDENFIELDERROR = 'Form field ({0}) requires correction ({1}) but is hidden. Please report problem to I.S.';
+  var ICCLTE_DELCEL = 'Delete Cell';
+  var ICCVALUE_LT_MIN = 'Value must be greater than or equal to {0}';
+  var ICCLTE_COPYOPT = 'Copy';
+  var ICCLTE_CUTOPT = 'Cut';
+  var ICC_TIME_ST = 'ST';
+  var ICCHOUR_INVALID_DST = 'Invalid hour due to DST.';
+  var ICCDATE_TODAY_BUTTON = 'Today';
+  var ICCTOO_MANY_DECIMAL_DIGITS = 'There are too many digits after the decimal point. Only {0} decimal digits are allowed.';
+  var ICCLTE_DELTABLE = 'Delete Table';
+  var ICCINCOMPLETE_DATE_MSG = 'The entered date is invalid or incomplete.';
+  var ICCUOMREQUIRED = 'Unit of measure must be entered or selected.';
+  var ICCSPELLCHECK_IGNOREALL = 'Ignore All';
+  var ICCINCOMPLETE = 'Value entered is incomplete. Please correct.';
+  var ICCMONTH_OUT_OF_RANGE_MSG = 'Month is out of range. Valid months are 01-12.';
+  var ICCINCOMPLETE_TIME = 'Incomplete time. Please fill in all values.';
+  var ICCLTE_TBLPROP = 'Table Properties';
+  var ICCHOUR_OUT_OF_RANGE = 'Hour out of range. Range is 1-12.';
+  var ICC_TIME_AMBIGUOUS_TITLE = 'Ambiguous Time';
+  var ICCDIGIT_GROUPING_SYMBOL_KEYCODE = '188';
+  var ICCNEGATIVE_VALUE_NOT_ALLOWED = 'Negative values are not allowed.';
+  var ICCSPELLCHECK_NOSUGGESTION = 'No Suggestions';
+  var ICCDECIMAL_SEPARATOR_KEYCODE = '190';
+  var ICC_TIME_AFTER = 'After the time change - Standard Time';
+  var ICCALERTCARRYFORWARD = 'The previous value is no longer an allowable value.';
+  var ICCLTE_PASTEOPT = 'Paste';
+  var ICCDAY_OUT_OF_RANGE_MSG = 'Day is out of range. Valid days are 01-31.';
+  var iccIndicators = new IccIndicators(",,,,,,");
+  var afStage_mode = "standard";
+  var afStage_array = new Array();
+  var afStage_MODIFIED_FUNCTION = "";
+  var iccRefArray = false;
+  var iccFormName = "afStage";
+  var iaa_formlet_0 = new Array();
+  var F565548;
+  var ADT_PtLoc;
+  var F561948;
+  var F561947;
+  var F561970;
+  var F37122;
+  var F137871;
+  var F137868;
+  var F137869;
+  var F561949;
+  var F562143;
+  var F561950;
+  var F561951;
+  var F561952;
+  var F561953;
+  var F561954;
+  var F561955;
+  var F561956;
+  var F561957;
+  var F561958;
+  var F561959;
+  var F561960;
+  var F561961;
+  var F561962;
+  var F561964;
+  var F561965;
+  var F561966;
+  var F561967;
+  var F561968;
+  var F561969;
+  var F563143;
+  var F565546;
+  var F565547;
+  var F565544;
+  var F565545;
+  var iccDecimalPointCharacter = ".";
+  var htmlDir ="LTR";
+ try { var oUtil = new InnovaEditorUtil(); }catch(e){}
+var ICCTEMACROKEY='F8';
+var IccDisableLTEBrowserSpellCheck = false;
+var globalCorrectList         = new Array();
+var globalInCorrectList       = new Array();
+var iccCalDays = new Array("Sun","Mon","Tue","Wed","Thu","Fri","Sat");
+var iccCalFmt = "MDY";
+var iccCalMonths = new Array("Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec");
+var iccCalSep = "/";
+var iccCalTodayBtn = "Today";
+function windowOnload()
+{
+  IccPopulateContainerMap();
+  F565548 = new IccRadioButton(IccGetContainerById("ctlF565548"), afEvents_0);
+  ADT_PtLoc = new IccTextBox(IccGetContainerById("ctlADT_PtLoc"),afEvents_0);
+  F561948 = new IccCalendar(IccGetContainerById("ctlF561948"), afEvents_0);
+  F561947 = new IccTextBox(IccGetContainerById("ctlF561947"),afEvents_0);
+  F561970 = new IccMultiCheck(IccGetContainerById("ctlF561970"), afEvents_0);
+  F37122 = new IccTextBox(IccGetContainerById("ctlF37122"),afEvents_0);
+  F137871 = new IccComboBox(IccGetContainerById("ctlF137871"), afEvents_0);
+  F137868 = new IccTextBox(IccGetContainerById("ctlF137868"),afEvents_0);
+  F137869 = new IccTextBox(IccGetContainerById("ctlF137869"),afEvents_0);
+  F561949 = new IccRadioButton(IccGetContainerById("ctlF561949"), afEvents_0);
+  F562143 = new IccTextBox(IccGetContainerById("ctlF562143"),afEvents_0);
+  F561950 = new IccTextBox(IccGetContainerById("ctlF561950"),afEvents_0);
+  F561951 = new IccTextBox(IccGetContainerById("ctlF561951"),afEvents_0);
+  F561952 = new IccTextBox(IccGetContainerById("ctlF561952"),afEvents_0);
+  F561953 = new IccTextBox(IccGetContainerById("ctlF561953"),afEvents_0);
+  F561954 = new IccRadioButton(IccGetContainerById("ctlF561954"), afEvents_0);
+  F561955 = new IccTextBox(IccGetContainerById("ctlF561955"),afEvents_0);
+  F561956 = new IccRadioButton(IccGetContainerById("ctlF561956"), afEvents_0);
+  F561957 = new IccTextBox(IccGetContainerById("ctlF561957"),afEvents_0);
+  F561958 = new IccRadioButton(IccGetContainerById("ctlF561958"), afEvents_0);
+  F561959 = new IccTextBox(IccGetContainerById("ctlF561959"),afEvents_0);
+  F561960 = new IccRadioButton(IccGetContainerById("ctlF561960"), afEvents_0);
+  F561961 = new IccTextBox(IccGetContainerById("ctlF561961"),afEvents_0);
+  F561962 = new IccRadioButton(IccGetContainerById("ctlF561962"), afEvents_0);
+  F561964 = new IccRadioButton(IccGetContainerById("ctlF561964"), afEvents_0);
+  F561965 = new IccCalendar(IccGetContainerById("ctlF561965"), afEvents_0);
+  F561966 = new IccComboBox(IccGetContainerById("ctlF561966"), afEvents_0);
+  F561967 = new IccTextBox(IccGetContainerById("ctlF561967"),afEvents_0);
+  F561968 = new IccMultiCheck(IccGetContainerById("ctlF561968"), afEvents_0);
+  F561969 = new IccTextBox(IccGetContainerById("ctlF561969"),afEvents_0);
+   try { F563143 = new IccTextEditor(IccGetContainerById("ctlF563143"), afEvents_0); }catch(e){var  idContentWord = document.getElementById('idContentWord'); idContentWord.style.display='none';  var ctltemp = document.getElementById('ctlF563143'); ctltemp.firstChild.style.display="none";}
+  F565546 = new IccTextBox(IccGetContainerById("ctlF565546"),afEvents_0);
+  F565547 = new IccTextBox(IccGetContainerById("ctlF565547"),afEvents_0);
+  F565544 = new IccTextBox(IccGetContainerById("ctlF565544"),afEvents_0);
+  F565545 = new IccTextBox(IccGetContainerById("ctlF565545"),afEvents_0);
+
+  ADT_PtLoc.postInit();
+  F561948.postInit();
+  F561947.postInit();
+  F37122.postInit();
+  F137871.postInit();
+  F137868.postInit();
+  F137869.postInit();
+  F562143.postInit();
+  F561950.postInit();
+  F561951.postInit();
+  F561952.postInit();
+  F561953.postInit();
+  F561955.postInit();
+  F561957.postInit();
+  F561959.postInit();
+  F561961.postInit();
+  F561965.postInit();
+  F561966.postInit();
+  F561967.postInit();
+  F561969.postInit();
+  try{F563143.postInit();}catch(e){}
+  F565546.postInit();
+  F565547.postInit();
+  F565544.postInit();
+  F565545.postInit();
+
+  
+afEvents_0(ICCONCHANGE_EVENT,null)
+try
+{
+if (typeof(HRecurrenceInstance_RecurrenceBrowser)!="undefined")
+HRecurrenceInstance_RecurrenceBrowser.setVisible(false);
+else if(typeof(HRecurrenceInstance_RecurrenceBrowser_0)!="undefined")
+HRecurrenceInstance_RecurrenceBrowser_0.setVisible(false);
+else if(typeof(HRecurrenceInstance_RecurrenceBrowser_1)!="undefined")
+HRecurrenceInstance_RecurrenceBrowser.setVisible(false);
+}
+catch(e){}
+
+  autoFocus(afStage_array,false);
+
+}
+function IccValidateArguments() { }
+function IccTrace() { }
+--></script><body onload="windowOnload();"  id="sframeFS" ><div id="dropFontSize" class="lteFontSize" style="display:none;" unselectable="on"><div><font unselectable="on">8pt</font></div><div><font unselectable="on">10pt</font></div><div><font unselectable="on">11pt</font></div><div><font unselectable="on">12pt</font></div><div><font unselectable="on">14pt</font></div><div><font unselectable="on">16pt</font></div><div><font unselectable="on">18pt</font></div></div>
+<div id="dropTable" class="lteTableEdit" style="display:none;" unselectable="on"><div id="mnuTableSize" unselectable="on">Table Size</div><div id="mnuTableEdit" unselectable="on">Edit Table</div><div id="mnuCellEdit" unselectable="on">Edit Cell</div></div>
+<span id="dropColor" class="lteColor" style="display:none;" unselectable="on"><table cellspacing="0" cellpadding="1" border="0" unselectable="on"><tr><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td></tr><tr><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td></tr><tr><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td></tr><tr><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td></tr><tr><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td><td class="lteColorBtn" unselectable="on"><div class="lteColorVal" unselectable="on"></div></td></tr><tr><td class="lteCustomLbl" colspan="8" unselectable="on">Custom Colors:</td></tr><tr><td class="lteColorBtn" unselectable="on"><div class="lteCloseBtn" unselectable="on">x</div></td><td class="lteMoreTd" colspan="7" unselectable="on"><div class="lteMoreBtn" unselectable="on"><div class="lteMoreLbl" unselectable="on">More colors...</div></div></td></tr></table></span>
+<table id="dropTableCreate" class="lteTableCreate" style="display:none;" cellspacing="2" cellpadding="0" border="0" unselectable="on"><tr><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td></tr><tr><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td></tr><tr><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td></tr><tr><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td></tr><tr><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td></tr><tr><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td></tr><tr><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td></tr><tr><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td><td class="lteTCCol" unselectable="on">&nbsp;</td></tr><tr><td class="lteTCMsg" colspan="8" unselectable="on">Advanced Table Insert</td></tr></table>
+<form id="afStage" name="afStage" method=post>
+<link rel="stylesheet" href="http://HFFWVSCPAPP1/040310292_HFF_p/icc/typographyForAdaptableForms.css" type="text/css">
+<script> var iccControlsInAdaptableArea = true;</script><div style="height=100%;width=100%;overflow-y:auto;">
+
+
+
+<META name="SuiHFF_UHD_Avaliacao_14365_21.jsp" path="/prod/Assessment Page Type"/>
+
+<STYLE>
+                .Class1_14365 {background-color: #BDBDFF; color: #000040; font-size: 10pt; font-weight: normal; font-style: normal; font-family: Arial}
+            
+                .Class2_14365 {background-color: #9999FF; color: #FFFFFF; font-size: 10pt; font-weight: Bold; font-style: Normal; font-family: Arial}
+            
+                .Class3_14365 {background-color: #BDBDFF; color: #000040; font-size: 10pt; font-weight: Normal; font-style: Normal; font-family: Arial}
+            
+                .Class4_14365 {background-color: #E1E1FF; color: #000040; font-size: 10pt; font-weight: Normal; font-style: Normal; font-family: Arial}
+            
+                .Class5_14365 {background-color: #E1E1FF; color: #FFFFFF; font-size: 10pt; font-weight: Bold; font-style: Normal; font-family: Arial}
+            
+                .Class6_14365 {background-color: #E1E1FF; color: #000040; font-size: 10pt; font-weight: Normal; font-style: Normal; font-family: Arial}
+            
+                .Class7_14365 {background-color: #BDBDFF; color: #FFFFFF; font-size: 10pt; font-weight: Bold; font-style: Normal; font-family: Arial}
+            
+                .Class8_14365 {background-color: #E1E1FF; color: #000000; font-size: 10pt; font-weight: Normal; font-style: Normal; font-family: Arial}
+            
+                .Class9_14365 {background-color: #E1E1FF; color: #000040; font-size: 10pt; font-weight: Bold; font-style: Normal; font-family: Arial}
+            
+                .Class10_14365 {background-color: #E1E1FF; color: #000000; font-size: 10pt; font-weight: Normal; font-style: Normal; font-family: Arial}
+            
+                .Class11_14365 {background-color: #E1E1FF; color: #000000; font-size: 10pt; font-weight: Bold; font-style: Normal; font-family: Arial}
+            
+                .Class12_14365 {background-color: #BDBDD7; color: #000040; font-size: 10pt; font-weight: Normal; font-style: Normal; font-family: Arial}
+            </STYLE>
+<Table style={border-style:ridge;border-color:blue;border-width:thick;} ><Tr><td width=100% align='Center' style='background-color:darkblue;FONT-FAMILY: Arial; FONT-SIZE: 12pt; Color:white'><B>HFF_UHD_Avaliacao&nbsp;Preview</B></td></tr><tr><td width=100%><TABLE class="Class4_14365" rows="74" id="Main" cellpadding="0" cellspacing="0" border="0">
+<COL width="10"/>
+<COL width="170"/>
+<COL width="145"/>
+<COL width="130"/>
+<COL width="85"/>
+<COL width="85"/>
+<COL width="10"/>
+<TR height="1">
+<TD/>
+<TD/>
+<TD/>
+<TD/>
+<TD/>
+<TD/>
+<TD/>
+</TR>
+
+
+<TR Height="25">
+<TD id="DCBCell_1" VALIGN="middle" ALIGN="left" RowSpan="1" ColSpan="1" class="Class1_14365">
+</TD>
+<TD id="DCBCell_2" VALIGN="middle" ALIGN="left" RowSpan="1" ColSpan="5" class="Class7_14365">
+AVALIAÇÃO DA UNIDADE DE HOSPITALIZAÇÃO DOMICILIÁRIA
+</TD>
+<TD id="DCBCell_7" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class1_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_8" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_9" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_10" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_11" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_12" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_13" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_14" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_15" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_16" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class8_14365">
+
+<div data-icc-elem="CO" id="ctlF565548" class="IccRBGroupRequiredWarning" style="width:170px;color:#000000;font-weight:Normal;" data-icc-vector="1,1,0,0"  data-icc-formlet="iaa_formlet_0"   data-icc-name="F565548" data-icc-span-tab-index="36" title="" >
+<span class="IccRBUnChecked" tabIndex="36" style="color:#000000;font-weight:Normal;font-size:9pt;"  >1ª Avaliação</span><input type=RADIO data-icc-id="ctlF565548Button__" name="F565548" class=IccRBButton value="1" data-icc-orig-ext-val="1ª Avaliação" data-icc-disabled="0"    data-icc-ext-value="1ª Avaliação" fontSize="9pt" fontWeight="Normal" fontColor="#000000"><span class="IccRBUnChecked" tabIndex="-1" style="color:#000000;font-weight:Normal;font-size:9pt;"  >Reavaliação</span><input type=RADIO data-icc-id="ctlF565548Button__" name="F565548" class=IccRBButton value="2" data-icc-orig-ext-val="Reavaliação" data-icc-disabled="0"    data-icc-ext-value="Reavaliação" fontSize="9pt" fontWeight="Normal" fontColor="#000000">
+</div>
+</TD>
+<TD id="DCBCell_17" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_18" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_19" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_20" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class10_14365">
+<span id="ctlADT_PtLoc" data-icc-elem="CO"  data-icc-formlet="iaa_formlet_0" style="visibility:hidden;"><input type=text id="ctlADT_PtLocText__" class=IccTextBoxDis name="ADT_PtLoc" title="" tabIndex="-1" style="width:85px;color:#000000;font-weight:Normal;"  maxLength="75"  data-icc-vector="0,0,1,0" value=""   data-icc-is-integer="false"  data-icc-formlet="iaa_formlet_0"  READONLY><input type=hidden  id="ctlADT_PtLocExpando__" name="ADT_PtLocExpando__" ></span>
+</TD>
+<TD id="DCBCell_21" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_22" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_23" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_24" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_25" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_26" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_27" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_28" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_29" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class1_14365">
+</TD>
+<TD id="DCBCell_30" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="5" class="Class7_14365">
+Voluntariedade do doente/ cuidador
+</TD>
+<TD id="DCBCell_35" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class1_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_36" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_37" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_38" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_39" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_40" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_41" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_42" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_43" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_44" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="2" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF561948Date__Label__" style="width:315px;"  >
+Data de Consentimento informado assinado
+</label>
+
+</TD>
+<TD id="DCBCell_46" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class8_14365">
+<span data-icc-elem="CO" class="IccCalendarContainer" id="ctlF561948" title="" style="width:130px;color:#000000;font-weight:Normal;" data-icc-vector="0,1,0,0,0,,,,0"   data-icc-formlet="iaa_formlet_0"><table cellspacing="0" cellpadding="0" border="0"><tr ><td ><table cellspacing="0" cellpadding="0" border="0" style="table-layout:fixed;"><tr><td id="ctlF561948Mask" ><input type="text" class="IccMaskedEdit" value="  /  /    " data-icc-mask="##/##/####" maxlength="10" tabIndex="1" style="width:100%;color:#000000;font-weight:Normal;"   /></td></tr></table></td><td ><button type="button" class="IccCalendarButton" id="ctlF561948Button__"   tabIndex="1"></button></td></tr><tr style="display:none;"><td colspan="2"><div class="IccCalendarPopup" id="ctlF561948Popup__" style="display:none;"></div></td></tr></table><input type="hidden" id="F561948" name="F561948" value=""/></span>
+
+
+</TD>
+<TD id="DCBCell_47" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_48" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_49" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_50" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_51" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_52" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_53" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_54" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_55" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_56" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_57" VALIGN="middle" ALIGN="left" RowSpan="1" ColSpan="1" class="Class1_14365">
+</TD>
+<TD id="DCBCell_58" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="5" class="Class7_14365">
+Critérios sociais
+</TD>
+<TD id="DCBCell_63" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class1_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_64" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_65" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_66" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_67" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_68" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_69" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_70" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_71" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_72" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="2" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF561947Label__" style="width:315px;"  >
+Contacto telefónico do doente
+</label>
+
+</TD>
+<TD id="DCBCell_74" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class8_14365">
+<span id="ctlF561947" data-icc-elem="CO"  data-icc-formlet="iaa_formlet_0" ><input type=text id="ctlF561947Text__" class=IccTextBox name="F561947" title="" tabIndex="2" style="width:130px;color:#000000;font-weight:Normal;"    data-icc-vector="0,1,0,0" value="" data-icc-min="0.0" data-icc-max="9.99999999E8" data-icc-is-integer="false"  data-icc-formlet="iaa_formlet_0"  ><input type=hidden  id="ctlF561947Expando__" name="F561947Expando__" ></span>
+</TD>
+<TD id="DCBCell_75" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_76" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_77" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_78" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_79" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_80" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_81" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_82" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_83" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_84" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_85" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_86" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class4_14365">
+Familiar/cuidador
+</TD>
+<TD id="DCBCell_87" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="2" class="Class10_14365">
+<div data-icc-elem="CO" data-icc-tag="MultiCheck" id="ctlF561970" class=IccMCGroup style="width:275px;" data-icc-vector="0,1,0,0"  data-icc-formlet="iaa_formlet_0"  data-icc-search-ahead="false" data-icc-free-form="true" data-icc-span-tab-index="3"><table id="ctlF561970Choices__" class="IccMCFreeChoices" title="">
+<TR><TD>
+<span data-icc-id="ctlF561970Span__" data-icc-span-index="0" class="IccMCUnChecked" tabIndex="3" style="color:#000000;font-weight:Normal;white-space:nowrap;" onmouseover="IccMCSpanMouseOver(this);" onmouseout="IccMCSpanMouseOut(this);">&nbsp;</span>
+</TD>
+<TD class="Class10_14365" ALIGN="left" width="100%">
+<label data-icc-elem="LBL" id="ctlF561970Label__"   >
+Não aplicável (Se doente autonomo)
+</label>
+
+</TD>
+</TR>
+</table><input type="CHECKBOX" data-icc-id="ctlF561970Box__" data-icc-span-index="0" class="IccMCBox" name="_M_F561970" value="1" data-icc-ext-value="" data-icc-orig-ext-val="" data-icc-mc-disabled="0"       ></div>
+</TD>
+<TD id="DCBCell_89" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_90" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_91" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_92" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_93" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_94" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_95" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_96" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_97" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_98" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_99" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_100" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF37122Label__" style="width:170px;"  >
+Nome
+</label>
+
+</TD>
+<TD id="DCBCell_101" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="4" class="Class8_14365">
+<span id="ctlF37122" data-icc-elem="CO"  data-icc-formlet="iaa_formlet_0" ><input type=text id="ctlF37122Text__" class=IccTextBox name="F37122" title="" tabIndex="4" style="width:445px;color:#000000;font-weight:Normal;"  maxLength="1500"  data-icc-vector="0,1,0,0" value=""   data-icc-is-integer="false"  data-icc-formlet="iaa_formlet_0"  ><input type=hidden  id="ctlF37122Expando__" name="F37122Expando__" ></span>
+</TD>
+<TD id="DCBCell_105" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_106" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_107" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_108" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_109" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_110" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_111" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_112" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_113" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_114" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF137871Label__" style="width:170px;"  >
+Parentesco
+</label>
+
+</TD>
+<TD id="DCBCell_115" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class8_14365">
+
+<span data-icc-elem="CO" data-icc-tag="ComboBox" class="IccComboBoxContainer" id="ctlF137871" title="" style="width:145px;" data-icc-vector="0,1,0,0,0,1,1" data-icc-name="F137871"  data-icc-formlet="iaa_formlet_0"  >
+<table cellspacing="0" cellpadding="0" width="100%">
+<tr ><td><table cellspacing="0" cellpadding="0" border="0" style="table-layout:fixed;">
+<tr><td><input type="text" class="IccComboBoxInput" value=""  tabIndex="5" id="ctlF137871Text__" style="width:100%;color:#000000;font-weight:Normal;"></td></tr></table></td>
+<td><button type="button" class="IccComboBoxButton" id="ctlF137871Button__" tabIndex="0"></button></td></tr></table>
+<select class="IccComboBoxSelect" id="ctlF137871List__" size="10" name="F137871" style="display:none;">
+<option value="1" data-icc-indicator="-1" data-icc-font-size="9pt" data-icc-font-weight="Normal" data-icc-font-color="#000000" data-icc-orig-ext-val="Pai/Mãe">Pai/Mãe</option>
+<option value="2" data-icc-indicator="-1" data-icc-font-size="9pt" data-icc-font-weight="Normal" data-icc-font-color="#000000" data-icc-orig-ext-val="Filho(a)">Filho(a)</option>
+<option value="3" data-icc-indicator="-1" data-icc-font-size="9pt" data-icc-font-weight="Normal" data-icc-font-color="#000000" data-icc-orig-ext-val="Cônjuge">Cônjuge</option>
+<option value="4" data-icc-indicator="-1" data-icc-font-size="9pt" data-icc-font-weight="Normal" data-icc-font-color="#000000" data-icc-orig-ext-val="Outro(a)">Outro(a)</option>
+</select></span>
+
+</TD>
+<TD id="DCBCell_116" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_117" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_118" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_119" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_120" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_121" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_122" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_123" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_124" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_125" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_126" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_127" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_128" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF137868Label__" style="width:170px;"  >
+Telefone do cuidador
+</label>
+
+</TD>
+<TD id="DCBCell_129" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class8_14365">
+<span id="ctlF137868" data-icc-elem="CO"  data-icc-formlet="iaa_formlet_0" ><input type=text id="ctlF137868Text__" class=IccTextBox name="F137868" title="" tabIndex="6" style="width:145px;color:#000000;font-weight:Normal;"  maxLength="1500"  data-icc-vector="0,1,0,0" value=""   data-icc-is-integer="false"  data-icc-formlet="iaa_formlet_0"  ><input type=hidden  id="ctlF137868Expando__" name="F137868Expando__" ></span>
+</TD>
+<TD id="DCBCell_130" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF137869Label__" style="width:130px;"  >
+Telemóvel do cuidador
+</label>
+
+</TD>
+<TD id="DCBCell_131" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="2" class="Class8_14365">
+<span id="ctlF137869" data-icc-elem="CO"  data-icc-formlet="iaa_formlet_0" ><input type=text id="ctlF137869Text__" class=IccTextBox name="F137869" title="" tabIndex="7" style="width:170px;color:#000000;font-weight:Normal;"  maxLength="1500"  data-icc-vector="0,1,0,0" value=""   data-icc-is-integer="false"  data-icc-formlet="iaa_formlet_0"  ><input type=hidden  id="ctlF137869Expando__" name="F137869Expando__" ></span>
+</TD>
+<TD id="DCBCell_133" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_134" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_135" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_136" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_137" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_138" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_139" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_140" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_141" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_142" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="4" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF561949Label__" style="width:530px;"  >
+*As condições higiénico-sanitárias básicas e de habitabilidade são adequadas para a<br />  situação clínica do doente, no domicílio (luz, água e rede de esgoto)?
+</label>
+
+</TD>
+<TD id="DCBCell_146" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class8_14365">
+
+<div data-icc-elem="CO" id="ctlF561949" class="IccRBGroupRequiredWarning" style="width:85px;color:#000000;font-weight:Normal;" data-icc-vector="1,1,0,0"  data-icc-formlet="iaa_formlet_0"   data-icc-name="F561949" data-icc-span-tab-index="8" title="" >
+<span class="IccRBUnChecked" tabIndex="8" style="color:#000000;font-weight:Normal;font-size:9pt;"  >Sim</span><input type=RADIO data-icc-id="ctlF561949Button__" name="F561949" class=IccRBButton value="1" data-icc-orig-ext-val="Sim" data-icc-disabled="0"    data-icc-ext-value="Sim" fontSize="9pt" fontWeight="Normal" fontColor="#000000"><span class="IccRBUnChecked" tabIndex="-1" style="color:#000000;font-weight:Normal;font-size:9pt;"  >Não</span><input type=RADIO data-icc-id="ctlF561949Button__" name="F561949" class=IccRBButton value="2" data-icc-orig-ext-val="Não" data-icc-disabled="0"    data-icc-ext-value="Não" fontSize="9pt" fontWeight="Normal" fontColor="#000000">
+</div>
+</TD>
+<TD id="DCBCell_147" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_148" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_149" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="5" class="Class8_14365">
+<span id="ctlF562143" data-icc-elem="CO"  data-icc-formlet="iaa_formlet_0" ><input type=text id="ctlF562143Text__" class=IccTextBox name="F562143" title="" tabIndex="9" style="width:615px;color:#000000;font-weight:Normal;"  maxLength="1500"  data-icc-vector="0,1,0,0" value=""   data-icc-is-integer="false"  data-icc-formlet="iaa_formlet_0"  ><input type=hidden  id="ctlF562143Expando__" name="F562143Expando__" ></span>
+</TD>
+<TD id="DCBCell_154" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_155" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_156" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_157" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_158" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_159" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_160" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_161" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_162" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class1_14365">
+</TD>
+<TD id="DCBCell_163" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="5" class="Class7_14365">
+Critérios geográficos /Localização  do internamento domiciliário
+</TD>
+<TD id="DCBCell_168" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class1_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_169" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_170" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_171" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_172" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_173" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_174" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_175" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_176" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_177" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF561950Label__" style="width:170px;"  >
+*Rua, Av., travessa
+</label>
+
+</TD>
+<TD id="DCBCell_178" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="4" class="Class8_14365">
+<span id="ctlF561950" data-icc-elem="CO"  data-icc-formlet="iaa_formlet_0" ><input type=text id="ctlF561950Text__" class=IccTextBoxReqWarning name="F561950" title="" tabIndex="10" style="width:445px;color:#000000;font-weight:Normal;"  maxLength="1500"  data-icc-vector="1,1,0,0" value=""   data-icc-is-integer="false"  data-icc-formlet="iaa_formlet_0"  ><input type=hidden  id="ctlF561950Expando__" name="F561950Expando__" ></span>
+</TD>
+<TD id="DCBCell_182" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_183" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_184" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF561951Label__" style="width:170px;"  >
+*Nº e andar
+</label>
+
+</TD>
+<TD id="DCBCell_185" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="4" class="Class8_14365">
+<span id="ctlF561951" data-icc-elem="CO"  data-icc-formlet="iaa_formlet_0" ><input type=text id="ctlF561951Text__" class=IccTextBoxReqWarning name="F561951" title="" tabIndex="11" style="width:445px;color:#000000;font-weight:Normal;"  maxLength="1500"  data-icc-vector="1,1,0,0" value=""   data-icc-is-integer="false"  data-icc-formlet="iaa_formlet_0"  ><input type=hidden  id="ctlF561951Expando__" name="F561951Expando__" ></span>
+</TD>
+<TD id="DCBCell_189" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_190" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_191" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF561952Label__" style="width:170px;"  >
+*Freguesia (localidade e CP)
+</label>
+
+</TD>
+<TD id="DCBCell_192" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="4" class="Class8_14365">
+<span id="ctlF561952" data-icc-elem="CO"  data-icc-formlet="iaa_formlet_0" ><input type=text id="ctlF561952Text__" class=IccTextBoxReqWarning name="F561952" title="" tabIndex="12" style="width:445px;color:#000000;font-weight:Normal;"  maxLength="1500"  data-icc-vector="1,1,0,0" value=""   data-icc-is-integer="false"  data-icc-formlet="iaa_formlet_0"  ><input type=hidden  id="ctlF561952Expando__" name="F561952Expando__" ></span>
+</TD>
+<TD id="DCBCell_196" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_197" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_198" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF561953Label__" style="width:170px;"  >
+Ponto de referência:
+</label>
+
+</TD>
+<TD id="DCBCell_199" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="4" class="Class8_14365">
+<span id="ctlF561953" data-icc-elem="CO"  data-icc-formlet="iaa_formlet_0" ><input type=text id="ctlF561953Text__" class=IccTextBox name="F561953" title="" tabIndex="13" style="width:445px;color:#000000;font-weight:Normal;"  maxLength="1500"  data-icc-vector="0,1,0,0" value=""   data-icc-is-integer="false"  data-icc-formlet="iaa_formlet_0"  ><input type=hidden  id="ctlF561953Expando__" name="F561953Expando__" ></span>
+</TD>
+<TD id="DCBCell_203" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_204" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_205" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_206" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_207" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_208" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_209" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_210" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_211" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class1_14365">
+</TD>
+<TD id="DCBCell_212" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="5" class="Class7_14365">
+Exequibilidade do tratamento
+</TD>
+<TD id="DCBCell_217" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class1_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_218" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_219" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_220" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_221" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_222" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_223" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_224" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_225" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_226" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="4" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF561954Label__" style="width:530px;"  >
+*Terapêutica disponível
+</label>
+
+</TD>
+<TD id="DCBCell_230" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class8_14365">
+
+<div data-icc-elem="CO" id="ctlF561954" class="IccRBGroupRequiredWarning" style="width:85px;color:#000000;font-weight:Normal;" data-icc-vector="1,1,0,0"  data-icc-formlet="iaa_formlet_0"   data-icc-name="F561954" data-icc-span-tab-index="14" title="" >
+<span class="IccRBUnChecked" tabIndex="14" style="color:#000000;font-weight:Normal;font-size:9pt;"  >Sim</span><input type=RADIO data-icc-id="ctlF561954Button__" name="F561954" class=IccRBButton value="1" data-icc-orig-ext-val="Sim" data-icc-disabled="0"    data-icc-ext-value="Sim" fontSize="9pt" fontWeight="Normal" fontColor="#000000"><span class="IccRBUnChecked" tabIndex="-1" style="color:#000000;font-weight:Normal;font-size:9pt;"  >Não</span><input type=RADIO data-icc-id="ctlF561954Button__" name="F561954" class=IccRBButton value="2" data-icc-orig-ext-val="Não" data-icc-disabled="0"    data-icc-ext-value="Não" fontSize="9pt" fontWeight="Normal" fontColor="#000000">
+</div>
+</TD>
+<TD id="DCBCell_231" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_232" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_233" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="5" class="Class8_14365">
+<span id="ctlF561955" data-icc-elem="CO"  data-icc-formlet="iaa_formlet_0" ><input type=text id="ctlF561955Text__" class=IccTextBox name="F561955" title="" tabIndex="15" style="width:615px;color:#000000;font-weight:Normal;"  maxLength="1500"  data-icc-vector="0,1,0,0" value=""   data-icc-is-integer="false"  data-icc-formlet="iaa_formlet_0"  ><input type=hidden  id="ctlF561955Expando__" name="F561955Expando__" ></span>
+</TD>
+<TD id="DCBCell_238" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_239" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_240" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="4" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF561956Label__" style="width:530px;"  >
+*MCDT´s Programados
+</label>
+
+</TD>
+<TD id="DCBCell_244" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class8_14365">
+
+<div data-icc-elem="CO" id="ctlF561956" class="IccRBGroupRequiredWarning" style="width:85px;color:#000000;font-weight:Normal;" data-icc-vector="1,1,0,0"  data-icc-formlet="iaa_formlet_0"   data-icc-name="F561956" data-icc-span-tab-index="16" title="" >
+<span class="IccRBUnChecked" tabIndex="16" style="color:#000000;font-weight:Normal;font-size:9pt;"  >Sim</span><input type=RADIO data-icc-id="ctlF561956Button__" name="F561956" class=IccRBButton value="1" data-icc-orig-ext-val="Sim" data-icc-disabled="0"    data-icc-ext-value="Sim" fontSize="9pt" fontWeight="Normal" fontColor="#000000"><span class="IccRBUnChecked" tabIndex="-1" style="color:#000000;font-weight:Normal;font-size:9pt;"  >Não</span><input type=RADIO data-icc-id="ctlF561956Button__" name="F561956" class=IccRBButton value="2" data-icc-orig-ext-val="Não" data-icc-disabled="0"    data-icc-ext-value="Não" fontSize="9pt" fontWeight="Normal" fontColor="#000000">
+</div>
+</TD>
+<TD id="DCBCell_245" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_246" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_247" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="5" class="Class8_14365">
+<span id="ctlF561957" data-icc-elem="CO"  data-icc-formlet="iaa_formlet_0" ><input type=text id="ctlF561957Text__" class=IccTextBox name="F561957" title="" tabIndex="17" style="width:615px;color:#000000;font-weight:Normal;"  maxLength="1500"  data-icc-vector="0,1,0,0" value=""   data-icc-is-integer="false"  data-icc-formlet="iaa_formlet_0"  ><input type=hidden  id="ctlF561957Expando__" name="F561957Expando__" ></span>
+</TD>
+<TD id="DCBCell_252" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_253" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_254" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="4" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF561958Label__" style="width:530px;"  >
+*Articulação programada  com outras especialidades
+</label>
+
+</TD>
+<TD id="DCBCell_258" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class8_14365">
+
+<div data-icc-elem="CO" id="ctlF561958" class="IccRBGroupRequiredWarning" style="width:85px;color:#000000;font-weight:Normal;" data-icc-vector="1,1,0,0"  data-icc-formlet="iaa_formlet_0"   data-icc-name="F561958" data-icc-span-tab-index="18" title="" >
+<span class="IccRBUnChecked" tabIndex="18" style="color:#000000;font-weight:Normal;font-size:9pt;"  >Sim</span><input type=RADIO data-icc-id="ctlF561958Button__" name="F561958" class=IccRBButton value="1" data-icc-orig-ext-val="Sim" data-icc-disabled="0"    data-icc-ext-value="Sim" fontSize="9pt" fontWeight="Normal" fontColor="#000000"><span class="IccRBUnChecked" tabIndex="-1" style="color:#000000;font-weight:Normal;font-size:9pt;"  >Não</span><input type=RADIO data-icc-id="ctlF561958Button__" name="F561958" class=IccRBButton value="2" data-icc-orig-ext-val="Não" data-icc-disabled="0"    data-icc-ext-value="Não" fontSize="9pt" fontWeight="Normal" fontColor="#000000">
+</div>
+</TD>
+<TD id="DCBCell_259" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+
+
+
+<TR Height="25">
+<TD id="DCBCell_260" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_261" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="5" class="Class8_14365">
+<span id="ctlF561959" data-icc-elem="CO"  data-icc-formlet="iaa_formlet_0" ><input type=text id="ctlF561959Text__" class=IccTextBox name="F561959" title="" tabIndex="19" style="width:615px;color:#000000;font-weight:Normal;"  maxLength="1500"  data-icc-vector="0,1,0,0" value=""   data-icc-is-integer="false"  data-icc-formlet="iaa_formlet_0"  ><input type=hidden  id="ctlF561959Expando__" name="F561959Expando__" ></span>
+</TD>
+<TD id="DCBCell_266" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_267" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_268" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="4" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF561960Label__" style="width:530px;"  >
+*Dispositivos médicos disponíveis
+</label>
+
+</TD>
+<TD id="DCBCell_272" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class8_14365">
+
+<div data-icc-elem="CO" id="ctlF561960" class="IccRBGroupRequiredWarning" style="width:85px;color:#000000;font-weight:Normal;" data-icc-vector="1,1,0,0"  data-icc-formlet="iaa_formlet_0"   data-icc-name="F561960" data-icc-span-tab-index="20" title="" >
+<span class="IccRBUnChecked" tabIndex="20" style="color:#000000;font-weight:Normal;font-size:9pt;"  >Sim</span><input type=RADIO data-icc-id="ctlF561960Button__" name="F561960" class=IccRBButton value="1" data-icc-orig-ext-val="Sim" data-icc-disabled="0"    data-icc-ext-value="Sim" fontSize="9pt" fontWeight="Normal" fontColor="#000000"><span class="IccRBUnChecked" tabIndex="-1" style="color:#000000;font-weight:Normal;font-size:9pt;"  >Não</span><input type=RADIO data-icc-id="ctlF561960Button__" name="F561960" class=IccRBButton value="2" data-icc-orig-ext-val="Não" data-icc-disabled="0"    data-icc-ext-value="Não" fontSize="9pt" fontWeight="Normal" fontColor="#000000">
+</div>
+</TD>
+<TD id="DCBCell_273" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_274" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_275" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="5" class="Class8_14365">
+<span id="ctlF561961" data-icc-elem="CO"  data-icc-formlet="iaa_formlet_0" ><input type=text id="ctlF561961Text__" class=IccTextBox name="F561961" title="" tabIndex="21" style="width:615px;color:#000000;font-weight:Normal;"  maxLength="1500"  data-icc-vector="0,1,0,0" value=""   data-icc-is-integer="false"  data-icc-formlet="iaa_formlet_0"  ><input type=hidden  id="ctlF561961Expando__" name="F561961Expando__" ></span>
+</TD>
+<TD id="DCBCell_280" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_281" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_282" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_283" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_284" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_285" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_286" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_287" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_288" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_289" VALIGN="middle" ALIGN="left" RowSpan="1" ColSpan="1" class="Class9_14365">
+Critérios Clínicos
+</TD>
+<TD id="DCBCell_290" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_291" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_292" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_293" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_294" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_295" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_296" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="4" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF561962Label__" style="width:530px;"  >
+*Diagnóstico clínico que requerendo internamento apresenta estabilidade clínica
+</label>
+
+</TD>
+<TD id="DCBCell_300" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class8_14365">
+
+<div data-icc-elem="CO" id="ctlF561962" class="IccRBGroupRequiredWarning" style="width:85px;color:#000000;font-weight:Normal;" data-icc-vector="1,1,0,0"  data-icc-formlet="iaa_formlet_0"   data-icc-name="F561962" data-icc-span-tab-index="22" title="" >
+<span class="IccRBUnChecked" tabIndex="22" style="color:#000000;font-weight:Normal;font-size:9pt;"  >Sim</span><input type=RADIO data-icc-id="ctlF561962Button__" name="F561962" class=IccRBButton value="1" data-icc-orig-ext-val="Sim" data-icc-disabled="0"    data-icc-ext-value="Sim" fontSize="9pt" fontWeight="Normal" fontColor="#000000"><span class="IccRBUnChecked" tabIndex="-1" style="color:#000000;font-weight:Normal;font-size:9pt;"  >Não</span><input type=RADIO data-icc-id="ctlF561962Button__" name="F561962" class=IccRBButton value="2" data-icc-orig-ext-val="Não" data-icc-disabled="0"    data-icc-ext-value="Não" fontSize="9pt" fontWeight="Normal" fontColor="#000000">
+</div>
+</TD>
+<TD id="DCBCell_301" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_302" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_303" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_304" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_305" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_306" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_307" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_308" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_309" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class1_14365">
+</TD>
+<TD id="DCBCell_310" VALIGN="middle" ALIGN="left" RowSpan="1" ColSpan="5" class="Class7_14365">
+Admissão - Unidade de Hospitalização Domiciliária
+</TD>
+<TD id="DCBCell_315" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class1_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_316" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_317" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_318" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_319" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_320" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_321" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_322" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_323" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_324" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF561964Label__" style="width:170px;"  >
+*Admissão UHD
+</label>
+
+</TD>
+<TD id="DCBCell_325" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class8_14365">
+
+<div data-icc-elem="CO" id="ctlF561964" class="IccRBGroupRequiredWarning" style="width:145px;color:#000000;font-weight:Normal;" data-icc-vector="1,1,0,0"  data-icc-formlet="iaa_formlet_0"   data-icc-name="F561964" data-icc-span-tab-index="25" title="" >
+<span class="IccRBUnChecked" tabIndex="25" style="color:#000000;font-weight:Normal;font-size:9pt;"  >Sim</span><input type=RADIO data-icc-id="ctlF561964Button__" name="F561964" class=IccRBButton value="1" data-icc-orig-ext-val="Sim" data-icc-disabled="0"    data-icc-ext-value="Sim" fontSize="9pt" fontWeight="Normal" fontColor="#000000"><span class="IccRBUnChecked" tabIndex="-1" style="color:#000000;font-weight:Normal;font-size:9pt;"  >Não</span><input type=RADIO data-icc-id="ctlF561964Button__" name="F561964" class=IccRBButton value="2" data-icc-orig-ext-val="Não" data-icc-disabled="0"    data-icc-ext-value="Não" fontSize="9pt" fontWeight="Normal" fontColor="#000000">
+</div>
+</TD>
+<TD id="DCBCell_326" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="2" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF561965Date__Label__" style="width:215px;"  >
+Data de transferência (prevista)
+</label>
+
+</TD>
+<TD id="DCBCell_328" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class8_14365">
+<span data-icc-elem="CO" class="IccCalendarContainer" id="ctlF561965" title="" style="width:85px;color:#000000;font-weight:Normal;" data-icc-vector="0,1,0,0,0,,,,0"   data-icc-formlet="iaa_formlet_0"><table cellspacing="0" cellpadding="0" border="0"><tr ><td ><table cellspacing="0" cellpadding="0" border="0" style="table-layout:fixed;"><tr><td id="ctlF561965Mask" ><input type="text" class="IccMaskedEdit" value="  /  /    " data-icc-mask="##/##/####" maxlength="10" tabIndex="26" style="width:100%;color:#000000;font-weight:Normal;"   /></td></tr></table></td><td ><button type="button" class="IccCalendarButton" id="ctlF561965Button__"   tabIndex="26"></button></td></tr><tr style="display:none;"><td colspan="2"><div class="IccCalendarPopup" id="ctlF561965Popup__" style="display:none;"></div></td></tr></table><input type="hidden" id="F561965" name="F561965" value=""/></span>
+
+
+</TD>
+<TD id="DCBCell_329" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_330" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_331" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_332" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_333" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF561966Label__" style="width:130px;"  >
+Tipo de transporte
+</label>
+
+</TD>
+<TD id="DCBCell_334" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="2" class="Class8_14365">
+
+<span data-icc-elem="CO" data-icc-tag="ComboBox" class="IccComboBoxContainer" id="ctlF561966" title="" style="width:170px;" data-icc-vector="0,1,0,0,0,1,1" data-icc-name="F561966"  data-icc-formlet="iaa_formlet_0"  >
+<table cellspacing="0" cellpadding="0" width="100%">
+<tr ><td><table cellspacing="0" cellpadding="0" border="0" style="table-layout:fixed;">
+<tr><td><input type="text" class="IccComboBoxInput" value=""  tabIndex="27" id="ctlF561966Text__" style="width:100%;color:#000000;font-weight:Normal;"></td></tr></table></td>
+<td><button type="button" class="IccComboBoxButton" id="ctlF561966Button__" tabIndex="0"></button></td></tr></table>
+<select class="IccComboBoxSelect" id="ctlF561966List__" size="10" name="F561966" style="display:none;">
+<option value="1" data-icc-indicator="-1" data-icc-font-size="9pt" data-icc-font-weight="Normal" data-icc-font-color="#000000" data-icc-orig-ext-val="Transporte próprio (Declaração de responsabilização)">Transporte próprio (Declaração de responsabilização)</option>
+<option value="2" data-icc-indicator="-1" data-icc-font-size="9pt" data-icc-font-weight="Normal" data-icc-font-color="#000000" data-icc-orig-ext-val="Ambulância, sentado">Ambulância, sentado</option>
+<option value="3" data-icc-indicator="-1" data-icc-font-size="9pt" data-icc-font-weight="Normal" data-icc-font-color="#000000" data-icc-orig-ext-val="Ambulância em cadeira de rodas">Ambulância em cadeira de rodas</option>
+<option value="4" data-icc-indicator="-1" data-icc-font-size="9pt" data-icc-font-weight="Normal" data-icc-font-color="#000000" data-icc-orig-ext-val="Ambulância em maca">Ambulância em maca</option>
+<option value="5" data-icc-indicator="-1" data-icc-font-size="9pt" data-icc-font-weight="Normal" data-icc-font-color="#000000" data-icc-orig-ext-val="Outro">Outro</option>
+</select></span>
+
+</TD>
+<TD id="DCBCell_336" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_337" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_338" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_339" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF561967Label__" style="width:145px;"  >
+Outro Tipo de transporte
+</label>
+
+</TD>
+<TD id="DCBCell_340" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="3" class="Class8_14365">
+<span id="ctlF561967" data-icc-elem="CO"  data-icc-formlet="iaa_formlet_0" ><input type=text id="ctlF561967Text__" class=IccTextBox name="F561967" title="" tabIndex="28" style="width:300px;color:#000000;font-weight:Normal;"  maxLength="1500"  data-icc-vector="0,1,0,0" value=""   data-icc-is-integer="false"  data-icc-formlet="iaa_formlet_0"  ><input type=hidden  id="ctlF561967Expando__" name="F561967Expando__" ></span>
+</TD>
+<TD id="DCBCell_343" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_344" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_345" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_346" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_347" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_348" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_349" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_350" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_351" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_352" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="4" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF561968Label__" style="width:530px;"  >
+Incumprimento de critério(s) de inclusão devido a:
+</label>
+
+</TD>
+<TD id="DCBCell_356" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_357" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_358" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_359" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="5" class="Class8_14365">
+
+<div data-icc-elem="CO" data-icc-tag="MultiCheck" id="ctlF561968" class=IccMC style="width:615px;" data-icc-vector="0,1,0,0,10"  data-icc-formlet="iaa_formlet_0"  data-icc-search-ahead="false"  title="" data-icc-tooltip=""><div class="IccMCCondensedTable"><input id="ctlF561968Preview__" value="" class=IccMCPreview readonly tabIndex="-1" style="color:#000000;font-weight:Normal;" ><span id="ctlF561968Button__" class=IccMCBtn tabIndex="29"></span></div><input type="CHECKBOX" data-icc-id="ctlF561968Box__" data-icc-span-index="0" class="IccMCBox"  value="__UNSEL__" data-icc-ext-value="Clear All" data-icc-orig-ext-val="Clear All" data-icc-mc-disabled="0"       ><input type="CHECKBOX" data-icc-id="ctlF561968Box__" data-icc-span-index="1" class="IccMCBox" name="_M_F561968" value="19" data-icc-ext-value="Voluntariedade do doente e cuidador não comprovada;" data-icc-orig-ext-val="Voluntariedade do doente e cuidador não comprovada;" data-icc-mc-disabled="0"     fontSize="9pt" fontWeight="Normal" fontColor="#000000"><input type="CHECKBOX" data-icc-id="ctlF561968Box__" data-icc-span-index="2" class="IccMCBox" name="_M_F561968" value="20" data-icc-ext-value="Critérios sociais, não reunidos;" data-icc-orig-ext-val="Critérios sociais, não reunidos;" data-icc-mc-disabled="0"     fontSize="9pt" fontWeight="Normal" fontColor="#000000"><input type="CHECKBOX" data-icc-id="ctlF561968Box__" data-icc-span-index="3" class="IccMCBox" name="_M_F561968" value="21" data-icc-ext-value="Critérios clínicos, não reunidos;" data-icc-orig-ext-val="Critérios clínicos, não reunidos;" data-icc-mc-disabled="0"     fontSize="9pt" fontWeight="Normal" fontColor="#000000"><input type="CHECKBOX" data-icc-id="ctlF561968Box__" data-icc-span-index="4" class="IccMCBox" name="_M_F561968" value="22" data-icc-ext-value="Critérios geográficos, não reunidos;" data-icc-orig-ext-val="Critérios geográficos, não reunidos;" data-icc-mc-disabled="0"     fontSize="9pt" fontWeight="Normal" fontColor="#000000"><input type="CHECKBOX" data-icc-id="ctlF561968Box__" data-icc-span-index="5" class="IccMCBox" name="_M_F561968" value="23" data-icc-ext-value="A exequibilidade do tratamento não está garantida;" data-icc-orig-ext-val="A exequibilidade do tratamento não está garantida;" data-icc-mc-disabled="0"     fontSize="9pt" fontWeight="Normal" fontColor="#000000"><input type="CHECKBOX" data-icc-id="ctlF561968Box__" data-icc-span-index="6" class="IccMCBox" name="_M_F561968" value="24" data-icc-ext-value="Dependência a substâncias ilícitas ou dependência alcoólica com consumos ativos;" data-icc-orig-ext-val="Dependência a substâncias ilícitas ou dependência alcoólica com consumos ativos;" data-icc-mc-disabled="0"     fontSize="9pt" fontWeight="Normal" fontColor="#000000"><input type="CHECKBOX" data-icc-id="ctlF561968Box__" data-icc-span-index="7" class="IccMCBox" name="_M_F561968" value="25" data-icc-ext-value="Ideação suicida, agitação psicomotora e/ou psicose aguda;" data-icc-orig-ext-val="Ideação suicida, agitação psicomotora e/ou psicose aguda;" data-icc-mc-disabled="0"     fontSize="9pt" fontWeight="Normal" fontColor="#000000"><input type="CHECKBOX" data-icc-id="ctlF561968Box__" data-icc-span-index="8" class="IccMCBox" name="_M_F561968" value="26" data-icc-ext-value="Incapacidade mental do doente e/ou do familiar/cuidador que condicione a compreensão dos cuidados necessários e os tratamentos prescritos;" data-icc-orig-ext-val="Incapacidade mental do doente e/ou do familiar/cuidador que condicione a compreensão dos cuidados necessários e os tratamentos prescritos;" data-icc-mc-disabled="0"     fontSize="9pt" fontWeight="Normal" fontColor="#000000"><input type="CHECKBOX" data-icc-id="ctlF561968Box__" data-icc-span-index="9" class="IccMCBox" name="_M_F561968" value="27" data-icc-ext-value="Incapacidade física/ emocional que impeça quando necessário, a colaboração do doente ou do seu familiar/cuidador;" data-icc-orig-ext-val="Incapacidade física/ emocional que impeça quando necessário, a colaboração do doente ou do seu familiar/cuidador;" data-icc-mc-disabled="0"     fontSize="9pt" fontWeight="Normal" fontColor="#000000"><input type="CHECKBOX" data-icc-id="ctlF561968Box__" data-icc-span-index="10" class="IccMCBox" name="_M_F561968" value="28" data-icc-ext-value="Vaga em UHD não disponível;" data-icc-orig-ext-val="Vaga em UHD não disponível;" data-icc-mc-disabled="0"     fontSize="9pt" fontWeight="Normal" fontColor="#000000"><input type="CHECKBOX" data-icc-id="ctlF561968Box__" data-icc-span-index="11" class="IccMCBox" name="_M_F561968" value="12" data-icc-ext-value="Outros" data-icc-orig-ext-val="Outros" data-icc-mc-disabled="0"     fontSize="9pt" fontWeight="Normal" fontColor="#000000"></div>
+</TD>
+<TD id="DCBCell_364" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_365" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_366" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="5" class="Class8_14365">
+<span id="ctlF561969" data-icc-elem="CO"  data-icc-formlet="iaa_formlet_0" ><input type=text id="ctlF561969Text__" class=IccTextBox name="F561969" title="" tabIndex="30" style="width:615px;color:#000000;font-weight:Normal;"  maxLength="1500"  data-icc-vector="0,1,0,0" value=""   data-icc-is-integer="false"  data-icc-formlet="iaa_formlet_0"  ><input type=hidden  id="ctlF561969Expando__" name="F561969Expando__" ></span>
+</TD>
+<TD id="DCBCell_371" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_372" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_373" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_374" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_375" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_376" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_377" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_378" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_379" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class1_14365">
+</TD>
+<TD id="DCBCell_380" VALIGN="middle" ALIGN="left" RowSpan="1" ColSpan="5" class="Class7_14365">
+Observações
+</TD>
+<TD id="DCBCell_385" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class1_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_386" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_387" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_388" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_389" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_390" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_391" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_392" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_393" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_394" VALIGN="top" ALIGN="left" RowSpan="10" ColSpan="5" class="Class8_14365">
+<span data-icc-elem="CO" id="ctlF563143" name="ctlF563143" title=""  data-icc-formlet="iaa_formlet_0" style="width:615px;height:205px;" iccVector="0,1,0,0,1,0" ><textarea id="ctlF563143Text__" name="F563143"></textarea><table id="idAreaoISE_F563143" name="idAreaoISE_F563143" width="100%" height="100%" class="lteTbl" cellpadding="0" cellspacing="0" border="0"><tr style="display:none;"><td colspan="2" class="lteTbr" style="background: url('http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/bg.gif');" unselectable="on"><div class="lteTbrRow" unselectable="on"><div class="lteBtn"><img name="btnCut" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnCut.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnCopy" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnCopy.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnPaste" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnPaste.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnPasteWord" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnPasteWord.gif" unselectable="on"/></div><div class="lteSep"><img src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/brkspace.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnUndo" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnUndo.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnRedo" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnRedo.gif" unselectable="on"/></div><div class="lteSep"><img src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/brkspace.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnSearch" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnSearch.gif" unselectable="on"/></div><div class="lteSep"><img src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/brkspace.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnTable" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnTable.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnTableEdit" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnTableEdit.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnGuidelines" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnGuidelines.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnCharacters" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnCharacters.gif" unselectable="on"/></div><div class="lteSep"><img src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/brkspace.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnBold" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnBold.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnItalic" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnItalic.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnUnderline" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnUnderline.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnStrikethrough" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnStrikethrough.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnSuperscript" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnSuperscript.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnSubscript" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnSubscript.gif" unselectable="on"/></div><div class="lteSep"><img src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/brkspace.gif" unselectable="on"/></div><div class="lteD65" style="background-image:url('http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnDdb65.gif');"><div class="lteDdbPad" unselectable="on"><div name="btnFontSize" class="lteDdbTxt" unselectable="on">Size</div></div></div><div class="lteBtn"><img name="btnForeColor" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnForeColor.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnBackColor" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnBackColor.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnRemoveFormat" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnRemoveFormat.gif" unselectable="on"/></div><div class="lteSep"><img src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/brkspace.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnJustifyLeft" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnJustifyLeft.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnJustifyCenter" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnJustifyCenter.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnJustifyRight" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnJustifyRight.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnJustifyFull" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnJustifyFull.gif" unselectable="on"/></div><div class="lteSep"><img src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/brkspace.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnNumbering" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnNumbering.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnBullets" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnBullets.gif" unselectable="on"/></div><div class="lteSep"><img src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/brkspace.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnIndent" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnIndent.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnOutdent" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnOutdent.gif" unselectable="on"/></div><div class="lteSep"><img src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/brkspace.gif" unselectable="on"/></div><div class="lteCBtn"><img name="btnCustomButton1" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnShortcutText.gif" unselectable="on"/></div><div class="lteBtn"><img name="btnSpellCheckAdmin" class="lteBtnImg" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/icons/btnSpellCheckAdmin.gif" unselectable="on"/></div></div></td></tr><tr name="idTagSelTopRow" style="display:none;"><td name="idTagSelTop" style="padding:0px;" colspan="2"></td></tr><tr><td class="lteEdArea"><a><iframe name="idContent" tabIndex="31"  class="lteEdFrm" scrolling="no" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/blank.gif"></iframe></a><a><iframe name="idContentWord" id="idContentWord" class="lteWrdFrm" src="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/Innova/blank.gif"></iframe></a><input name="iwe_btnSubmit" style="display:none;" type="submit" value="SUBMIT"/></td><td class="lteStyles" name="idStyles"></td></tr><tr name="idTagSelBottomRow" style="display:none;"><td name="idTagSelBottom" style="padding:0px;" colspan="2"></td></tr></table><script type="text/javascript">try {var oISE_F563143=new InnovaEditor("oISE_F563143",false);oISE_F563143.arrCustomButtons=[["CustomButton1",["callTextBlockEditor",true],"Text Block","btnShortcutText.gif"]];oISE_F563143.useSCAYT=false;oISE_F563143.css="http://HFFWVSCPAPP1/040310292_HFF_p_040310314//IccControls/HTML/ICCTEXTEDITOR.CSS";oISE_F563143.REPLACE("ctlF563143Text__");}catch(e){}</script></span>
+
+</TD>
+<TD id="DCBCell_399" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_400" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_406" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_407" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_413" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_414" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_420" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_421" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_427" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_428" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_434" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_435" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_441" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_442" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_448" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_449" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_455" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_456" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_462" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_463" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_464" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_465" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_466" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_467" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_468" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_469" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_470" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class1_14365">
+</TD>
+<TD id="DCBCell_471" VALIGN="middle" ALIGN="left" RowSpan="1" ColSpan="5" class="Class7_14365">
+Avaliado por:
+</TD>
+<TD id="DCBCell_476" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class1_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_477" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_478" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_479" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_480" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_481" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_482" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_483" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_484" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_485" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_486" VALIGN="top" ALIGN="center" RowSpan="1" ColSpan="2" class="Class4_14365">
+Nome
+</TD>
+<TD id="DCBCell_488" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_489" VALIGN="top" ALIGN="center" RowSpan="1" ColSpan="1" class="Class4_14365">
+Nº Mec
+</TD>
+<TD id="DCBCell_490" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_491" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_492" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class4_14365">
+Médico
+</TD>
+<TD id="DCBCell_493" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="2" class="Class8_14365">
+<span id="ctlF565546" data-icc-elem="CO"  data-icc-formlet="iaa_formlet_0" ><input type=text id="ctlF565546Text__" class=IccTextBox name="F565546" title="" tabIndex="32" style="width:275px;color:#000000;font-weight:Normal;"  maxLength="1500"  data-icc-vector="0,1,0,0" value=""   data-icc-is-integer="false"  data-icc-formlet="iaa_formlet_0"  ><input type=hidden  id="ctlF565546Expando__" name="F565546Expando__" ></span>
+</TD>
+<TD id="DCBCell_495" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_496" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class8_14365">
+<span id="ctlF565547" data-icc-elem="CO"  data-icc-formlet="iaa_formlet_0" ><input type=text id="ctlF565547Text__" class=IccTextBox name="F565547" title="" tabIndex="34" style="width:85px;color:#000000;font-weight:Normal;"  maxLength="1500"  data-icc-vector="0,1,0,0" value=""   data-icc-is-integer="false"  data-icc-formlet="iaa_formlet_0"  ><input type=hidden  id="ctlF565547Expando__" name="F565547Expando__" ></span>
+</TD>
+<TD id="DCBCell_497" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_498" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_499" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_500" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_501" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_502" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_503" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_504" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="25">
+<TD id="DCBCell_505" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_506" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class4_14365">
+<label data-icc-elem="LBL" id="ctlF565544Label__" style="width:170px;"  >
+Enfermeiro
+</label>
+
+</TD>
+<TD id="DCBCell_507" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="2" class="Class8_14365">
+<span id="ctlF565544" data-icc-elem="CO"  data-icc-formlet="iaa_formlet_0" ><input type=text id="ctlF565544Text__" class=IccTextBox name="F565544" title="" tabIndex="33" style="width:275px;color:#000000;font-weight:Normal;"  maxLength="1500"  data-icc-vector="0,1,0,0" value=""   data-icc-is-integer="false"  data-icc-formlet="iaa_formlet_0"  ><input type=hidden  id="ctlF565544Expando__" name="F565544Expando__" ></span>
+</TD>
+<TD id="DCBCell_509" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_510" VALIGN="top" ALIGN="left" RowSpan="1" ColSpan="1" class="Class8_14365">
+<span id="ctlF565545" data-icc-elem="CO"  data-icc-formlet="iaa_formlet_0" ><input type=text id="ctlF565545Text__" class=IccTextBox name="F565545" title="" tabIndex="35" style="width:85px;color:#000000;font-weight:Normal;"  maxLength="1500"  data-icc-vector="0,1,0,0" value=""   data-icc-is-integer="false"  data-icc-formlet="iaa_formlet_0"  ><input type=hidden  id="ctlF565545Expando__" name="F565545Expando__" ></span>
+</TD>
+<TD id="DCBCell_511" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+<TR Height="10">
+<TD id="DCBCell_512" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_513" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_514" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_515" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_516" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_517" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+<TD id="DCBCell_518" VALIGN="top" ALIGN="right" RowSpan="1" ColSpan="1" class="Class4_14365">
+</TD>
+</TR>
+
+</TABLE></td></tr></table>
+<script>
+        var AT_PrintForms="";
+        var AT_PrintFormNames="";
+    </script>
+<script>
+function afEvents_0(eventId, obj, staleCtrls) {
+if ((eventId != ICCONSELECT_EVENT) && (eventId != ICCONUNSELECT_EVENT) && (eventId != ICCONCHANGE_EVENT) && (eventId != ICC_SUBSEQUENT_LOAD))
+{
+	return;
+}
+
+if (( ( suiSetControlValue(F561949) == 2 ) ))
+{
+  suiSetVisible(F562143);
+}
+else
+{
+  suiSetInvisible(F562143);
+}
+
+if (( ( suiSetControlValue(F561954) == 2 ) ))
+{
+  suiSetVisible(F561955);
+}
+else
+{
+  suiSetInvisible(F561955);
+}
+
+if (( ( suiSetControlValue(F561956) == 2 ) ))
+{
+  suiSetVisible(F561957);
+}
+else
+{
+  suiSetInvisible(F561957);
+}
+
+if (( ( suiSetControlValue(F561958) == 2 ) ))
+{
+  suiSetVisible(F561959);
+}
+else
+{
+  suiSetInvisible(F561959);
+}
+
+if (( ( suiSetControlValue(F561960) == 2 ) ))
+{
+  suiSetVisible(F561961);
+}
+else
+{
+  suiSetInvisible(F561961);
+}
+
+if (( ( suiSetControlValue(F561964) == 1 ) ))
+{
+  suiSetVisible(F561965);
+}
+else
+{
+  suiSetInvisible(F561965);
+}
+
+if (( ( suiSetControlValue(F561964) == 1 ) ))
+{
+  suiSetVisible(F561966);
+}
+else
+{
+  suiSetInvisible(F561966);
+}
+
+if (( ( suiSetControlValue(F561966) == 5 ) ))
+{
+  suiSetVisible(F561967);
+}
+else
+{
+  suiSetInvisible(F561967);
+}
+
+if (( ( suiSetControlValue(F561966) != 5 ) ))
+{
+  suiSetInvisible(F561967);
+}
+else
+{
+  suiSetVisible(F561967);
+}
+
+if (( ( suiSetControlValue(F561964) == 2 ) ))
+{
+  suiSetVisible(F561968);
+}
+else
+{
+  suiSetInvisible(F561968);
+}
+
+if (( ( suiSetIsSelected(F561968,12) ) ))
+{
+  suiSetVisible(F561969);
+}
+else
+{
+  suiSetInvisible(F561969);
+}
+
+if (( ( suiSetControlValue(F561964) == 2 ) ))
+{
+  suiSetOptional(F561949);
+}
+else
+{
+  suiSetRequired(F561949);
+}
+
+if (( ( suiSetControlValue(F561964) == 2 ) ))
+{
+  suiSetOptional(F561950);
+}
+else
+{
+  suiSetRequired(F561950);
+}
+
+if (( ( suiSetControlValue(F561964) == 2 ) ))
+{
+  suiSetOptional(F561951);
+}
+else
+{
+  suiSetRequired(F561951);
+}
+
+if (( ( suiSetControlValue(F561964) == 2 ) ))
+{
+  suiSetOptional(F561952);
+}
+else
+{
+  suiSetRequired(F561952);
+}
+
+if (( ( suiSetControlValue(F561964) == 2 ) ))
+{
+  suiSetOptional(F561954);
+}
+else
+{
+  suiSetRequired(F561954);
+}
+
+if (( ( suiSetControlValue(F561964) == 2 ) ))
+{
+  suiSetOptional(F561956);
+}
+else
+{
+  suiSetRequired(F561956);
+}
+
+if (( ( suiSetControlValue(F561964) == 2 ) ))
+{
+  suiSetOptional(F561958);
+}
+else
+{
+  suiSetRequired(F561958);
+}
+
+if (( ( suiSetControlValue(F561964) == 2 ) ))
+{
+  suiSetOptional(F561960);
+}
+else
+{
+  suiSetRequired(F561960);
+}
+
+if (( ( suiSetControlValue(F561964) == 2 ) ))
+{
+  suiSetOptional(F561962);
+}
+else
+{
+  suiSetRequired(F561962);
+}
+
+if (( ( suiSetControlValue(ADT_PtLoc) == 'UHD PED.' ) ))
+{
+  suiSetInvisible(F561947);
+}
+else
+{
+  suiSetVisible(F561947);
+}
+
+if (( ( suiSetControlValue(ADT_PtLoc) == 'UHD PED.' ) ))
+{
+  suiSetInvisible(F561970);
+}
+else
+{
+  suiSetVisible(F561970);
+}
+
+}
+</script>
+
+
+</div>
+
+</form>
+
+</body>
+
+</html>

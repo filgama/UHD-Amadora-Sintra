@@ -1,0 +1,1188 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Building2,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  ClipboardCheck,
+  CloudOff,
+  CloudUpload,
+  Crosshair,
+  Download,
+  ExternalLink,
+  FlaskConical,
+  Home,
+  KeyRound,
+  MapPin,
+  Navigation,
+  SlidersHorizontal,
+  Syringe,
+  Trash2,
+  Wifi,
+} from 'lucide-react';
+import type {
+  CenarioLocalizacaoTerreno,
+  ConfiguracaoIntegracaoIT,
+  Coordenadas,
+  EpisodioUHD,
+  EquipaTurno,
+  EquipamentoHospitalar,
+  EstadoRedeTerreno,
+  EventoClinicoLog,
+  PerfilUtilizador,
+  RegistoMonitorizacaoVisita,
+  ResultadoSincronizacaoAuto,
+  SinaisVitais,
+} from '../types/uhd';
+import {
+  gerarDeepLinksNavegacao,
+  verificarGeofenceOffline,
+} from '../engine/geoRouting';
+import { avaliarDecisaoSincronizacaoHibrida } from '../engine/hospitalSync';
+import { classificarSinaisVitais, LABELS_PROCEDIMENTO } from '../engine/clinicalOps';
+import { MonitorizacaoVisitaForm } from './MonitorizacaoVisitaForm';
+import { HistoricoMonitorizacaoList } from './HistoricoMonitorizacaoList';
+import {
+  EdsBadge,
+  EdsButton,
+  EdsKeyValue,
+  EdsPatientBanner,
+  EdsSystemNotification,
+  EdsTabs,
+} from './eds/EdsPrimitives';
+
+interface ModoTerrenoViewProps {
+  perfilAtivo: PerfilUtilizador;
+  fatorTransito: number;
+  equipas: EquipaTurno[];
+  episodios: EpisodioUHD[];
+  equipamentos: EquipamentoHospitalar[];
+  monitorizacoes: RegistoMonitorizacaoVisita[];
+  eventosOfflinePendentes: EventoClinicoLog[];
+  conflitosAbertosCount: number;
+  modoAviao: boolean;
+  estadoRedeTerreno: EstadoRedeTerreno;
+  cenarioLocalizacao: CenarioLocalizacaoTerreno;
+  coordsDispositivo: Coordenadas;
+  configuracaoIT: ConfiguracaoIntegracaoIT;
+  ultimaSincronizacaoAuto: ResultadoSincronizacaoAuto | null;
+  rotaDescarregadaEm: string | null;
+  tamanhoCacheKb: number;
+  episodioFocoId: string | null;
+  timeoutTerrenoPinMinutos: number;
+  onToggleModoAviao: () => void;
+  onAplicarCenarioRedeHFF: (
+    rede: EstadoRedeTerreno,
+    cenario: CenarioLocalizacaoTerreno
+  ) => void;
+  onAtualizarGpsDispositivo: (coords: Coordenadas) => void;
+  onDispensarResultadoSync: () => void;
+  onAbrirConflitosCamas: () => void;
+  onDescarregarRota: (equipaId: string) => void;
+  onSincronizarLote: () => void;
+  onLimparCacheRGPD: () => void;
+  onBloquearTerrenoPin: () => void;
+  onRegistarCheckIn: (
+    episodioId: string,
+    modo: 'gps_geofence' | 'manual_override',
+    distanciaMetros: number
+  ) => void;
+  onRegistarSinaisVitais: (episodioId: string, vitais: SinaisVitais) => void;
+  onRegistarAdministracao: (episodioId: string, nota: string) => void;
+  onRegistarColheitaSangue: (episodioId: string, tipoAnalise: string, refrigerada: boolean) => void;
+  onRegistarAtrasoCascata: (episodioId: string, minutos: 15 | 30 | 60) => void;
+  onRegistarMonitorizacaoVisita: (registo: RegistoMonitorizacaoVisita) => void;
+  onRegistarCheckOut: (
+    episodioId: string,
+    notaFinal: string,
+    acaoEquipamento?: 'recolhido_viatura' | 'recolha_posterior'
+  ) => void;
+}
+
+const ATALHOS_NOTA = [
+  'Boa tolerância à perfusão EV, sem sinais inflamatórios no cateter.',
+  'Cuidador presente e instruído sobre sinais de alarme.',
+  'Penso renovado com evolução cicatricial favorável.',
+  'Sem intercorrências clínicas durante a visita domiciliária.',
+];
+
+export function ModoTerrenoView({
+  perfilAtivo,
+  fatorTransito,
+  equipas,
+  episodios,
+  equipamentos,
+  monitorizacoes,
+  eventosOfflinePendentes,
+  conflitosAbertosCount,
+  modoAviao,
+  estadoRedeTerreno,
+  cenarioLocalizacao,
+  coordsDispositivo,
+  configuracaoIT,
+  ultimaSincronizacaoAuto,
+  rotaDescarregadaEm,
+  tamanhoCacheKb,
+  episodioFocoId,
+  timeoutTerrenoPinMinutos,
+  onToggleModoAviao,
+  onAplicarCenarioRedeHFF,
+  onAtualizarGpsDispositivo,
+  onDispensarResultadoSync,
+  onAbrirConflitosCamas,
+  onDescarregarRota,
+  onSincronizarLote,
+  onLimparCacheRGPD,
+  onBloquearTerrenoPin,
+  onRegistarCheckIn,
+  onRegistarSinaisVitais,
+  onRegistarAdministracao,
+  onRegistarColheitaSangue,
+  onRegistarAtrasoCascata,
+  onRegistarMonitorizacaoVisita,
+  onRegistarCheckOut,
+}: ModoTerrenoViewProps) {
+  const equipasAtivas = useMemo(() => equipas.filter((e) => e.ativa), [equipas]);
+  const [equipaId, setEquipaId] = useState<string>(equipasAtivas[0]?.id ?? 'eq-a');
+  const [visitIdSelecionado, setVisitIdSelecionado] = useState<string>(episodioFocoId ?? '');
+  const [abaMonitorizacao, setAbaMonitorizacao] = useState<'formulario' | 'historico'>(
+    'formulario'
+  );
+
+  useEffect(() => {
+    if (!episodioFocoId) return;
+    const foco = episodios.find((e) => e.id === episodioFocoId);
+    if (foco) {
+      setEquipaId(foco.equipaId);
+      setVisitIdSelecionado(foco.id);
+    }
+  }, [episodioFocoId, episodios]);
+
+  const [gpsDriftMetros, setGpsDriftMetros] = useState<number>(65);
+  const [pas, setPas] = useState('126');
+  const [pad, setPad] = useState('74');
+  const [fc, setFc] = useState('82');
+  const [spo2, setSpo2] = useState('96');
+  const [temp, setTemp] = useState('36.8');
+  const [notaEvolucao, setNotaEvolucao] = useState('');
+  const [decisaoEquipAlta, setDecisaoEquipAlta] = useState<
+    '' | 'recolhido_viatura' | 'recolha_posterior'
+  >('');
+  const [feedbackLocal, setFeedbackLocal] = useState<string | null>(null);
+  const [estadoGpsReal, setEstadoGpsReal] = useState<string | null>(null);
+  const [confirmarLimpezaComPendentes, setConfirmarLimpezaComPendentes] = useState(false);
+  const [mostrarSimulador, setMostrarSimulador] = useState(false);
+
+  const avaliacaoSyncHFF = useMemo(
+    () =>
+      avaliarDecisaoSincronizacaoHibrida({
+        estadoRede: estadoRedeTerreno,
+        coordsDispositivo,
+        pendentesCount: eventosOfflinePendentes.length,
+        sessaoBloqueada: false,
+        config: configuracaoIT,
+      }),
+    [estadoRedeTerreno, coordsDispositivo, eventosOfflinePendentes.length, configuracaoIT]
+  );
+
+  const handleLerGpsReal = () => {
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      setEstadoGpsReal('GPS do navegador indisponível neste dispositivo; utilize os cenários HFF.');
+      return;
+    }
+    setEstadoGpsReal('A obter posição GPS do dispositivo...');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        onAtualizarGpsDispositivo({
+          lat: pos.coords.latitude,
+          lon: pos.coords.longitude,
+        });
+        setEstadoGpsReal(
+          `GPS real obtido (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`
+        );
+      },
+      () => {
+        setEstadoGpsReal(
+          'Permissão GPS indisponível neste ambiente — mantenha os cenários de simulação HFF.'
+        );
+      },
+      { enableHighAccuracy: true, timeout: 5000 }
+    );
+  };
+
+  const visitasEquipa = useMemo(
+    () =>
+      episodios
+        .filter(
+          (e) =>
+            e.equipaId === equipaId &&
+            e.estado !== 'alta_concluida' &&
+            e.estado !== 'alerta_su'
+        )
+        .sort((a, b) => a.ordemNaRota - b.ordemNaRota),
+    [episodios, equipaId]
+  );
+
+  const episodioAtivo = useMemo(() => {
+    if (visitIdSelecionado) {
+      const found = episodios.find((e) => e.id === visitIdSelecionado);
+      if (found) return found;
+    }
+    if (episodioFocoId) {
+      const foco = episodios.find((e) => e.id === episodioFocoId);
+      if (foco) return foco;
+    }
+    return visitasEquipa[0] ?? null;
+  }, [episodios, visitIdSelecionado, episodioFocoId, visitasEquipa]);
+
+  const equipaAtivaObj = useMemo(
+    () =>
+      equipas.find((eq) => eq.id === (episodioAtivo?.equipaId ?? equipaId)) ??
+      equipasAtivas[0],
+    [equipas, equipaId, episodioAtivo, equipasAtivas]
+  );
+
+  const monitorizacoesEpisodioAtivo = useMemo(
+    () =>
+      episodioAtivo
+        ? monitorizacoes.filter((m) => m.episodioId === episodioAtivo.id)
+        : [],
+    [monitorizacoes, episodioAtivo]
+  );
+
+  const equipamentosDoDoente = useMemo(
+    () =>
+      episodioAtivo
+        ? equipamentos.filter(
+            (eq) => eq.episodioId === episodioAtivo.id && eq.estado === 'em_domicilio'
+          )
+        : [],
+    [equipamentos, episodioAtivo]
+  );
+
+  const bloqueioAltaEquipamento =
+    Boolean(episodioAtivo?.altaHoje) &&
+    equipamentosDoDoente.length > 0 &&
+    decisaoEquipAlta === '';
+
+  const geofenceStatus = useMemo(() => {
+    if (!episodioAtivo) return null;
+    const latOffset = gpsDriftMetros / 111111;
+    return verificarGeofenceOffline(
+      {
+        lat: episodioAtivo.moradaInternamento.coords.lat + latOffset,
+        lon: episodioAtivo.moradaInternamento.coords.lon,
+      },
+      episodioAtivo.moradaInternamento.coords,
+      180
+    );
+  }, [episodioAtivo, gpsDriftMetros]);
+
+  const navLinks = useMemo(
+    () =>
+      episodioAtivo ? gerarDeepLinksNavegacao(episodioAtivo.moradaInternamento.coords) : null,
+    [episodioAtivo]
+  );
+
+  const avaliacaoVitaisAtual = useMemo(() => {
+    return classificarSinaisVitais({
+      pas: Number(pas) || 120,
+      pad: Number(pad) || 75,
+      fc: Number(fc) || 75,
+      spo2: Number(spo2) || 96,
+      temp: Number(temp) || 36.7,
+      registadoEm: 'Agora',
+    });
+  }, [pas, pad, fc, spo2, temp]);
+
+  const handleSelectVisit = (ep: EpisodioUHD) => {
+    setVisitIdSelecionado(ep.id);
+    setPas(String(ep.sinaisVitaisAtuais.pas));
+    setPad(String(ep.sinaisVitaisAtuais.pad));
+    setFc(String(ep.sinaisVitaisAtuais.fc));
+    setSpo2(String(ep.sinaisVitaisAtuais.spo2));
+    setTemp(String(ep.sinaisVitaisAtuais.temp));
+    setNotaEvolucao('');
+    setDecisaoEquipAlta('');
+    setFeedbackLocal(null);
+  };
+
+  const handleGravarVitais = () => {
+    if (!episodioAtivo) return;
+    const sv: SinaisVitais = {
+      pas: Number(pas) || 120,
+      pad: Number(pad) || 75,
+      fc: Number(fc) || 75,
+      spo2: Number(spo2) || 96,
+      temp: Number(temp) || 36.7,
+      registadoEm: new Date().toLocaleTimeString('pt-PT', {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    };
+    onRegistarSinaisVitais(episodioAtivo.id, sv);
+    setFeedbackLocal(
+      avaliacaoVitaisAtual.nivel === 'desvio_ligeiro'
+        ? 'Sinais vitais guardados · Reavaliar em 60 minutos.'
+        : avaliacaoVitaisAtual.nivel === 'critico'
+          ? 'Sinais vitais críticos guardados · Alerta enviado à Coordenação UHD.'
+          : 'Sinais vitais guardados.'
+    );
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Field Status & Sync Bar (EDS Card) */}
+      <div className="eds-card p-5 space-y-4">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+          <div className="space-y-1.5 min-w-0">
+            <h2 className="eds-h3 font-bold text-[var(--eds-text-icon-default)]">Modo Terreno</h2>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-[var(--eds-text-icon-label)]">
+              <EdsBadge
+                severity={
+                  estadoRedeTerreno === 'rede_hospital_hff'
+                    ? 'success'
+                    : estadoRedeTerreno === 'offline'
+                      ? 'mid'
+                      : 'info'
+                }
+              >
+                {estadoRedeTerreno === 'rede_hospital_hff'
+                  ? 'Ligado à Rede do Hospital'
+                  : estadoRedeTerreno === 'offline'
+                    ? 'Sem Rede (Modo Offline)'
+                    : 'Em Rota (Rede Móvel)'}
+              </EdsBadge>
+              <span className="tabular-nums">
+                Hospital a {avaliacaoSyncHFF.proximidade.distanciaFormatada}
+              </span>
+              <span aria-hidden="true" className="text-[var(--eds-border-default)]">·</span>
+              <span className="tabular-nums font-semibold text-[var(--eds-text-icon-default)]">
+                {eventosOfflinePendentes.length} por sincronizar
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap xl:flex-nowrap items-center gap-2 shrink-0">
+            <EdsButton
+              variant="neutral"
+              size="md"
+              onClick={() => onDescarregarRota(equipaId)}
+              className="!min-h-[42px] sm:!min-h-9"
+            >
+              <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+              Guardar Rota
+            </EdsButton>
+
+            <EdsButton
+              variant={modoAviao ? 'secondary' : 'neutral'}
+              size="md"
+              aria-pressed={modoAviao}
+              onClick={onToggleModoAviao}
+              className="!min-h-[42px] sm:!min-h-9"
+            >
+              {modoAviao ? (
+                <CloudOff className="w-4 h-4 text-[var(--eds-text-icon-orange)] shrink-0" aria-hidden="true" />
+              ) : (
+                <Wifi className="w-4 h-4 text-[var(--eds-text-icon-green)] shrink-0" aria-hidden="true" />
+              )}
+              {modoAviao ? 'Ligar Rede' : 'Modo Offline'}
+            </EdsButton>
+
+            <EdsButton
+              variant="primary"
+              size="md"
+              disabled={modoAviao || eventosOfflinePendentes.length === 0}
+              onClick={onSincronizarLote}
+              className="col-span-2 sm:col-span-1 !min-h-[42px] sm:!min-h-9"
+            >
+              <CloudUpload className="w-4 h-4 shrink-0" aria-hidden="true" />
+              Sincronizar ({eventosOfflinePendentes.length})
+            </EdsButton>
+          </div>
+        </div>
+
+        {/* Team Selector & Quick Shift Actions (Unified 36px EDS Control Height & Edge Alignment) */}
+        <div className="pt-4 border-t border-[var(--eds-border-subtle-divider)] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <label
+              htmlFor="terreno-equipa-select"
+              className="text-xs font-semibold text-[var(--eds-text-icon-label)]"
+            >
+              Equipa
+            </label>
+            <select
+              id="terreno-equipa-select"
+              value={equipaId}
+              onChange={(e) => {
+                setEquipaId(e.target.value);
+                setVisitIdSelecionado('');
+              }}
+              className="eds-input h-9 px-3 pr-8 text-sm font-medium"
+            >
+              {equipasAtivas.map((eq) => (
+                <option key={eq.id} value={eq.id}>
+                  {eq.nome}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <EdsButton variant="neutral" size="md" onClick={onBloquearTerrenoPin}>
+              <KeyRound className="w-4 h-4" aria-hidden="true" />
+              Bloquear Ecrã
+            </EdsButton>
+            <EdsButton
+              variant="neutral"
+              size="md"
+              onClick={() => {
+                if (eventosOfflinePendentes.length > 0) {
+                  setConfirmarLimpezaComPendentes(true);
+                } else {
+                  onLimparCacheRGPD();
+                }
+              }}
+            >
+              <Trash2 className="w-4 h-4" aria-hidden="true" />
+              Limpar Fim de Turno
+            </EdsButton>
+            <EdsButton
+              variant={mostrarSimulador ? 'secondary' : 'neutral'}
+              size="md"
+              aria-expanded={mostrarSimulador}
+              onClick={() => setMostrarSimulador((v) => !v)}
+            >
+              <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+              Simular cenários
+              {mostrarSimulador ? (
+                <ChevronUp className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="w-4 h-4" aria-hidden="true" />
+              )}
+            </EdsButton>
+          </div>
+        </div>
+
+        {/* Collapsible Pilot Simulator Controls */}
+        {mostrarSimulador && (
+          <div className="pt-3 border-t border-[var(--eds-border-subtle-divider)] bg-[var(--eds-background-fill-02)] -mx-4 sm:-mx-5 px-4 sm:px-5 pb-2 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <div className="font-semibold text-[var(--eds-text-icon-default)] flex items-center gap-1.5">
+                <Building2 className="w-3.5 h-3.5 text-[var(--eds-navigation-active)]" aria-hidden="true" />
+                Simulação de Rede e Localização (Piloto)
+              </div>
+              <span className="font-mono-tabular text-[11px] text-[var(--eds-text-icon-label)]">
+                {rotaDescarregadaEm
+                  ? `Rota guardada às ${rotaDescarregadaEm} (${tamanhoCacheKb} KB)`
+                  : 'Sem cópia local'}{' '}
+                · Timeout PIN {timeoutTerrenoPinMinutos}m
+              </span>
+            </div>
+
+            <div
+              role="group"
+              aria-label="Cenários de rede e localização face ao HFF"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-center gap-2"
+            >
+              <EdsButton
+                variant={
+                  estadoRedeTerreno === '4g_rua' && cenarioLocalizacao === 'em_rota_amadora'
+                    ? 'secondary'
+                    : 'neutral'
+                }
+                size="sm"
+                aria-pressed={
+                  estadoRedeTerreno === '4g_rua' && cenarioLocalizacao === 'em_rota_amadora'
+                }
+                onClick={() => onAplicarCenarioRedeHFF('4g_rua', 'em_rota_amadora')}
+              >
+                <Navigation className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                Em Rota (4,8 km)
+              </EdsButton>
+
+              <EdsButton
+                variant={
+                  estadoRedeTerreno !== 'rede_hospital_hff' && cenarioLocalizacao === 'parque_hff'
+                    ? 'secondary'
+                    : 'neutral'
+                }
+                size="sm"
+                aria-pressed={
+                  estadoRedeTerreno !== 'rede_hospital_hff' && cenarioLocalizacao === 'parque_hff'
+                }
+                onClick={() =>
+                  onAplicarCenarioRedeHFF(
+                    estadoRedeTerreno === 'offline' ? 'offline' : '4g_rua',
+                    'parque_hff'
+                  )
+                }
+              >
+                <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                Chegada ao HFF (Sem Wi-Fi)
+              </EdsButton>
+
+              <EdsButton
+                variant={estadoRedeTerreno === 'rede_hospital_hff' ? 'secondary' : 'neutral'}
+                size="sm"
+                aria-pressed={estadoRedeTerreno === 'rede_hospital_hff'}
+                onClick={() => onAplicarCenarioRedeHFF('rede_hospital_hff', 'interior_hff')}
+              >
+                <Wifi className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                Wi-Fi do Hospital HFF
+              </EdsButton>
+
+              <EdsButton variant="neutral" size="sm" onClick={handleLerGpsReal}>
+                <Crosshair className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                Usar GPS Real
+              </EdsButton>
+            </div>
+
+            <label className="flex flex-col sm:flex-row sm:items-center gap-2 text-xs text-[var(--eds-text-icon-default)] pt-1">
+              <span className="font-medium whitespace-nowrap">
+                Simular distância GPS ao domicílio:
+              </span>
+              <input
+                type="range"
+                min={10}
+                max={260}
+                step={5}
+                value={gpsDriftMetros}
+                onChange={(e) => setGpsDriftMetros(Number(e.target.value))}
+                className="flex-1 accent-[var(--eds-button-primary)]"
+              />
+              <span className="font-mono-tabular font-semibold whitespace-nowrap">
+                {geofenceStatus?.distanciaMetros ?? gpsDriftMetros} m
+              </span>
+            </label>
+
+            {estadoGpsReal && (
+              <div className="text-[11px] text-[var(--eds-text-icon-label)]">{estadoGpsReal}</div>
+            )}
+          </div>
+        )}
+
+        {/* Safety Guard when Clearing Shift Data with Pending Events */}
+        {confirmarLimpezaComPendentes && eventosOfflinePendentes.length > 0 && (
+          <EdsSystemNotification
+            severity="error"
+            title={`Existem ${eventosOfflinePendentes.length} registo(s) por sincronizar`}
+            action={
+              <div className="flex flex-wrap items-center gap-2">
+                <EdsButton
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    setConfirmarLimpezaComPendentes(false);
+                    onAplicarCenarioRedeHFF('rede_hospital_hff', 'interior_hff');
+                  }}
+                >
+                  Ligar ao Wi-Fi HFF e Sincronizar
+                </EdsButton>
+                <EdsButton
+                  variant="neutral"
+                  size="sm"
+                  onClick={() => setConfirmarLimpezaComPendentes(false)}
+                >
+                  Cancelar
+                </EdsButton>
+              </div>
+            }
+          >
+            <span className="text-xs">
+              Sincronize na rede do hospital antes de limpar o dispositivo para não perder registos
+              clínicos.
+            </span>
+          </EdsSystemNotification>
+        )}
+      </div>
+
+      {/* Proactive Hospital Arrival Banner */}
+      {avaliacaoSyncHFF.deveMostrarAvisoGeofence && (
+        <div data-testid="hff-geofence-arrival-alert">
+          <EdsSystemNotification
+            severity="warning"
+            title={`Chegou ao hospital com ${eventosOfflinePendentes.length} registo(s) por sincronizar`}
+            action={
+              <div className="flex flex-wrap items-center gap-2">
+                <EdsButton
+                  variant="primary"
+                  size="touch"
+                  onClick={() => onAplicarCenarioRedeHFF('rede_hospital_hff', 'interior_hff')}
+                >
+                  <Wifi className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  Ligar ao Wi-Fi HFF
+                </EdsButton>
+                {!modoAviao && (
+                  <EdsButton variant="neutral" size="touch" onClick={onSincronizarLote}>
+                    <CloudUpload className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    Sincronizar Agora
+                  </EdsButton>
+                )}
+              </div>
+            }
+          >
+            <span className="text-xs">
+              Ligue-se ao Wi-Fi do HFF para enviar automaticamente os registos antes de terminar o
+              turno.
+            </span>
+          </EdsSystemNotification>
+        </div>
+      )}
+
+      {/* Auto-Sync Feedback & Partial Conflict Clinical Alert Banner */}
+      {ultimaSincronizacaoAuto && (
+        <div data-testid="hff-autosync-result-banner">
+          <EdsSystemNotification
+            severity={ultimaSincronizacaoAuto.totalConflitos > 0 ? 'error' : 'success'}
+            title={
+              ultimaSincronizacaoAuto.totalConflitos > 0
+                ? `Sincronizado com ${ultimaSincronizacaoAuto.totalConflitos} divergência(s) de prescrição (${ultimaSincronizacaoAuto.horario})`
+                : `Registos sincronizados às ${ultimaSincronizacaoAuto.horario}`
+            }
+            onDismiss={onDispensarResultadoSync}
+            action={
+              (ultimaSincronizacaoAuto.totalConflitos > 0 || conflitosAbertosCount > 0) && (
+                <EdsButton variant="danger" size="sm" onClick={onAbrirConflitosCamas}>
+                  Rever em Camas Virtuais
+                </EdsButton>
+              )
+            }
+          >
+            <span className="text-xs">
+              {ultimaSincronizacaoAuto.totalConflitos > 0
+                ? `${ultimaSincronizacaoAuto.totalSemConflito} registo(s) enviados. As divergências de prescrição aguardam revisão clínica.`
+                : `${ultimaSincronizacaoAuto.totalEnviados} registo(s) clínicos enviados com sucesso.`}
+            </span>
+          </EdsSystemNotification>
+        </div>
+      )}
+
+      {/* Main Field Execution Layout: Route Queue + Active Visit */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Route Stops Column */}
+        <section
+          aria-label="Rota da equipa no terreno"
+          className="lg:col-span-4 eds-card overflow-hidden"
+        >
+          <div className="px-5 py-3.5 border-b border-[var(--eds-border-subtle-divider)] bg-[var(--eds-background-fill-03)] flex items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
+              Visitas do Turno ({visitasEquipa.length})
+            </h3>
+            <span className="text-xs text-[var(--eds-text-icon-label)] tabular-nums">
+              {visitasEquipa.filter((v) => v.visitaConcluidaHoje).length} concluída(s)
+            </span>
+          </div>
+
+          <ul className="divide-y divide-[var(--eds-border-subtle-divider)]">
+            {visitasEquipa.map((ep) => {
+              const selected = episodioAtivo?.id === ep.id;
+              return (
+                <li key={ep.id}>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectVisit(ep)}
+                    className={`w-full min-h-[64px] text-left pl-[17px] pr-5 py-3.5 transition-colors cursor-pointer border-l-[3px] ${
+                      selected
+                        ? 'bg-[var(--eds-background-selected)] border-l-[var(--eds-border-container-selected)]'
+                        : 'border-l-transparent hover:bg-[var(--eds-state-hovered-alt-neutral)]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-[var(--eds-text-icon-default)] truncate">
+                          <span className="tabular-nums text-[var(--eds-navigation-active)] mr-1.5">
+                            #{ep.ordemNaRota}
+                          </span>
+                          {ep.nome}
+                        </div>
+                        <div className="text-xs text-[var(--eds-text-icon-label)] mt-0.5 truncate tabular-nums">
+                          {ep.moradaInternamento.freguesia} · Janela {ep.prescricao.janelaInicio}–{ep.prescricao.janelaFim}
+                        </div>
+                      </div>
+                      {ep.visitaConcluidaHoje ? (
+                        <CheckCircle2
+                          className="w-5 h-5 text-[var(--eds-text-icon-green)] shrink-0"
+                          aria-label="Visita concluída"
+                        />
+                      ) : ep.visitaNaoProgramadaPendente ? (
+                        <EdsBadge severity="mid">Não Prog.</EdsBadge>
+                      ) : ep.altaHoje ? (
+                        <EdsBadge severity="info">Alta</EdsBadge>
+                      ) : null}
+                    </div>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        {/* Active Visit Workspace */}
+        <section
+          aria-label="Execução da visita domiciliária"
+          className="lg:col-span-8 space-y-4"
+        >
+          {!episodioAtivo ? (
+            <div className="eds-card p-10 text-center text-sm text-[var(--eds-text-icon-label)]">
+              Selecione uma visita da rota para iniciar o atendimento domiciliário.
+            </div>
+          ) : (
+            <>
+              {/* Official EDS Patient Banner (Compact Field Mode) */}
+              <EdsPatientBanner
+                compact
+                nome={episodioAtivo.nome}
+                processo={episodioAtivo.processo}
+                sexo={episodioAtivo.sexo}
+                idade={episodioAtivo.idade}
+                diagnostico={episodioAtivo.diagnostico}
+                metadata={[
+                  {
+                    label: 'Janela',
+                    value: `${episodioAtivo.prescricao.janelaInicio}–${episodioAtivo.prescricao.janelaFim}`,
+                    mono: true,
+                  },
+                  {
+                    label: 'Dia UHD',
+                    value: `Dia ${episodioAtivo.diaInternamento}`,
+                    mono: true,
+                  },
+                ]}
+                statusBadge={
+                  episodioAtivo.visitaConcluidaHoje ? (
+                    <EdsBadge severity="success">Concluída</EdsBadge>
+                  ) : episodioAtivo.altaHoje ? (
+                    <EdsBadge severity="info">Alta Hoje</EdsBadge>
+                  ) : undefined
+                }
+              />
+
+              {/* Home Access Card */}
+              <div className="eds-card p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 text-xs font-bold text-[var(--eds-navigation-active)]">
+                      <Home className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>Acesso ao Domicílio</span>
+                    </div>
+                    <p className="text-sm font-semibold text-[var(--eds-text-icon-default)] mt-1">
+                      {episodioAtivo.moradaInternamento.texto},{' '}
+                      {episodioAtivo.moradaInternamento.freguesia}
+                    </p>
+                    {episodioAtivo.fichaSobrevivencia.pontoReferencia && (
+                      <p className="text-xs font-semibold text-[var(--eds-navigation-active)] mt-1">
+                        Ponto de referência: {episodioAtivo.fichaSobrevivencia.pontoReferencia}
+                      </p>
+                    )}
+                  </div>
+
+                  {navLinks && (
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <a
+                        href={navLinks.wazeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="eds-btn eds-btn-primary !min-h-[42px] sm:!min-h-9"
+                      >
+                        <Navigation className="w-4 h-4" aria-hidden="true" />
+                        Waze
+                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                      </a>
+                      <a
+                        href={navLinks.googleMapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="eds-btn eds-btn-neutral !min-h-[42px] sm:!min-h-9"
+                      >
+                        Google Maps
+                      </a>
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-3 border-t border-[var(--eds-border-subtle-divider)]">
+                  <div>
+                    <EdsKeyValue
+                      label="Código Prédio / Campainha"
+                      value={episodioAtivo.fichaSobrevivencia.codigoPredio}
+                      mono
+                    />
+                    <div className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
+                      {episodioAtivo.fichaSobrevivencia.campainha}
+                    </div>
+                  </div>
+                  <div>
+                    <EdsKeyValue
+                      label="Andar / Estacionamento"
+                      value={episodioAtivo.fichaSobrevivencia.andarElevador}
+                    />
+                    <div className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
+                      Estacionamento ({episodioAtivo.fichaSobrevivencia.estacionamento}):{' '}
+                      {episodioAtivo.fichaSobrevivencia.notaEstacionamento}
+                    </div>
+                  </div>
+                  <div>
+                    <EdsKeyValue
+                      label={`Animais / ${
+                        episodioAtivo.fichaSobrevivencia.doenteAutonomo ? 'Autonomia' : 'Cuidador'
+                      }`}
+                      value={episodioAtivo.fichaSobrevivencia.animais}
+                    />
+                    <div className="text-xs text-[var(--eds-text-icon-label)] mt-0.5 font-mono-tabular">
+                      {episodioAtivo.fichaSobrevivencia.cuidadorPrincipalResumo ??
+                        episodioAtivo.fichaSobrevivencia.cuidadorSecundario}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Step 1: Arrival Check-in & Delay Notification */}
+              <div className="eds-card p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <h4 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
+                    1. Chegada ao Domicílio &amp; Atrasos
+                  </h4>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    {episodioAtivo.checkInAt && (
+                      <EdsBadge severity="success">
+                        <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        Chegada às {episodioAtivo.checkInAt}
+                      </EdsBadge>
+                    )}
+
+                    {geofenceStatus?.dentroDoRaio ? (
+                      <EdsButton
+                        variant="primary"
+                        size="touch"
+                        onClick={() =>
+                          onRegistarCheckIn(
+                            episodioAtivo.id,
+                            'gps_geofence',
+                            geofenceStatus.distanciaMetros
+                          )
+                        }
+                      >
+                        <MapPin className="w-4 h-4" aria-hidden="true" />
+                        Confirmar Chegada
+                      </EdsButton>
+                    ) : (
+                      <EdsButton
+                        variant="secondary"
+                        size="touch"
+                        onClick={() =>
+                          onRegistarCheckIn(
+                            episodioAtivo.id,
+                            'manual_override',
+                            geofenceStatus?.distanciaMetros ?? gpsDriftMetros
+                          )
+                        }
+                      >
+                        <AlertTriangle
+                          className="w-4 h-4 text-[var(--eds-text-icon-orange)]"
+                          aria-hidden="true"
+                        />
+                        Registar Chegada Manual
+                      </EdsButton>
+                    )}
+                  </div>
+                </div>
+
+                {/* Cascade Delay */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-[var(--eds-border-subtle-divider)]">
+                  <div className="text-xs text-[var(--eds-text-icon-label)]">
+                    <span className="font-bold text-[var(--eds-text-icon-default)]">
+                      Avisar atraso na rota:
+                    </span>{' '}
+                    recalcula a hora prevista das visitas seguintes.
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {([15, 30, 60] as const).map((mins) => (
+                      <EdsButton
+                        key={mins}
+                        variant="neutral"
+                        size="touch"
+                        onClick={() => {
+                          onRegistarAtrasoCascata(episodioAtivo.id, mins);
+                          setFeedbackLocal(`Atraso de +${mins} min comunicado à Coordenação UHD.`);
+                        }}
+                        className="font-mono-tabular !min-w-[60px]"
+                      >
+                        +{mins}m
+                      </EdsButton>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Step 2: Clinical Vitals & Acts */}
+              <div className="eds-card p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <h4 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
+                    2. Sinais Vitais &amp; Atos Clínicos
+                  </h4>
+                  <span className="text-xs text-[var(--eds-text-icon-label)]">
+                    {episodioAtivo.prescricao.descricao} ·{' '}
+                    {episodioAtivo.procedimentos.map((p) => LABELS_PROCEDIMENTO[p]).join(', ')}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                  {[
+                    { id: 'sv-pas', label: 'PAS (mmHg)', val: pas, set: setPas },
+                    { id: 'sv-pad', label: 'PAD (mmHg)', val: pad, set: setPad },
+                    { id: 'sv-fc', label: 'FC (bpm)', val: fc, set: setFc },
+                    { id: 'sv-spo2', label: 'SpO2 (%)', val: spo2, set: setSpo2 },
+                    { id: 'sv-temp', label: 'Temp (°C)', val: temp, set: setTemp },
+                  ].map((field) => (
+                    <label key={field.id} className="space-y-1 block">
+                      <span className="text-xs font-semibold text-[var(--eds-text-icon-label)]">
+                        {field.label}
+                      </span>
+                      <input
+                        id={field.id}
+                        type="number"
+                        step={field.id === 'sv-temp' ? '0.1' : '1'}
+                        inputMode="decimal"
+                        value={field.val}
+                        onChange={(e) => field.set(e.target.value)}
+                        className="eds-input w-full min-h-[48px] px-3 text-lg font-bold font-mono-tabular"
+                      />
+                    </label>
+                  ))}
+                </div>
+
+                {/* Live Erasmus 60-min Evaluation Preview */}
+                <EdsSystemNotification
+                  severity={
+                    avaliacaoVitaisAtual.nivel === 'critico'
+                      ? 'error'
+                      : avaliacaoVitaisAtual.nivel === 'desvio_ligeiro'
+                        ? 'warning'
+                        : 'success'
+                  }
+                >
+                  <span className="text-xs">
+                    <strong>
+                      {avaliacaoVitaisAtual.nivel === 'critico'
+                        ? 'Desvio Crítico'
+                        : avaliacaoVitaisAtual.nivel === 'desvio_ligeiro'
+                          ? 'Desvio Ligeiro (Regra dos 60 minutos)'
+                          : 'Parâmetros Estáveis'}
+                    </strong>{' '}
+                    — {avaliacaoVitaisAtual.acaoRecomendada}
+                  </span>
+                </EdsSystemNotification>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <EdsButton variant="primary" size="touch" onClick={handleGravarVitais}>
+                    Gravar Sinais Vitais
+                  </EdsButton>
+
+                  <EdsButton
+                    variant="secondary"
+                    size="touch"
+                    onClick={() => {
+                      onRegistarAdministracao(
+                        episodioAtivo.id,
+                        `Terapêutica administrada: ${episodioAtivo.prescricao.descricao}`
+                      );
+                      setFeedbackLocal(
+                        `Administração terapêutica registada (${
+                          estadoRedeTerreno === 'rede_hospital_hff' &&
+                          configuracaoIT.sincronizacaoAutomaticaRedeHFF
+                            ? 'sincronizado na rede HFF'
+                            : 'em fila local até regresso à rede HFF'
+                        }).`
+                      );
+                    }}
+                  >
+                    <Syringe className="w-4 h-4" aria-hidden="true" />
+                    Confirmar Terapêutica EV
+                  </EdsButton>
+
+                  <EdsButton
+                    variant="neutral"
+                    size="touch"
+                    onClick={() => {
+                      onRegistarColheitaSangue(
+                        episodioAtivo.id,
+                        'Hemograma + PCR + Ionograma',
+                        true
+                      );
+                      setFeedbackLocal(
+                        'Colheita registada · Cronómetro de estabilidade (180 min refrigerado) iniciado.'
+                      );
+                    }}
+                  >
+                    <FlaskConical className="w-4 h-4" aria-hidden="true" />
+                    Registar Colheita Sangue
+                  </EdsButton>
+                </div>
+
+                {/* Quick Clinical Text Shortcuts */}
+                <div className="space-y-2 pt-3 border-t border-[var(--eds-border-subtle-divider)]">
+                  <label
+                    htmlFor="nota-evolucao-input"
+                    className="text-xs font-bold text-[var(--eds-text-icon-default)] block"
+                  >
+                    Nota de evolução rápida (toque nos atalhos para preencher):
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {ATALHOS_NOTA.map((atalho) => (
+                      <button
+                        key={atalho}
+                        type="button"
+                        onClick={() =>
+                          setNotaEvolucao((prev) => (prev ? `${prev} ${atalho}` : atalho))
+                        }
+                        className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-[var(--eds-text-icon-default)] bg-[var(--eds-background-fill-03)] hover:bg-[var(--eds-state-hovered-alt-neutral)] border border-[var(--eds-border-container-default)] rounded-[var(--eds-shape-small)] text-left cursor-pointer transition-colors"
+                      >
+                        + {atalho}
+                      </button>
+                    ))}
+                  </div>
+                  <textarea
+                    id="nota-evolucao-input"
+                    rows={2}
+                    value={notaEvolucao}
+                    onChange={(e) => setNotaEvolucao(e.target.value)}
+                    placeholder="Adicionar observação clínica da visita..."
+                    className="eds-input w-full p-3 text-sm"
+                  />
+                </div>
+              </div>
+
+              {/* Step 3: Monitorização de Visita UHD */}
+              <div className="eds-card p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <ClipboardCheck
+                      className="w-4 h-4 text-[var(--eds-navigation-active)] shrink-0"
+                      aria-hidden="true"
+                    />
+                    <h4 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
+                      3. Monitorização de Visita
+                    </h4>
+                  </div>
+
+                  <EdsTabs
+                    ariaLabel="Separadores de monitorização de visita"
+                    activeId={abaMonitorizacao}
+                    onChange={setAbaMonitorizacao}
+                    className="border-b-0"
+                    tabs={[
+                      { id: 'formulario', label: 'Novo Registo' },
+                      {
+                        id: 'historico',
+                        label: 'Histórico',
+                        count: monitorizacoesEpisodioAtivo.length,
+                      },
+                    ]}
+                  />
+                </div>
+
+                {abaMonitorizacao === 'formulario' ? (
+                  <MonitorizacaoVisitaForm
+                    contexto="terreno"
+                    episodio={episodioAtivo}
+                    perfilAtivo={perfilAtivo}
+                    equipaTurno={equipaAtivaObj}
+                    fatorTransito={fatorTransito}
+                    modoAviao={modoAviao}
+                    notaSugerida={notaEvolucao}
+                    onSubmeter={(registo) => {
+                      onRegistarMonitorizacaoVisita(registo);
+                      setFeedbackLocal(
+                        modoAviao
+                          ? 'Monitorização guardada (será enviada ao regressar à rede).'
+                          : 'Monitorização registada.'
+                      );
+                    }}
+                  />
+                ) : (
+                  <HistoricoMonitorizacaoList
+                    registos={monitorizacoesEpisodioAtivo}
+                    onCriarNovo={() => setAbaMonitorizacao('formulario')}
+                  />
+                )}
+              </div>
+
+              {/* Step 4: Visit Completion */}
+              <div className="eds-card p-5 space-y-4">
+                <h4 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
+                  4. Concluir Visita{episodioAtivo.altaHoje ? ' (Dia de Alta)' : ''}
+                </h4>
+
+                {episodioAtivo.altaHoje && equipamentosDoDoente.length > 0 && (
+                  <div className="space-y-3">
+                    <EdsSystemNotification
+                      severity="warning"
+                      title="Equipamento Hospitalar no Domicílio"
+                    >
+                      <span className="text-xs">
+                        Confirme o destino antes de concluir a alta:{' '}
+                        <strong>{equipamentosDoDoente.map((e) => e.nome).join(', ')}</strong>.
+                      </span>
+                    </EdsSystemNotification>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <EdsButton
+                        variant={decisaoEquipAlta === 'recolhido_viatura' ? 'primary' : 'neutral'}
+                        size="touch"
+                        aria-pressed={decisaoEquipAlta === 'recolhido_viatura'}
+                        onClick={() => setDecisaoEquipAlta('recolhido_viatura')}
+                      >
+                        Equipamento recolhido para a viatura
+                      </EdsButton>
+                      <EdsButton
+                        variant={decisaoEquipAlta === 'recolha_posterior' ? 'secondary' : 'neutral'}
+                        size="touch"
+                        aria-pressed={decisaoEquipAlta === 'recolha_posterior'}
+                        onClick={() => setDecisaoEquipAlta('recolha_posterior')}
+                      >
+                        Agendada recolha posterior
+                      </EdsButton>
+                    </div>
+                  </div>
+                )}
+
+                {feedbackLocal && (
+                  <EdsSystemNotification severity="info">
+                    <span className="text-xs">{feedbackLocal}</span>
+                  </EdsSystemNotification>
+                )}
+
+                <EdsButton
+                  variant="primary"
+                  size="touch"
+                  disabled={bloqueioAltaEquipamento}
+                  onClick={() => {
+                    onRegistarCheckOut(
+                      episodioAtivo.id,
+                      notaEvolucao || 'Visita concluída conforme plano de cuidados.',
+                      decisaoEquipAlta || undefined
+                    );
+                    setFeedbackLocal(
+                      modoAviao
+                        ? 'Visita concluída (guardada para sincronizar).'
+                        : 'Visita concluída.'
+                    );
+                    setNotaEvolucao('');
+                  }}
+                  className="w-full"
+                >
+                  {bloqueioAltaEquipamento
+                    ? 'Confirmar recolha de equipamento para concluir'
+                    : 'Concluir Visita'}
+                </EdsButton>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

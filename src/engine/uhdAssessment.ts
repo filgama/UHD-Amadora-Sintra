@@ -1,0 +1,618 @@
+import type {
+  CandidatoSU,
+  MotivoIncumprimentoHFF,
+  ParentescoCuidador,
+  PerfilUtilizador,
+  RascunhoAvaliacaoUHD,
+  RegistoAvaliacaoUHD,
+  RegistoRecusa,
+  ResultadoDecisaoDGS,
+  TipoAvaliacaoUHD,
+  TipoTransporteUHD,
+} from '../types/uhd';
+
+export const MAX_JUSTIFICACAO_CHARS = 1500;
+export const MAX_OBSERVACOES_AVALIACAO_CHARS = 2000;
+
+export const LABELS_TIPO_AVALIACAO_UHD: Record<TipoAvaliacaoUHD, string> = {
+  primeira_avaliacao: '1ª Avaliação',
+  reavaliacao: 'Reavaliação',
+};
+
+export const LABELS_PARENTESCO_CUIDADOR: Record<ParentescoCuidador, string> = {
+  pai_mae: 'Pai/Mãe',
+  filho_a: 'Filho(a)',
+  conjuge: 'Cônjuge',
+  outro_a: 'Outro(a)',
+};
+
+export const ORDEM_PARENTESCOS_CUIDADOR: ParentescoCuidador[] = [
+  'pai_mae',
+  'filho_a',
+  'conjuge',
+  'outro_a',
+];
+
+export const LABELS_TIPO_TRANSPORTE_UHD: Record<TipoTransporteUHD, string> = {
+  transporte_proprio: 'Transporte próprio (Declaração de responsabilização)',
+  ambulancia_sentado: 'Ambulância, sentado',
+  ambulancia_cadeira_rodas: 'Ambulância em cadeira de rodas',
+  ambulancia_maca: 'Ambulância em maca',
+  outro: 'Outro',
+};
+
+export const ORDEM_TIPOS_TRANSPORTE_UHD: TipoTransporteUHD[] = [
+  'transporte_proprio',
+  'ambulancia_sentado',
+  'ambulancia_cadeira_rodas',
+  'ambulancia_maca',
+  'outro',
+];
+
+export const ORDEM_MOTIVOS_INCUMPRIMENTO_HFF: MotivoIncumprimentoHFF[] = [
+  'voluntariedade_nao_comprovada',
+  'criterios_sociais',
+  'criterios_clinicos',
+  'criterios_geograficos',
+  'exequibilidade_nao_garantida',
+  'dependencia_substancias_alcool',
+  'ideacao_suicida_psicose',
+  'incapacidade_mental',
+  'incapacidade_fisica_emocional',
+  'sem_vaga_uhd',
+  'outros',
+];
+
+export const LABELS_MOTIVO_INCUMPRIMENTO_HFF: Record<MotivoIncumprimentoHFF, string> = {
+  voluntariedade_nao_comprovada: 'Voluntariedade do doente e cuidador não comprovada',
+  criterios_sociais: 'Critérios sociais, não reunidos',
+  criterios_clinicos: 'Critérios clínicos, não reunidos',
+  criterios_geograficos: 'Critérios geográficos, não reunidos',
+  exequibilidade_nao_garantida: 'A exequibilidade do tratamento não está garantida',
+  dependencia_substancias_alcool:
+    'Dependência a substâncias ilícitas ou dependência alcoólica com consumos ativos',
+  ideacao_suicida_psicose: 'Ideação suicida, agitação psicomotora e/ou psicose aguda',
+  incapacidade_mental:
+    'Incapacidade mental do doente e/ou do familiar/cuidador que condicione a compreensão dos cuidados necessários e os tratamentos prescritos',
+  incapacidade_fisica_emocional:
+    'Incapacidade física/ emocional que impeça quando necessário, a colaboração do doente ou do seu familiar/cuidador',
+  sem_vaga_uhd: 'Vaga em UHD não disponível',
+  outros: 'Outros',
+};
+
+export const LABELS_CURTOS_MOTIVO_HFF: Record<MotivoIncumprimentoHFF, string> = {
+  voluntariedade_nao_comprovada: 'Voluntariedade não comprovada',
+  criterios_sociais: 'Critérios sociais não reunidos',
+  criterios_clinicos: 'Critérios clínicos não reunidos',
+  criterios_geograficos: 'Critérios geográficos não reunidos',
+  exequibilidade_nao_garantida: 'Exequibilidade do tratamento não garantida',
+  dependencia_substancias_alcool: 'Dependência substâncias / álcool ativos',
+  ideacao_suicida_psicose: 'Ideação suicida / agitação / psicose aguda',
+  incapacidade_mental: 'Incapacidade mental doente/cuidador',
+  incapacidade_fisica_emocional: 'Incapacidade física/emocional',
+  sem_vaga_uhd: 'Vaga em UHD não disponível',
+  outros: 'Outros motivos',
+};
+
+const MAPA_MOTIVOS_LEGADOS: Record<string, MotivoIncumprimentoHFF> = {
+  sem_cuidador_24h: 'criterios_sociais',
+  condicoes_habitacao: 'criterios_sociais',
+  habitacao_inadequada: 'criterios_sociais',
+  recusa_doente_familia: 'voluntariedade_nao_comprovada',
+  fora_isocrona: 'criterios_geograficos',
+  fora_area_geografica: 'criterios_geograficos',
+  instabilidade_clinica: 'criterios_clinicos',
+  sem_capacidade_uhd: 'sem_vaga_uhd',
+};
+
+export function normalizarMotivoRecusaLegado(raw: string): MotivoIncumprimentoHFF {
+  if (ORDEM_MOTIVOS_INCUMPRIMENTO_HFF.includes(raw as MotivoIncumprimentoHFF)) {
+    return raw as MotivoIncumprimentoHFF;
+  }
+  return MAPA_MOTIVOS_LEGADOS[raw] ?? 'outros';
+}
+
+export function normalizarRegistoRecusa(registo: RegistoRecusa): RegistoRecusa {
+  const motivoPrincipal = normalizarMotivoRecusaLegado(registo.motivo);
+  const listaBruta =
+    registo.motivos && registo.motivos.length > 0 ? registo.motivos : [motivoPrincipal];
+  const motivosNormalizados = Array.from(
+    new Set(listaBruta.map((m) => normalizarMotivoRecusaLegado(m)))
+  );
+  return {
+    ...registo,
+    motivo: motivosNormalizados[0] ?? motivoPrincipal,
+    motivos: motivosNormalizados,
+  };
+}
+
+export function decomporMoradaInternamento(candidato: CandidatoSU): {
+  ruaAvTravessa: string;
+  numeroAndar: string;
+  freguesiaLocalidadeCP: string;
+} {
+  const textoLimpo = candidato.moradaInternamento.texto
+    .split(',')[0]
+    .replace(/\s*\([^)]*\)\s*/g, ' ')
+    .trim();
+
+  // Matches street name followed by door/lot/floor number (e.g. "Av. dos Bons Amigos 54 4º Esq" or "R. Dr. Ant.º José Almeida Lt 12 2º Dto")
+  const match = textoLimpo.match(/^(.+?)\s+((?:Lt\.?\s*)?\d+.*)$/i);
+  const ruaAvTravessa = match ? match[1].trim() : textoLimpo;
+  const numeroAndar = match ? match[2].trim() : '';
+
+  const partesLocalidade = [
+    candidato.moradaInternamento.freguesia,
+    candidato.moradaInternamento.concelho,
+    candidato.moradaInternamento.codigoPostal,
+  ].filter(Boolean);
+
+  return {
+    ruaAvTravessa,
+    numeroAndar,
+    freguesiaLocalidadeCP: partesLocalidade.join(', '),
+  };
+}
+
+export function comporTextoMorada(ruaAvTravessa: string, numeroAndar: string): string {
+  const rua = ruaAvTravessa.trim();
+  const num = numeroAndar.trim();
+  if (rua && num) return `${rua} ${num}`;
+  return rua || num;
+}
+
+export function formatarResumoCuidador(
+  rascunho: Pick<
+    RascunhoAvaliacaoUHD,
+    | 'cuidadorNaoAplicavelAutonomo'
+    | 'cuidadorNome'
+    | 'cuidadorParentesco'
+    | 'cuidadorTelemovel'
+    | 'cuidadorTelefone'
+    | 'contactoDoente'
+  >
+): string {
+  if (rascunho.cuidadorNaoAplicavelAutonomo) {
+    const tel = rascunho.contactoDoente.trim();
+    return tel ? `Doente autónomo · Tel. ${tel}` : 'Doente autónomo (sem cuidador obrigatório)';
+  }
+  const nome = rascunho.cuidadorNome.trim();
+  const parentesco = rascunho.cuidadorParentesco
+    ? LABELS_PARENTESCO_CUIDADOR[rascunho.cuidadorParentesco]
+    : '';
+  const contacto = rascunho.cuidadorTelemovel.trim() || rascunho.cuidadorTelefone.trim();
+  const partes = [
+    nome && parentesco ? `${nome} (${parentesco})` : nome || parentesco,
+    contacto,
+  ].filter(Boolean);
+
+  if (partes.length > 0) return partes.join(' · ');
+  return rascunho.contactoDoente.trim() || 'Por confirmar na 1ª visita';
+}
+
+export function inferirMotivosSugeridosDGS(
+  decisaoDGS: ResultadoDecisaoDGS,
+  vagasDisponiveis: number
+): MotivoIncumprimentoHFF[] {
+  const sugeridos = new Set<MotivoIncumprimentoHFF>();
+
+  for (const regra of decisaoDGS.failedRules) {
+    if (regra.categoria === 'diagnostico' || regra.categoria === 'estabilidade' || regra.categoria === 'idade') {
+      sugeridos.add('criterios_clinicos');
+    } else if (regra.categoria === 'geografia') {
+      sugeridos.add('criterios_geograficos');
+    } else if (regra.categoria === 'social') {
+      sugeridos.add('criterios_sociais');
+    }
+  }
+
+  if (vagasDisponiveis <= 0) {
+    sugeridos.add('sem_vaga_uhd');
+  }
+
+  return Array.from(sugeridos);
+}
+
+export function hojeISODate(now = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function gerarRascunhoAvaliacaoUHD(params: {
+  candidato: CandidatoSU;
+  decisaoDGS: ResultadoDecisaoDGS;
+  perfilAtivo: PerfilUtilizador;
+  avaliacaoAnterior?: RegistoAvaliacaoUHD;
+  vagasDisponiveis: number;
+  hojeISO?: string;
+}): RascunhoAvaliacaoUHD {
+  const { candidato, decisaoDGS, perfilAtivo, avaliacaoAnterior, vagasDisponiveis } = params;
+  const hoje = params.hojeISO ?? hojeISODate();
+
+  const isMedicoAD =
+    perfilAtivo.role === 'medico_uhd' || perfilAtivo.role === 'direcao_clinica';
+  const isEnfermeiroAD = perfilAtivo.role === 'enfermeiro_uhd';
+
+  const avaliadorMedico = isMedicoAD
+    ? { nome: perfilAtivo.nome, numeroMecanografico: perfilAtivo.numeroMecanografico }
+    : avaliacaoAnterior?.avaliadorMedico ?? { nome: '', numeroMecanografico: '' };
+
+  const avaliadorEnfermeiro = isEnfermeiroAD
+    ? { nome: perfilAtivo.nome, numeroMecanografico: perfilAtivo.numeroMecanografico }
+    : avaliacaoAnterior?.avaliadorEnfermeiro ?? { nome: '', numeroMecanografico: '' };
+
+  const temFalhaClinicaDGS = decisaoDGS.failedRules.some(
+    (r) => r.categoria === 'diagnostico' || r.categoria === 'estabilidade' || r.categoria === 'idade'
+  );
+  const motivosSugeridos = inferirMotivosSugeridosDGS(decisaoDGS, vagasDisponiveis);
+
+  // When re-evaluating, inherit prior details cleanly while refreshing evaluator & type
+  if (avaliacaoAnterior) {
+    const sugerirAdmissao: 'sim' | 'nao' | '' =
+      decisaoDGS.semaforo === 'verde' && vagasDisponiveis > 0
+        ? 'sim'
+        : decisaoDGS.semaforo === 'vermelho' || vagasDisponiveis === 0
+          ? 'nao'
+          : '';
+
+    return {
+      tipoAvaliacao: 'reavaliacao',
+      dataConsentimentoInformado:
+        avaliacaoAnterior.dataConsentimentoInformado ||
+        (candidato.validacao.consentimentoInformado ? hoje : ''),
+      contactoDoente:
+        avaliacaoAnterior.contactoDoente || candidato.validacao.telefoneContacto || '',
+      cuidadorNaoAplicavelAutonomo: avaliacaoAnterior.cuidadorNaoAplicavelAutonomo,
+      cuidadorNome: avaliacaoAnterior.cuidadorNome,
+      cuidadorParentesco: avaliacaoAnterior.cuidadorParentesco,
+      cuidadorTelefone: avaliacaoAnterior.cuidadorTelefone,
+      cuidadorTelemovel: avaliacaoAnterior.cuidadorTelemovel,
+      condicoesHabitabilidade:
+        avaliacaoAnterior.condicoesHabitabilidade ||
+        (candidato.validacao.condicoesHabitacao ? 'sim' : ''),
+      condicoesHabitabilidadeJustificacao: avaliacaoAnterior.condicoesHabitabilidadeJustificacao,
+      ruaAvTravessa:
+        avaliacaoAnterior.ruaAvTravessa || decomporMoradaInternamento(candidato).ruaAvTravessa,
+      numeroAndar:
+        avaliacaoAnterior.numeroAndar || decomporMoradaInternamento(candidato).numeroAndar,
+      freguesiaLocalidadeCP:
+        avaliacaoAnterior.freguesiaLocalidadeCP ||
+        decomporMoradaInternamento(candidato).freguesiaLocalidadeCP,
+      pontoReferencia: avaliacaoAnterior.pontoReferencia,
+      terapeuticaDisponivel: avaliacaoAnterior.terapeuticaDisponivel || 'sim',
+      terapeuticaJustificacao: avaliacaoAnterior.terapeuticaJustificacao,
+      mcdtsProgramados: avaliacaoAnterior.mcdtsProgramados || 'sim',
+      mcdtsJustificacao: avaliacaoAnterior.mcdtsJustificacao,
+      articulacaoOutrasEspecialidades: avaliacaoAnterior.articulacaoOutrasEspecialidades || 'sim',
+      articulacaoJustificacao: avaliacaoAnterior.articulacaoJustificacao,
+      dispositivosMedicosDisponiveis: avaliacaoAnterior.dispositivosMedicosDisponiveis || 'sim',
+      dispositivosJustificacao: avaliacaoAnterior.dispositivosJustificacao,
+      estabilidadeClinica: temFalhaClinicaDGS ? 'nao' : 'sim',
+      admissaoUHD: sugerirAdmissao,
+      dataTransferenciaPrevista: avaliacaoAnterior.dataTransferenciaPrevista || hoje,
+      tipoTransporte: avaliacaoAnterior.tipoTransporte || 'ambulancia_sentado',
+      outroTipoTransporte: avaliacaoAnterior.outroTipoTransporte,
+      motivosIncumprimento:
+        sugerirAdmissao === 'nao'
+          ? motivosSugeridos.length > 0
+            ? motivosSugeridos
+            : avaliacaoAnterior.motivosIncumprimento
+          : [],
+      outrosMotivosTexto: avaliacaoAnterior.outrosMotivosTexto,
+      observacoes: avaliacaoAnterior.observacoes,
+      avaliadorMedico,
+      avaliadorEnfermeiro,
+      origemAutopreenchimento: {
+        dgs: `Motor ${decisaoDGS.policyVersion}`,
+        morada: 'Herdada da avaliação anterior',
+        avaliador: `${perfilAtivo.nome} (AD Nº ${perfilAtivo.numeroMecanografico})`,
+        baseadoEmReavaliacao: true,
+      },
+    };
+  }
+
+  const morada = decomporMoradaInternamento(candidato);
+  const sugerirAdmissao: 'sim' | 'nao' | '' =
+    decisaoDGS.semaforo === 'vermelho' || vagasDisponiveis === 0
+      ? 'nao'
+      : decisaoDGS.semaforo === 'verde'
+        ? 'sim'
+        : '';
+
+  const exequibilidadeDefault: 'sim' | '' = decisaoDGS.semaforo === 'vermelho' ? '' : 'sim';
+
+  // Infer caregiver hint from observation notes when available (editable)
+  const obsLower = candidato.validacao.observacoes.toLowerCase();
+  const parentescoInferido: ParentescoCuidador | '' = obsLower.includes('filh')
+    ? 'filho_a'
+    : obsLower.includes('cônjuge') || obsLower.includes('espos') || obsLower.includes('marid')
+      ? 'conjuge'
+      : obsLower.includes('pai') || obsLower.includes('mãe')
+        ? 'pai_mae'
+        : obsLower.includes('neta') || obsLower.includes('sobrinh')
+          ? 'outro_a'
+          : '';
+
+  return {
+    tipoAvaliacao: 'primeira_avaliacao',
+    dataConsentimentoInformado: candidato.validacao.consentimentoInformado ? hoje : '',
+    contactoDoente: candidato.validacao.telefoneContacto ?? '',
+    cuidadorNaoAplicavelAutonomo: false,
+    cuidadorNome: '',
+    cuidadorParentesco: parentescoInferido,
+    cuidadorTelefone: '',
+    cuidadorTelemovel: candidato.validacao.cuidador24h ? candidato.validacao.telefoneContacto : '',
+    condicoesHabitabilidade: candidato.validacao.condicoesHabitacao ? 'sim' : '',
+    condicoesHabitabilidadeJustificacao: '',
+    ruaAvTravessa: morada.ruaAvTravessa,
+    numeroAndar: morada.numeroAndar,
+    freguesiaLocalidadeCP: morada.freguesiaLocalidadeCP,
+    pontoReferencia: '',
+    terapeuticaDisponivel: exequibilidadeDefault,
+    terapeuticaJustificacao: '',
+    mcdtsProgramados: exequibilidadeDefault,
+    mcdtsJustificacao: '',
+    articulacaoOutrasEspecialidades: exequibilidadeDefault,
+    articulacaoJustificacao: '',
+    dispositivosMedicosDisponiveis: exequibilidadeDefault,
+    dispositivosJustificacao: '',
+    estabilidadeClinica: temFalhaClinicaDGS ? 'nao' : 'sim',
+    admissaoUHD: sugerirAdmissao,
+    dataTransferenciaPrevista: hoje,
+    tipoTransporte: 'ambulancia_sentado',
+    outroTipoTransporte: '',
+    motivosIncumprimento: sugerirAdmissao === 'nao' ? motivosSugeridos : [],
+    outrosMotivosTexto: '',
+    observacoes: candidato.validacao.observacoes ?? '',
+    avaliadorMedico,
+    avaliadorEnfermeiro,
+    origemAutopreenchimento: {
+      dgs: `Motor ${decisaoDGS.policyVersion}`,
+      morada: 'HL7 + Morada UHD',
+      avaliador: `${perfilAtivo.nome} (AD Nº ${perfilAtivo.numeroMecanografico})`,
+      baseadoEmReavaliacao: false,
+    },
+  };
+}
+
+export interface ResultadoValidacaoAvaliacaoUHD {
+  valido: boolean;
+  errosPorCampo: Record<string, string>;
+}
+
+/**
+ * Mirrors exact conditional mandatory rules of Soarian HFF_UHD_Avaliacao:
+ * - tipoAvaliacao & admissaoUHD are always required.
+ * - When admissaoUHD === 'sim': all 9 starred admission criteria are REQUIRED (habitability, 3 address parts, 4 feasibility items, clinical stability) + bed availability + 'Outro' transport specification if selected.
+ * - When admissaoUHD === 'nao': all 9 starred fields become OPTIONAL, and >= 1 of the 11 official non-compliance reasons is REQUIRED (+ 'Outros' text if selected).
+ */
+export function validarRascunhoAvaliacaoUHD(
+  rascunho: RascunhoAvaliacaoUHD,
+  vagasDisponiveis: number
+): ResultadoValidacaoAvaliacaoUHD {
+  const erros: Record<string, string> = {};
+
+  if (!rascunho.tipoAvaliacao) {
+    erros.tipoAvaliacao = 'Selecione o tipo de avaliação (1ª Avaliação ou Reavaliação).';
+  }
+
+  if (!rascunho.admissaoUHD) {
+    erros.admissaoUHD = 'Indique a decisão de Admissão UHD (Sim ou Não).';
+  }
+
+  if (rascunho.admissaoUHD === 'sim') {
+    if (vagasDisponiveis <= 0) {
+      erros.admissaoUHD =
+        'Não existem vagas disponíveis em Camas Virtuais UHD para confirmar nova admissão.';
+    }
+
+    if (!rascunho.condicoesHabitabilidade) {
+      erros.condicoesHabitabilidade =
+        'Confirme se as condições higiénico-sanitárias e de habitabilidade são adequadas.';
+    }
+
+    if (!rascunho.ruaAvTravessa.trim()) {
+      erros.ruaAvTravessa = 'Indique a Rua, Avenida ou Travessa do internamento domiciliário.';
+    }
+
+    if (!rascunho.numeroAndar.trim()) {
+      erros.numeroAndar = 'Indique o Nº de porta e andar do domicílio.';
+    }
+
+    if (!rascunho.freguesiaLocalidadeCP.trim()) {
+      erros.freguesiaLocalidadeCP = 'Indique a freguesia, localidade e código postal.';
+    }
+
+    if (!rascunho.terapeuticaDisponivel) {
+      erros.terapeuticaDisponivel = 'Indique se a terapêutica está disponível.';
+    }
+
+    if (!rascunho.mcdtsProgramados) {
+      erros.mcdtsProgramados = 'Indique se os MCDTs programados são exequíveis.';
+    }
+
+    if (!rascunho.articulacaoOutrasEspecialidades) {
+      erros.articulacaoOutrasEspecialidades =
+        'Indique se a articulação com outras especialidades está assegurada.';
+    }
+
+    if (!rascunho.dispositivosMedicosDisponiveis) {
+      erros.dispositivosMedicosDisponiveis =
+        'Indique se os dispositivos médicos estão disponíveis.';
+    }
+
+    if (!rascunho.estabilidadeClinica) {
+      erros.estabilidadeClinica =
+        'Confirme o critério clínico de estabilidade para internamento domiciliário.';
+    }
+
+    if (rascunho.tipoTransporte === 'outro' && !rascunho.outroTipoTransporte.trim()) {
+      erros.outroTipoTransporte = 'Especifique o outro tipo de transporte previsto.';
+    }
+  } else if (rascunho.admissaoUHD === 'nao') {
+    if (rascunho.motivosIncumprimento.length === 0) {
+      erros.motivosIncumprimento =
+        'Selecione pelo menos um motivo oficial de incumprimento para registar a não admissão.';
+    }
+    if (
+      rascunho.motivosIncumprimento.includes('outros') &&
+      !rascunho.outrosMotivosTexto.trim()
+    ) {
+      erros.outrosMotivosTexto = 'Especifique o motivo adicional em "Outros".';
+    }
+  }
+
+  // Length limits for safe clinical text fields
+  const justificacoes: Array<[string, string]> = [
+    ['condicoesHabitabilidadeJustificacao', rascunho.condicoesHabitabilidadeJustificacao],
+    ['terapeuticaJustificacao', rascunho.terapeuticaJustificacao],
+    ['mcdtsJustificacao', rascunho.mcdtsJustificacao],
+    ['articulacaoJustificacao', rascunho.articulacaoJustificacao],
+    ['dispositivosJustificacao', rascunho.dispositivosJustificacao],
+  ];
+
+  for (const [campo, valor] of justificacoes) {
+    if (valor.length > MAX_JUSTIFICACAO_CHARS) {
+      erros[campo] = `A justificação não pode exceder ${MAX_JUSTIFICACAO_CHARS} caracteres.`;
+    }
+  }
+
+  if (rascunho.observacoes.length > MAX_OBSERVACOES_AVALIACAO_CHARS) {
+    erros.observacoes = `As observações não podem exceder ${MAX_OBSERVACOES_AVALIACAO_CHARS} caracteres.`;
+  }
+
+  return {
+    valido: Object.keys(erros).length === 0,
+    errosPorCampo: erros,
+  };
+}
+
+export function construirRegistoAvaliacaoUHD(params: {
+  candidato: CandidatoSU;
+  rascunho: RascunhoAvaliacaoUHD;
+  perfilAtivo: PerfilUtilizador;
+  episodioId?: string;
+  registadoEm: string;
+}): RegistoAvaliacaoUHD {
+  const { candidato, rascunho, perfilAtivo, episodioId, registadoEm } = params;
+  const { origemAutopreenchimento: _omit, ...dadosLimpos } = rascunho;
+  return {
+    ...dadosLimpos,
+    id: `aval-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    candidatoId: candidato.id,
+    episodioId,
+    processo: candidato.processo,
+    nomeDoente: candidato.nome,
+    diagnostico: candidato.diagnostico,
+    registadoEm,
+    registadoPorNome: perfilAtivo.nome,
+    registadoPorMecanografico: perfilAtivo.numeroMecanografico,
+    tipoAvaliacao: (rascunho.tipoAvaliacao || 'primeira_avaliacao') as TipoAvaliacaoUHD,
+    admissaoUHD: (rascunho.admissaoUHD || 'nao') as 'sim' | 'nao',
+    // Clear conditional fields that don't apply to the chosen decision
+    motivosIncumprimento:
+      rascunho.admissaoUHD === 'nao' ? rascunho.motivosIncumprimento : [],
+    outrosMotivosTexto:
+      rascunho.admissaoUHD === 'nao' && rascunho.motivosIncumprimento.includes('outros')
+        ? rascunho.outrosMotivosTexto.trim()
+        : '',
+    dataTransferenciaPrevista:
+      rascunho.admissaoUHD === 'sim' ? rascunho.dataTransferenciaPrevista : '',
+    tipoTransporte: rascunho.admissaoUHD === 'sim' ? rascunho.tipoTransporte : '',
+    outroTipoTransporte:
+      rascunho.admissaoUHD === 'sim' && rascunho.tipoTransporte === 'outro'
+        ? rascunho.outroTipoTransporte.trim()
+        : '',
+  };
+}
+
+export const SEED_AVALIACOES_UHD_INICIAIS: RegistoAvaliacaoUHD[] = [
+  {
+    id: 'aval-seed-1',
+    candidatoId: 'seed-ep-1',
+    episodioId: 'ep-1',
+    processo: 'UHD-2026-410',
+    nomeDoente: 'António Joaquim Silveira',
+    diagnostico: 'Pielonefrite aguda · Ceftriaxona EV 12/12h',
+    registadoEm: 'Há 3 dias · 10:18',
+    registadoPorNome: 'Dr. Tiago Mendes',
+    registadoPorMecanografico: '30914',
+    tipoAvaliacao: 'primeira_avaliacao',
+    dataConsentimentoInformado: '2026-12-08',
+    contactoDoente: '918 440 210',
+    cuidadorNaoAplicavelAutonomo: false,
+    cuidadorNome: 'Marta Silveira',
+    cuidadorParentesco: 'filho_a',
+    cuidadorTelefone: '',
+    cuidadorTelemovel: '918 440 212',
+    condicoesHabitabilidade: 'sim',
+    condicoesHabitabilidadeJustificacao: '',
+    ruaAvTravessa: 'Rua Luís de Camões',
+    numeroAndar: '31 3º Dto',
+    freguesiaLocalidadeCP: 'Mina de Água, Amadora, 2700-535',
+    pontoReferencia: 'Esquina junto à Farmácia da Mina',
+    terapeuticaDisponivel: 'sim',
+    terapeuticaJustificacao: '',
+    mcdtsProgramados: 'sim',
+    mcdtsJustificacao: '',
+    articulacaoOutrasEspecialidades: 'sim',
+    articulacaoJustificacao: '',
+    dispositivosMedicosDisponiveis: 'sim',
+    dispositivosJustificacao: '',
+    estabilidadeClinica: 'sim',
+    admissaoUHD: 'sim',
+    dataTransferenciaPrevista: '2026-12-08',
+    tipoTransporte: 'ambulancia_sentado',
+    outroTipoTransporte: '',
+    motivosIncumprimento: [],
+    outrosMotivosTexto: '',
+    observacoes: 'Doente e filha informados sobre protocolo de antibioterapia EV domiciliária.',
+    avaliadorMedico: { nome: 'Dr. Tiago Mendes', numeroMecanografico: '30914' },
+    avaliadorEnfermeiro: { nome: 'Enf.ª Sofia Antunes', numeroMecanografico: '41820' },
+  },
+  {
+    id: 'aval-seed-2',
+    candidatoId: 'seed-ep-2',
+    episodioId: 'ep-2',
+    processo: 'UHD-2026-412',
+    nomeDoente: 'Maria de Lourdes Gonçalves',
+    diagnostico: 'Insuficiência cardíaca congestiva · Furosemida EV',
+    registadoEm: 'Há 5 dias · 11:40',
+    registadoPorNome: 'Dra. Inês Baptista',
+    registadoPorMecanografico: '31402',
+    tipoAvaliacao: 'primeira_avaliacao',
+    dataConsentimentoInformado: '2026-12-06',
+    contactoDoente: '961 305 880',
+    cuidadorNaoAplicavelAutonomo: false,
+    cuidadorNome: 'Paulo Gonçalves',
+    cuidadorParentesco: 'outro_a',
+    cuidadorTelefone: '',
+    cuidadorTelemovel: '961 305 884',
+    condicoesHabitabilidade: 'sim',
+    condicoesHabitabilidadeJustificacao: '',
+    ruaAvTravessa: 'Av. do Brasil',
+    numeroAndar: '19 6º Esq',
+    freguesiaLocalidadeCP: 'Queluz e Belas, Sintra, 2745-092',
+    pontoReferencia: 'Prédio de esquina em frente ao nº 15 (baia de cargas)',
+    terapeuticaDisponivel: 'sim',
+    terapeuticaJustificacao: '',
+    mcdtsProgramados: 'sim',
+    mcdtsJustificacao: '',
+    articulacaoOutrasEspecialidades: 'sim',
+    articulacaoJustificacao: '',
+    dispositivosMedicosDisponiveis: 'sim',
+    dispositivosJustificacao: '',
+    estabilidadeClinica: 'sim',
+    admissaoUHD: 'sim',
+    dataTransferenciaPrevista: '2026-12-06',
+    tipoTransporte: 'transporte_proprio',
+    outroTipoTransporte: '',
+    motivosIncumprimento: [],
+    outrosMotivosTexto: '',
+    observacoes: 'Declaração de responsabilização assinada para transporte próprio com sobrinho.',
+    avaliadorMedico: { nome: 'Dra. Inês Baptista', numeroMecanografico: '31402' },
+    avaliadorEnfermeiro: { nome: 'Enf.º Rui Carvalho', numeroMecanografico: '42108' },
+  },
+];

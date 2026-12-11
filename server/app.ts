@@ -2,7 +2,7 @@ import path from 'node:path';
 import express, { type ErrorRequestHandler } from 'express';
 import type pg from 'pg';
 import { criarAutenticador } from './auth/autenticador';
-import { criarMiddlewareSessao } from './auth/sessao';
+import { criarMiddlewareSessao, exigirSessao } from './auth/sessao';
 import type { Config } from './config';
 import type { Db } from './db/cliente';
 import { rotasEstado } from './http/estado';
@@ -13,15 +13,19 @@ export interface DepsApp {
   pool: pg.Pool;
   config: Config;
   agora?: () => Date;
+  /** Destino das mensagens de diagnóstico do servidor (por omissão `console.warn`). */
+  registo?: (msg: string) => void;
 }
 
-export function criarApp({ db, pool, config, agora = () => new Date() }: DepsApp): express.Express {
+export function criarApp({ db, pool, config, agora = () => new Date(), registo = (m) => console.warn(m) }: DepsApp): express.Express {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '1mb' }));
   app.use('/api', criarMiddlewareSessao(pool, config));
   const api = express.Router();
-  api.use(rotasSessao(db, criarAutenticador(config, db), agora));
+  api.use(rotasSessao(db, criarAutenticador(config, db), agora, registo));
+  // Por omissão tudo o que vem a seguir exige sessão válida: rotas públicas têm de ser montadas antes desta linha.
+  api.use(exigirSessao(db));
   api.use(rotasEstado(db, agora));
   api.use((_req, res) => {
     res.status(404).json({ erro: 'nao_encontrado' });
@@ -39,6 +43,10 @@ export function criarApp({ db, pool, config, agora = () => new Date() }: DepsApp
   const tratarErro: ErrorRequestHandler = (err, _req, res, _next) => {
     if (err?.type === 'entity.parse.failed') {
       res.status(400).json({ erro: 'pedido_invalido' });
+      return;
+    }
+    if (typeof err?.status === 'number' && err.status >= 400 && err.status < 500) {
+      res.status(err.status).json({ erro: 'pedido_invalido' });
       return;
     }
     if (err?.type === 'entity.too.large') {

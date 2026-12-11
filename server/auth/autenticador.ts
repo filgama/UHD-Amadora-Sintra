@@ -5,7 +5,10 @@ import type { ConfiguracaoIntegracaoIT, PerfilUtilizador } from '../../src/types
 import type { Config } from '../config';
 import type { Db, Tx } from '../db/cliente';
 
-export type ResultadoAutenticacao = { ok: true; perfil: PerfilUtilizador } | { ok: false; erro: string };
+export type ResultadoAutenticacao = { ok: true; perfil: PerfilUtilizador } | { ok: false; erro: string; motivo?: string };
+
+/** Mensagem única para qualquer falha de credenciais/autorização (o motivo real só vai para o registo do servidor). */
+export const ERRO_CREDENCIAIS = 'Credenciais inválidas ou sem autorização.';
 
 export interface Autenticador {
   autenticar(identificador: string, palavraPasse: string): Promise<ResultadoAutenticacao>;
@@ -22,26 +25,18 @@ export async function lerConfigIT(tx: Tx): Promise<ConfiguracaoIntegracaoIT> {
   return (await carregarConfiguracaoIT(tx)) ?? CONFIG_INTEGRACAO_IT_BASE;
 }
 
-const ERRO_CREDENCIAIS = 'Utilizador ou palavra-passe inválidos.';
-
 /** Piloto: contas na base de dados; palavra-passe com pelo menos 4 caracteres (como `autenticarUtilizadorAD`). */
 export class AutenticadorPiloto implements Autenticador {
   constructor(private readonly db: Db) {}
 
   async autenticar(identificador: string, palavraPasse: string): Promise<ResultadoAutenticacao> {
-    if (!identificador.trim()) {
-      return { ok: false, erro: 'Introduza o seu utilizador de domínio (ex: nome.apelido@ulsas.min-saude.pt ou nº mecanográfico).' };
-    }
-    if (palavraPasse.trim().length < 4) {
-      return { ok: false, erro: 'Introduza a palavra-passe de domínio (mínimo 4 caracteres no ambiente piloto).' };
-    }
+    if (!identificador.trim()) return { ok: false, erro: ERRO_CREDENCIAIS, motivo: 'identificador_vazio' };
+    if (palavraPasse.trim().length < 4) return { ok: false, erro: ERRO_CREDENCIAIS, motivo: 'palavra_passe_curta' };
     const conta = await carregarPerfilPorIdentificador(this.db, identificador);
-    if (!conta) return { ok: false, erro: ERRO_CREDENCIAIS };
+    if (!conta) return { ok: false, erro: ERRO_CREDENCIAIS, motivo: 'conta_inexistente' };
     const { versao: _versao, ...perfilBase } = conta;
     const perfil = aplicarRBAC(perfilBase, await lerConfigIT(this.db));
-    if (!perfil) {
-      return { ok: false, erro: 'A conta existe na AD mas não pertence a nenhum grupo de segurança autorizado para a UHD.' };
-    }
+    if (!perfil) return { ok: false, erro: ERRO_CREDENCIAIS, motivo: 'sem_grupo_autorizado' };
     return { ok: true, perfil };
   }
 }

@@ -24,13 +24,18 @@ export function lerConfig(env: NodeJS.ProcessEnv): Config {
   if (nodeEnv === 'production' && segredo.length < 32) {
     throw new Error('SESSION_SECRET é obrigatória em produção e deve ter pelo menos 32 caracteres');
   }
+  const modoDemo = verdadeiro(env.MODO_DEMO);
+  const authModo = env.AUTH_MODO ?? 'piloto';
+  if (nodeEnv === 'production' && authModo === 'piloto' && !modoDemo) {
+    throw new Error('AUTH_MODO=piloto (palavra-passe sem validação) em produção só é permitido com MODO_DEMO=true');
+  }
   return {
     databaseUrl,
     testDatabaseUrl: env.TEST_DATABASE_URL,
     port,
     sessionSecret: segredo || SEGREDO_DEV,
-    authModo: env.AUTH_MODO ?? 'piloto',
-    modoDemo: verdadeiro(env.MODO_DEMO),
+    authModo,
+    modoDemo,
     seedDemo: verdadeiro(env.SEED_DEMO),
     cookieSecure: verdadeiro(env.COOKIE_SECURE),
     nodeEnv,

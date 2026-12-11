@@ -91,8 +91,9 @@ describe('API de sessão', () => {
     assert.equal((await s.pedir('/api/sessao')).status, 401);
   });
 
-  it('rotas /api desconhecidas devolvem 404 JSON', async () => {
-    const r = await fetch(`${s.url}/api/nao-existe`);
+  it('rotas /api desconhecidas devolvem 404 JSON a quem tem sessão', async () => {
+    await s.pedir('/api/sessao', { method: 'POST', json: { identificador: '30914', palavraPasse: 'abcd' } });
+    const r = await s.pedir('/api/nao-existe');
     assert.equal(r.status, 404);
     assert.deepEqual(await r.json(), { erro: 'nao_encontrado' });
   });

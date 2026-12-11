@@ -8,6 +8,8 @@ import { criarBaseTeste, type BaseTeste } from '../test/bdTeste';
 
 export interface ServidorTeste {
   base: BaseTeste;
+  /** Mensagens de diagnóstico emitidas pelo servidor. */
+  motivos: string[];
   url: string;
   /** `fetch` que acumula o cookie de sessão devolvido pelo servidor. */
   pedir(caminho: string, init?: RequestInit & { json?: unknown }): Promise<Response>;
@@ -18,7 +20,8 @@ export async function iniciarServidorTeste(sobrepor: Partial<Config> = {}): Prom
   const base = await criarBaseTeste();
   await seedDemoSeVazia(base.db, AGORA_TESTE);
   const config = { ...lerConfig({ DATABASE_URL: 'postgres://x', NODE_ENV: 'test' }), ...sobrepor };
-  const app = criarApp({ db: base.db, pool: base.pool, config });
+  const motivos: string[] = [];
+  const app = criarApp({ db: base.db, pool: base.pool, config, registo: (m) => motivos.push(m) });
   const servidor: Server = await new Promise((ok) => {
     const s = app.listen(0, '127.0.0.1', () => ok(s));
   });
@@ -26,6 +29,7 @@ export async function iniciarServidorTeste(sobrepor: Partial<Config> = {}): Prom
   let cookie = '';
   return {
     base,
+    motivos,
     url,
     async pedir(caminho, { json, ...init } = {}) {
       const headers = new Headers(init.headers);

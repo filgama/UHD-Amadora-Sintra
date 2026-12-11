@@ -1,11 +1,11 @@
 import { Router } from 'express';
-import { aplicarRBAC, lerConfigIT, type Autenticador } from '../auth/autenticador';
+import { lerConfigIT, type Autenticador } from '../auth/autenticador';
 import { exigirSessao, NOME_COOKIE } from '../auth/sessao';
 import type { Db } from '../db/cliente';
-import { carregarPerfilPorId } from '../estado/mapeadores/utilizadores';
+import { registarAcesso } from './auditoria';
 import type { SessaoAD } from '../../src/types/uhd';
 
-export function rotasSessao(db: Db, autenticador: Autenticador, agora: () => Date): Router {
+export function rotasSessao(db: Db, autenticador: Autenticador, agora: () => Date, registo: (msg: string) => void): Router {
   const r = Router();
 
   r.post('/sessao', async (req, res, next) => {
@@ -17,6 +17,8 @@ export function rotasSessao(db: Db, autenticador: Autenticador, agora: () => Dat
       }
       const resultado = await autenticador.autenticar(identificador, palavraPasse);
       if (!resultado.ok) {
+        registo(`login falhado (${resultado.motivo ?? 'desconhecido'}) para '${identificador.slice(0, 100)}'`);
+        await registarAcesso(db, { utilizadorId: null, acao: 'login_falhado', entidade: 'identificador', entidadeId: identificador.slice(0, 100), ip: req.ip });
         res.status(401).json({ erro: resultado.erro });
         return;
       }
@@ -24,7 +26,7 @@ export function rotasSessao(db: Db, autenticador: Autenticador, agora: () => Dat
       const config = await lerConfigIT(db);
       const minutos = perfil.role === 'informatica_it' ? config.timeoutBackofficeITMinutos : config.timeoutClinicoMinutos;
       const metodoAuth: SessaoAD['metodoAuth'] = 'AD_CREDENCIAL_DOMINIO';
-      const autenticadoEm = agora().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+      const autenticadoEm = agora().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' });
       // Nova sessão a cada login (evita fixação de sessão).
       await new Promise<void>((ok, ko) => req.session.regenerate((e) => (e ? ko(e) : ok())));
       req.session.utilizadorId = perfil.id;
@@ -33,6 +35,7 @@ export function rotasSessao(db: Db, autenticador: Autenticador, agora: () => Dat
       req.session.autenticadoEm = autenticadoEm;
       req.session.cookie.maxAge = minutos * 60_000;
       await new Promise<void>((ok, ko) => req.session.save((e) => (e ? ko(e) : ok())));
+      await registarAcesso(db, { utilizadorId: perfil.id, acao: 'login_ok', ip: req.ip });
       const sessao: SessaoAD = { perfil, autenticadoEm, metodoAuth, dominio: config.dominioAD };
       res.json(sessao);
     } catch (e) {
@@ -40,19 +43,11 @@ export function rotasSessao(db: Db, autenticador: Autenticador, agora: () => Dat
     }
   });
 
-  r.get('/sessao', exigirSessao, async (req, res, next) => {
+  r.get('/sessao', exigirSessao(db), async (req, res, next) => {
     try {
       const config = await lerConfigIT(db);
-      const conta = await carregarPerfilPorId(db, req.session.utilizadorId!);
-      const perfil = conta ? aplicarRBAC((({ versao: _v, ...p }) => p)(conta), config) : null;
-      if (!perfil) {
-        await new Promise<void>((ok) => req.session.destroy(() => ok()));
-        res.clearCookie(NOME_COOKIE);
-        res.status(401).json({ erro: 'sessao_expirada' });
-        return;
-      }
       const sessao: SessaoAD = {
-        perfil,
+        perfil: req.perfil!,
         autenticadoEm: req.session.autenticadoEm!,
         metodoAuth: req.session.metodoAuth!,
         dominio: config.dominioAD,
@@ -63,12 +58,18 @@ export function rotasSessao(db: Db, autenticador: Autenticador, agora: () => Dat
     }
   });
 
-  r.delete('/sessao', (req, res, next) => {
-    req.session.destroy((e) => {
-      if (e) return next(e);
-      res.clearCookie(NOME_COOKIE);
-      res.status(204).end();
-    });
+  r.delete('/sessao', async (req, res, next) => {
+    try {
+      const id = req.session.utilizadorId;
+      if (id) await registarAcesso(db, { utilizadorId: id, acao: 'logout', ip: req.ip });
+      req.session.destroy((e) => {
+        if (e) return next(e);
+        res.clearCookie(NOME_COOKIE);
+        res.status(204).end();
+      });
+    } catch (e) {
+      next(e);
+    }
   });
 
   return r;

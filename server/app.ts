@@ -21,7 +21,17 @@ export interface DepsApp {
 export function criarApp({ db, pool, config, agora = () => new Date(), registo = (m) => console.warn(m) }: DepsApp): express.Express {
   const app = express();
   app.disable('x-powered-by');
+  if (config.trustProxy !== false) app.set('trust proxy', config.trustProxy);
   app.use(express.json({ limit: '1mb' }));
+  // Sonda de saúde (Docker/monitorização): pública e sem sessão, por isso fica antes do middleware de sessão.
+  app.get('/api/saude', async (_req, res) => {
+    try {
+      await pool.query('select 1');
+      res.json({ ok: true });
+    } catch {
+      res.status(503).json({ ok: false });
+    }
+  });
   app.use('/api', criarMiddlewareSessao(pool, config));
   const api = express.Router();
   api.use(rotasSessao(db, criarAutenticador(config, db), agora, registo));

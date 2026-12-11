@@ -7,12 +7,23 @@ export interface Config {
   modoDemo: boolean;
   seedDemo: boolean;
   cookieSecure: boolean;
+  /** Valor para `app.set('trust proxy', …)`; `false` = não confiar em cabeçalhos X-Forwarded-*. */
+  trustProxy: boolean | number | string;
   nodeEnv: string;
 }
 
 const SEGREDO_DEV = 'segredo-de-desenvolvimento-nao-usar-em-producao';
 
 const verdadeiro = (v: string | undefined): boolean => v?.trim().toLowerCase() === 'true';
+
+/** `TRUST_PROXY`: vazio/`false` → false; `true` → true; inteiro (nº de proxies) → número; outro valor (`loopback`, CIDR…) → texto. */
+export function lerTrustProxy(valor: string | undefined): boolean | number | string {
+  const v = valor?.trim() ?? '';
+  if (v === '' || v.toLowerCase() === 'false') return false;
+  if (v.toLowerCase() === 'true') return true;
+  if (/^\d+$/.test(v)) return Number(v);
+  return v;
+}
 
 export function lerConfig(env: NodeJS.ProcessEnv): Config {
   const databaseUrl = env.DATABASE_URL;
@@ -38,6 +49,7 @@ export function lerConfig(env: NodeJS.ProcessEnv): Config {
     modoDemo,
     seedDemo: verdadeiro(env.SEED_DEMO),
     cookieSecure: verdadeiro(env.COOKIE_SECURE),
+    trustProxy: lerTrustProxy(env.TRUST_PROXY),
     nodeEnv,
   };
 }

@@ -1,0 +1,118 @@
+# UHD Amadora-Sintra
+
+Aplicação do piloto de Unidade de Hospitalização Domiciliária (UHD) da ULS Amadora/Sintra: React no browser, API Express e PostgreSQL.
+
+## Requisitos
+
+- Docker e Docker Compose (v2) no servidor.
+- Para desenvolvimento local: Node 22 e npm.
+
+## Instalação
+
+```bash
+cp .env.example .env
+# editar .env e definir SESSION_SECRET (mínimo 32 caracteres), por exemplo:
+openssl rand -hex 32
+docker compose up -d --build
+```
+
+A aplicação fica em `http://<servidor>:3000` (porta alterável com `APP_PORT` no `.env`). As migrações da base de dados correm sozinhas no arranque; com `SEED_DEMO=true` a base vazia é preenchida com os dados de demonstração.
+
+Verificar o estado: `docker compose ps` (o serviço `app` fica `healthy`) ou `curl http://localhost:3000/api/saude` (devolve `{"ok":true}`).
+
+### Variáveis de ambiente (serviço `app`)
+
+| Variável | Notas |
+| --- | --- |
+| `SESSION_SECRET` | Obrigatória, mínimo 32 caracteres aleatórios. |
+| `POSTGRES_PASSWORD` | Palavra-passe do PostgreSQL do contentor (por omissão `uhd`). **Alterar antes do primeiro arranque**; evitar `@ : / ? #`. |
+| `COOKIE_SECURE` | `false` por omissão (HTTP). Passar a `true` assim que a aplicação for servida por HTTPS; com `true` o browser não envia o cookie de sessão por HTTP. |
+| `TRUST_PROXY` | Vazio por omissão. Atrás de um proxy inverso do hospital, defina `1` (um proxy) ou `loopback`; sem isto o IP registado na auditoria é o do proxy e `COOKIE_SECURE=true` não funciona. O proxy tem de enviar `X-Forwarded-For` e `X-Forwarded-Proto`. |
+| `APP_PORT`, `DB_PORT` | Portas publicadas no servidor (3000 e 5433). |
+
+`AUTH_MODO=piloto`, `MODO_DEMO=true` e `SEED_DEMO=true` estão fixos no `docker-compose.yml` (ver "Antes de usar com dados reais").
+
+A porta da base de dados está publicada apenas em `127.0.0.1` (para `psql`/`pg_dump` no próprio servidor). Em produção pode remover-se o mapeamento `ports` do serviço `db`: a aplicação usa a rede interna do Compose.
+
+## Usar um PostgreSQL do hospital
+
+Em vez do contentor `db`, defina `DATABASE_URL` (ex.: `postgres://utilizador:palavra@servidor:5432/uhd`) no serviço `app` do `docker-compose.yml`, remova o `depends_on` para `db` e arranque só a aplicação:
+
+```bash
+docker compose up -d --build app
+```
+
+A base tem de existir e o utilizador precisa de permissão para criar tabelas (as migrações são automáticas).
+
+## Atualização
+
+```bash
+git pull && docker compose up -d --build
+```
+
+As migrações pendentes são aplicadas no arranque; os dados mantêm-se no volume `uhd-pgdata`.
+
+## Cópia de segurança e restauro
+
+```bash
+docker compose exec -T db pg_dump -U uhd -Fc uhd > uhd_AAAAMMDD.dump
+```
+
+Restauro (para a base existente, substituindo o conteúdo):
+
+```bash
+docker compose stop app
+docker compose exec -T db pg_restore -U uhd -d uhd --clean --if-exists < uhd_AAAAMMDD.dump
+docker compose start app
+```
+
+Agende a cópia (cron/tarefa agendada) e guarde os ficheiros fora do servidor.
+
+## Exportar dados dos formulários
+
+Os dados das avaliações e das monitorizações estão disponíveis nas vistas `v_avaliacoes_uhd` e `v_monitorizacoes`. Exemplo de exportação para CSV:
+
+```bash
+docker compose exec -T db psql -U uhd -d uhd \
+  -c "\copy (select * from v_avaliacoes_uhd) to stdout csv header" > avaliacoes.csv
+```
+
+Em `psql` interativo: `\copy (select * from v_avaliacoes_uhd) to 'avaliacoes.csv' csv header`. O mesmo para `v_monitorizacoes`.
+
+## Desenvolvimento local
+
+```bash
+cp .env.example .env          # SESSION_SECRET pode ficar vazio em desenvolvimento
+docker compose up -d db       # PostgreSQL em localhost:5433
+npm ci
+npm run dev:server            # API (porta 3001 segundo o .env)
+npm run dev                   # frontend Vite em http://localhost:3000
+npm test                      # testes (usam TEST_DATABASE_URL)
+npx tsc --noEmit              # verificação de tipos
+```
+
+Migrações novas: alterar o esquema em `server/db/esquema/` e correr `npm run db:gerar`.
+
+## Utilizadores de demonstração
+
+Com `AUTH_MODO=piloto` o utilizador é identificado por nº mecanográfico, nome de utilizador ou email, e **aceita qualquer palavra-passe com 4 ou mais caracteres**.
+
+| Perfil | Nome | Nº mecanográfico | Utilizador |
+| --- | --- | --- | --- |
+| Enfermagem | Enf.ª Sofia Antunes | `41820` | `sofia.antunes` |
+| Medicina | Dr. Tiago Mendes | `30914` | `tiago.mendes` |
+| Direção clínica | Dra. Helena Vasconcelos | `21405` | `helena.vasconcelos` |
+| Informática (backoffice) | Eng. Rui Cardoso | `50211` | `rui.cardoso` |
+
+As ações "Repor dados do piloto", "Ingerir HL7" e "Simular regresso SU" só existem com `MODO_DEMO=true` (repor só para Informática).
+
+## Antes de usar com dados reais
+
+O modo piloto **não valida palavras-passe**. Antes de introduzir dados de doentes:
+
+- [ ] Autenticação real por Active Directory implementada e `AUTH_MODO` alterado (pendente; o piloto não serve para dados reais).
+- [ ] `MODO_DEMO=false` e `SEED_DEMO=false` no `docker-compose.yml`.
+- [ ] `SESSION_SECRET` e `POSTGRES_PASSWORD` fortes e únicos; `.env` fora do controlo de versões e com acesso restrito.
+- [ ] HTTPS no proxy inverso, com `COOKIE_SECURE=true` e `TRUST_PROXY` definido.
+- [ ] Porta da base de dados não exposta (remover o mapeamento `ports` do `db`).
+- [ ] Cópias de segurança agendadas e restauro testado.

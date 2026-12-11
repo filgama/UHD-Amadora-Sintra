@@ -21,4 +21,13 @@ describe('lerConfig', () => {
     assert.throws(() => lerConfig({ ...prod, AUTH_MODO: 'piloto', MODO_DEMO: 'false' }), /MODO_DEMO/);
     assert.equal(lerConfig({ ...prod, MODO_DEMO: 'true' }).authModo, 'piloto');
   });
+
+  it('TRUST_PROXY: desligado por omissão; aceita booleano, número e texto', () => {
+    assert.equal(lerConfig(base).trustProxy, false);
+    assert.equal(lerConfig({ ...base, TRUST_PROXY: '' }).trustProxy, false);
+    assert.equal(lerConfig({ ...base, TRUST_PROXY: 'false' }).trustProxy, false);
+    assert.equal(lerConfig({ ...base, TRUST_PROXY: 'true' }).trustProxy, true);
+    assert.equal(lerConfig({ ...base, TRUST_PROXY: '1' }).trustProxy, 1);
+    assert.equal(lerConfig({ ...base, TRUST_PROXY: 'loopback' }).trustProxy, 'loopback');
+  });
 });

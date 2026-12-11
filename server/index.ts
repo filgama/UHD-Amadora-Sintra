@@ -12,9 +12,32 @@ async function main(): Promise<void> {
   const db = criarDb(pool);
   if (config.seedDemo) await seedDemoSeVazia(db, new Date());
   const app = criarApp({ db, pool, config });
-  app.listen(config.port, () => {
+  const servidor = app.listen(config.port, () => {
     console.log(`UHD API a ouvir na porta ${config.port} (modo demo: ${config.modoDemo ? 'sim' : 'não'})`);
   });
+  let aTerminar = false;
+  const terminar = (sinal: string): void => {
+    if (aTerminar) return;
+    aTerminar = true;
+    console.log(`${sinal} recebido: a terminar...`);
+    servidor.close((e) => {
+      if (e) console.error('Erro ao fechar o servidor HTTP:', e.message);
+      pool.end().then(
+        () => {
+          console.log('Terminado com sucesso.');
+          process.exit(0);
+        },
+        (err) => {
+          console.error('Erro ao fechar o pool:', err instanceof Error ? err.message : err);
+          process.exit(1);
+        },
+      );
+    });
+    servidor.closeIdleConnections();
+    setTimeout(() => process.exit(1), 10_000).unref();
+  };
+  process.on('SIGTERM', () => terminar('SIGTERM'));
+  process.on('SIGINT', () => terminar('SIGINT'));
 }
 
 main().catch((e) => {

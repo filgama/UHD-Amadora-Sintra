@@ -5,3 +5,5 @@ export * from './configuracao';
 export * from './equipas';
 export * from './doentes';
 export * from './candidatos';
+export * from './episodios';
+export * from './sinaisVitais';

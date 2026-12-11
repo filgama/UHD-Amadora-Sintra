@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Tx } from '../../db/cliente';
 import {
   candidatoProcedimentos,
@@ -7,28 +7,15 @@ import {
   doentes,
   mensagensHl7,
   moradasInternamento,
-  sinaisVitais,
 } from '../../db/esquema';
-import type { CandidatoSU, SinaisVitais, TipoProcedimento } from '../../../src/types/uhd';
+import type { CandidatoSU, TipoProcedimento } from '../../../src/types/uhd';
 import { ConflitoVersaoError, type ContextoGravacao } from '../erros';
 import { garantirDoente, idadeEm } from './doentes';
+import { apagarMorada, atualizarMorada, inserirMorada, moradaDeLinha } from './moradas';
+import { inserirSinais, sinaisDiferem, ultimosSinaisCandidatos } from './sinaisVitais';
 
 /** `time` do Postgres devolve "08:00:00"; o domínio usa "HH:MM". */
 const hhmm = (t: string) => t.slice(0, 5);
-
-function linhaMorada(c: CandidatoSU) {
-  const m = c.moradaInternamento;
-  return {
-    texto: m.texto,
-    codigoPostal: m.codigoPostal,
-    freguesia: m.freguesia,
-    concelho: m.concelho,
-    lat: m.coords.lat,
-    lon: m.coords.lon,
-    confiancaGeocoder: m.confiancaGeocoder,
-    pinConfirmadoManualmente: m.pinConfirmadoManualmente,
-  };
-}
 
 function linhaCandidato(c: CandidatoSU, doenteId: string) {
   return {
@@ -64,26 +51,12 @@ export async function carregarCandidatos(tx: Tx, agora: Date): Promise<Candidato
     tx.select().from(candidatoProcedimentos).where(inArray(candidatoProcedimentos.candidatoId, ids)).orderBy(asc(candidatoProcedimentos.ordem)),
     tx.select().from(candidatoValidacoesPersonalizadas).where(inArray(candidatoValidacoesPersonalizadas.candidatoId, ids)).orderBy(asc(candidatoValidacoesPersonalizadas.ordem)),
     tx.select().from(mensagensHl7).where(inArray(mensagensHl7.candidatoId, ids)),
-    tx
-      .selectDistinctOn([sinaisVitais.candidatoId])
-      .from(sinaisVitais)
-      .where(inArray(sinaisVitais.candidatoId, ids))
-      .orderBy(sinaisVitais.candidatoId, desc(sinaisVitais.registadoEm), desc(sinaisVitais.ordemInsercao)),
+    ultimosSinaisCandidatos(tx, ids),
   ]);
   return linhas.map(({ c, d, m }) => {
     const msg = hl7.find((h) => h.candidatoId === c.id);
-    const s = sinais.find((x) => x.candidatoId === c.id);
-    if (!msg || !s) throw new Error(`Candidato ${c.id} sem mensagem HL7 ou sinais vitais.`);
-    const sv: SinaisVitais = {
-      pas: s.pas,
-      pad: s.pad,
-      fc: s.fc,
-      spo2: s.spo2,
-      temp: s.temp,
-      ...(s.lactato !== null && { lactato: s.lactato }),
-      ...(s.pcr !== null && { pcr: s.pcr }),
-      registadoEm: s.registadoEmRotulo,
-    };
+    const sv = sinais.get(c.id);
+    if (!msg || !sv) throw new Error(`Candidato ${c.id} sem mensagem HL7 ou sinais vitais.`);
     const personalizadas = valids.filter((v) => v.candidatoId === c.id);
     const candidato: CandidatoSU = {
       versao: c.versao,
@@ -97,15 +70,7 @@ export async function carregarCandidatos(tx: Tx, agora: Date): Promise<Candidato
       ...(c.criterioExclusaoAbsoluta !== null && { criterioExclusaoAbsoluta: c.criterioExclusaoAbsoluta }),
       sinaisVitais: sv,
       moradaFiscalHL7: d.moradaFiscalHl7,
-      moradaInternamento: {
-        texto: m.texto,
-        codigoPostal: m.codigoPostal,
-        freguesia: m.freguesia,
-        concelho: m.concelho,
-        coords: { lat: m.lat, lon: m.lon },
-        confiancaGeocoder: m.confiancaGeocoder,
-        pinConfirmadoManualmente: m.pinConfirmadoManualmente,
-      },
+      moradaInternamento: moradaDeLinha(m),
       procedimentosPrevistos: procs.filter((p) => p.candidatoId === c.id).map((p) => p.procedimento as TipoProcedimento),
       janelaHorariaSugerida: { inicio: hhmm(c.janelaInicio), fim: hhmm(c.janelaFim) },
       competenciaNecessaria: c.competenciaNecessaria,
@@ -128,22 +93,6 @@ export async function carregarCandidatos(tx: Tx, agora: Date): Promise<Candidato
       },
     };
     return candidato;
-  });
-}
-
-async function inserirSinais(tx: Tx, doenteId: string, candidatoId: string, s: SinaisVitais, agora: Date) {
-  await tx.insert(sinaisVitais).values({
-    doenteId,
-    candidatoId,
-    pas: s.pas,
-    pad: s.pad,
-    fc: s.fc,
-    spo2: s.spo2,
-    temp: s.temp,
-    lactato: s.lactato ?? null,
-    pcr: s.pcr ?? null,
-    registadoEmRotulo: s.registadoEm,
-    registadoEm: agora,
   });
 }
 
@@ -171,14 +120,6 @@ async function reescreverFilhos(tx: Tx, c: CandidatoSU) {
   });
 }
 
-function sinaisDiferem(a: SinaisVitais, b: SinaisVitais): boolean {
-  return (
-    a.pas !== b.pas || a.pad !== b.pad || a.fc !== b.fc || a.spo2 !== b.spo2 || a.temp !== b.temp ||
-    (a.lactato ?? null) !== (b.lactato ?? null) || (a.pcr ?? null) !== (b.pcr ?? null) ||
-    a.registadoEm !== b.registadoEm
-  );
-}
-
 function dadosDoente(c: CandidatoSU) {
   return { processo: c.processo, nome: c.nome, idade: c.idade, sexo: c.sexo, moradaFiscalHL7: c.moradaFiscalHL7 };
 }
@@ -192,15 +133,15 @@ export async function gravarCandidato(
   if (!depois) {
     if (!antes) return;
     const [apagado] = await tx.delete(candidatosSu).where(eq(candidatosSu.id, antes.id)).returning({ moradaId: candidatosSu.moradaId });
-    if (apagado) await tx.delete(moradasInternamento).where(eq(moradasInternamento.id, apagado.moradaId)); // filhos em cascata; sinais vitais ficam (candidato_id = null)
+    if (apagado) await apagarMorada(tx, apagado.moradaId); // filhos em cascata; sinais vitais ficam (candidato_id = null)
     return;
   }
   if (!antes) {
     const doenteId = await garantirDoente(tx, dadosDoente(depois), ctx.agora);
-    const [morada] = await tx.insert(moradasInternamento).values(linhaMorada(depois)).returning({ id: moradasInternamento.id });
+    const moradaId = await inserirMorada(tx, depois.moradaInternamento);
     await tx.insert(candidatosSu).values({
       id: depois.id,
-      moradaId: morada.id,
+      moradaId,
       ...linhaCandidato(depois, doenteId),
       criadoEm: ctx.agora,
       atualizadoEm: ctx.agora,
@@ -208,7 +149,7 @@ export async function gravarCandidato(
       atualizadoPor: ctx.utilizadorId,
     });
     await reescreverFilhos(tx, depois);
-    await inserirSinais(tx, doenteId, depois.id, depois.sinaisVitais, ctx.agora);
+    await inserirSinais(tx, doenteId, { candidatoId: depois.id }, depois.sinaisVitais, ctx.agora);
     return;
   }
   if (antes.versao === undefined) {
@@ -226,9 +167,9 @@ export async function gravarCandidato(
     .where(and(eq(candidatosSu.id, antes.id), eq(candidatosSu.versao, antes.versao)))
     .returning({ moradaId: candidatosSu.moradaId });
   if (atualizadas.length === 0) throw new ConflitoVersaoError('candidatos_su', antes.id);
-  await tx.update(moradasInternamento).set(linhaMorada(depois)).where(eq(moradasInternamento.id, atualizadas[0].moradaId));
+  await atualizarMorada(tx, atualizadas[0].moradaId, depois.moradaInternamento);
   await reescreverFilhos(tx, { ...depois, id: antes.id });
   if (sinaisDiferem(antes.sinaisVitais, depois.sinaisVitais)) {
-    await inserirSinais(tx, doenteId, antes.id, depois.sinaisVitais, ctx.agora);
+    await inserirSinais(tx, doenteId, { candidatoId: antes.id }, depois.sinaisVitais, ctx.agora);
   }
 }

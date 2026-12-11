@@ -129,6 +129,7 @@ export const guardarConfiguracaoIT: DefinicaoComando<EntradaConfigIT> = {
   entrada: configSchema as unknown as Entrada<EntradaConfigIT>,
   tipo: 'edicao_registo',
   permitido: (perfil) => podeAcederBackofficeIT(perfil),
+  versaoAtual: (estado) => estado.configuracaoIT.versao,
   executar(estado, entrada, ctx) {
     const erro = validarConfiguracaoIT(entrada);
     if (erro) throw new ErroComando('invalido', erro);

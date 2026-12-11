@@ -105,6 +105,7 @@ export const atualizarCandidato: DefinicaoComando<CandidatoSU & { versao: number
   entrada: candidatoVersionadoSchema,
   tipo: 'edicao_registo',
   permitido: (perfil) => permitirClinico(perfil),
+  versaoAtual: (estado, { id }) => estado.candidatos.find((c) => c.id === id)?.versao,
   executar(estado, atualizado) {
     return {
       estado: {

@@ -5,6 +5,7 @@ import { criarAutenticador } from './auth/autenticador';
 import { criarMiddlewareSessao, exigirSessao } from './auth/sessao';
 import type { Config } from './config';
 import type { Db } from './db/cliente';
+import { rotasComandos } from './http/comandos';
 import { rotasEstado } from './http/estado';
 import { rotasSessao } from './http/sessao';
 
@@ -27,6 +28,7 @@ export function criarApp({ db, pool, config, agora = () => new Date(), registo =
   // Por omissão tudo o que vem a seguir exige sessão válida: rotas públicas têm de ser montadas antes desta linha.
   api.use(exigirSessao(db));
   api.use(rotasEstado(db, agora));
+  api.use(rotasComandos(db, agora, config.modoDemo, registo));
   api.use((_req, res) => {
     res.status(404).json({ erro: 'nao_encontrado' });
   });

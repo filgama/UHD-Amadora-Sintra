@@ -1,0 +1,313 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, describe, it } from 'node:test';
+import { eq } from 'drizzle-orm';
+import type { EstadoDominio } from '../../shared/estado';
+import { COMANDOS } from '../../src/dominio/comandos';
+import { avaliarCandidatoDGS, POLITICA_DGS_BASE } from '../../src/engine/dgsRules';
+import { PERFIS_PILOTO } from '../../src/engine/policyPermissions';
+import { gerarRascunhoAvaliacaoUHD } from '../../src/engine/uhdAssessment';
+import type { CandidatoSU } from '../../src/types/uhd';
+import { auditoriaAcessos, comandosProcessados } from '../db/esquema';
+import { estadoSeedDemo } from '../estado/seed';
+import { iniciarServidorTeste, type ServidorTeste } from './testeApp';
+
+type Pedir = (caminho: string, init?: RequestInit & { json?: unknown }) => Promise<Response>;
+
+/** Cliente com o seu próprio cookie de sessão (vários utilizadores no mesmo servidor). */
+async function cliente(s: ServidorTeste, identificador: string): Promise<Pedir> {
+  let cookie = '';
+  const pedir: Pedir = async (caminho, { json, ...init } = {}) => {
+    const headers = new Headers(init.headers);
+    if (cookie) headers.set('cookie', cookie);
+    if (json !== undefined) headers.set('content-type', 'application/json');
+    const r = await fetch(s.url + caminho, { ...init, headers, body: json !== undefined ? JSON.stringify(json) : init.body });
+    const sc = r.headers.get('set-cookie');
+    if (sc) cookie = sc.split(';')[0]!;
+    return r;
+  };
+  const r = await pedir('/api/sessao', { method: 'POST', json: { identificador, palavraPasse: 'abcd' } });
+  assert.equal(r.status, 200);
+  return pedir;
+}
+
+const comando = (pedir: Pedir, nome: string, entrada: unknown, idComando: string = randomUUID()) =>
+  pedir(`/api/comandos/${nome}`, { method: 'POST', json: { idComando, entrada } });
+
+const baseTerreno = () => ({ registadoEm: new Date().toISOString(), estadoRede: '4g_rua', modoAviao: false });
+const vitais = (fc: number, pas = 120) => ({ pas, pad: 70, fc, spo2: 97, temp: 36.8, registadoEm: 'Agora' });
+
+describe('POST /api/comandos/:nome', () => {
+  let s: ServidorTeste;
+  let enf: Pedir;
+  let it_: Pedir;
+  const contar = async (tabela: string) => (await s.base.pool.query(`select count(*)::int n from ${tabela}`)).rows[0].n as number;
+  const estadoAtual = async (pedir: Pedir) => (await (await pedir('/api/estado')).json()) as EstadoDominio;
+
+  before(async () => {
+    s = await iniciarServidorTeste();
+    enf = await cliente(s, '41820');
+    it_ = await cliente(s, '50211');
+  });
+  after(async () => {
+    await s.terminar();
+  });
+
+  it('todos os comandos edicao_registo declaram versaoAtual', () => {
+    for (const c of Object.values(COMANDOS)) {
+      if (c.tipo === 'edicao_registo') assert.equal(typeof c.versaoAtual, 'function', c.nome);
+    }
+  });
+
+  it('sem sessão devolve 401', async () => {
+    const r = await fetch(`${s.url}/api/comandos/registarSinaisVitais`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ idComando: randomUUID(), entrada: {} }),
+    });
+    assert.equal(r.status, 401);
+  });
+
+  it('registarSinaisVitais como enfermeiro → 200, estado devolvido, GET /api/estado mostra os sinais e audita', async () => {
+    const antes = await contar('sinais_vitais');
+    const r = await comando(enf, 'registarSinaisVitais', { ...baseTerreno(), episodioId: 'ep-3', vitais: vitais(77) });
+    assert.equal(r.status, 200);
+    const corpo = await r.json();
+    assert.equal(corpo.estado.episodios.find((e: { id: string }) => e.id === 'ep-3').sinaisVitaisAtuais.fc, 77);
+    const estado = await estadoAtual(enf);
+    assert.equal(estado.episodios.find((e) => e.id === 'ep-3')!.sinaisVitaisAtuais.fc, 77);
+    assert.equal(await contar('sinais_vitais'), antes + 1);
+    const audit = await s.base.db.select().from(auditoriaAcessos).where(eq(auditoriaAcessos.acao, 'comando:registarSinaisVitais'));
+    assert.ok(audit.some((l) => l.entidadeId === 'ep-3' && l.utilizadorId === 'usr-enf'));
+  });
+
+  it('mesmo idComando repetido → 200 e só 1 linha nova em sinais_vitais', async () => {
+    const id = randomUUID();
+    const entrada = { ...baseTerreno(), episodioId: 'ep-4', vitais: vitais(81) };
+    const antes = await contar('sinais_vitais');
+    const eventosAntes = await contar('eventos_clinicos');
+    const r1 = await comando(enf, 'registarSinaisVitais', entrada, id);
+    const r2 = await comando(enf, 'registarSinaisVitais', entrada, id);
+    assert.equal(r1.status, 200);
+    assert.equal(r2.status, 200);
+    const corpo2 = await r2.json();
+    assert.equal(corpo2.estado.episodios.find((e: { id: string }) => e.id === 'ep-4').sinaisVitaisAtuais.fc, 81);
+    assert.equal(await contar('sinais_vitais'), antes + 1);
+    // Os sinais repetidos não geram linha nova por si; o evento clínico prova que não houve reexecução.
+    assert.equal(await contar('eventos_clinicos'), eventosAntes + 1);
+  });
+
+  it('mesmo idComando enviado em simultâneo → exatamente uma execução', async () => {
+    const id = randomUUID();
+    const entrada = { ...baseTerreno(), episodioId: 'ep-6', vitais: vitais(83) };
+    const sinaisAntes = await contar('sinais_vitais');
+    const eventosAntes = await contar('eventos_clinicos');
+    const rs = await Promise.all([1, 2, 3].map(() => comando(enf, 'registarSinaisVitais', entrada, id)));
+    assert.deepEqual(rs.map((r) => r.status), [200, 200, 200]);
+    assert.equal(await contar('sinais_vitais'), sinaisAntes + 1);
+    assert.equal(await contar('eventos_clinicos'), eventosAntes + 1);
+    const linhas = await s.base.db.select().from(comandosProcessados).where(eq(comandosProcessados.idComando, id));
+    assert.equal(linhas.length, 1);
+    assert.equal(linhas[0]!.utilizadorId, 'usr-enf');
+    assert.equal(linhas[0]!.nome, 'registarSinaisVitais');
+  });
+
+  it('idComando de outro utilizador → 409 sem executar', async () => {
+    const med = await cliente(s, '30914');
+    const id = randomUUID();
+    assert.equal((await comando(enf, 'registarSinaisVitais', { ...baseTerreno(), episodioId: 'ep-3', vitais: vitais(70) }, id)).status, 200);
+    const antes = await contar('sinais_vitais');
+    const r = await comando(med, 'registarSinaisVitais', { ...baseTerreno(), episodioId: 'ep-3', vitais: vitais(71) }, id);
+    assert.equal(r.status, 409);
+    assert.deepEqual(await r.json(), { erro: 'id_comando_reutilizado' });
+    assert.equal(await contar('sinais_vitais'), antes);
+  });
+
+  it('perfil informatica_it a registarSinaisVitais → 403, nada gravado', async () => {
+    const antes = await contar('sinais_vitais');
+    const r = await comando(it_, 'registarSinaisVitais', { ...baseTerreno(), episodioId: 'ep-3', vitais: vitais(90) });
+    assert.equal(r.status, 403);
+    assert.deepEqual(await r.json(), { erro: 'proibido' });
+    assert.equal(await contar('sinais_vitais'), antes);
+    assert.equal(await contar('comandos_processados where utilizador_id = \'usr-it\''), 0);
+  });
+
+  it('comando desconhecido → 404 (incluindo nomes do protótipo)', async () => {
+    for (const nome of ['naoExiste', 'toString', '__proto__']) {
+      const r = await comando(enf, nome, {});
+      assert.equal(r.status, 404, nome);
+      assert.deepEqual(await r.json(), { erro: 'comando_desconhecido' });
+    }
+  });
+
+  it('entrada inválida (zod) → 400 com detalhes; idComando não-uuid → 400', async () => {
+    const r = await comando(enf, 'registarSinaisVitais', { episodioId: 'ep-3' });
+    assert.equal(r.status, 400);
+    const corpo = await r.json();
+    assert.equal(corpo.erro, 'pedido_invalido');
+    assert.ok(Array.isArray(corpo.detalhes) && corpo.detalhes.length > 0);
+    assert.ok(!JSON.stringify(corpo).includes('stack'));
+    const r2 = await comando(enf, 'registarSinaisVitais', { ...baseTerreno(), episodioId: 'ep-3', vitais: vitais(70) }, 'abc');
+    assert.equal(r2.status, 400);
+    assert.equal((await r2.json()).erro, 'pedido_invalido');
+  });
+
+  it('ErroComando nao_encontrado → 404 com mensagem', async () => {
+    const r = await comando(enf, 'registarCheckIn', { ...baseTerreno(), episodioId: 'ep-nao-existe', modo: 'gps_geofence', distanciaMetros: 10 });
+    assert.equal(r.status, 404);
+    const corpo = await r.json();
+    assert.equal(corpo.erro, 'nao_encontrado');
+    assert.match(corpo.mensagem, /não encontrado/);
+  });
+
+  it('violação de CHECK do PostgreSQL → 400, nada gravado', async () => {
+    // O zod aceita pas ≥ 0; a base exige 40–300 (sinais_vitais_pas).
+    const antes = await contar('sinais_vitais');
+    const eventosAntes = await contar('eventos_clinicos');
+    const r = await comando(enf, 'registarSinaisVitais', { ...baseTerreno(), episodioId: 'ep-3', vitais: vitais(70, 30) });
+    assert.equal(r.status, 400);
+    assert.deepEqual(await r.json(), { erro: 'restricao_violada' });
+    assert.equal(await contar('sinais_vitais'), antes);
+    assert.equal(await contar('eventos_clinicos'), eventosAntes);
+  });
+
+  // O brief pedia "sem data de transferência", mas o domínio trata essa data como opcional (validarRascunhoAvaliacaoUHD
+  // não a exige; App.tsx grava `|| undefined` e o histórico mostra "Hoje"). Usa-se um campo que o domínio exige.
+  it('submeterAvaliacaoUHD com admissão "sim" e sem condições de habitabilidade → 400 (ErroComando invalido)', async () => {
+    const estado = await estadoAtual(enf);
+    const c = estado.candidatos.find((x) => x.estadoTriagem === 'pendente') as CandidatoSU;
+    assert.ok(c);
+    const base = gerarRascunhoAvaliacaoUHD({
+      candidato: c,
+      decisaoDGS: avaliarCandidatoDGS(c, POLITICA_DGS_BASE),
+      perfilAtivo: PERFIS_PILOTO[1],
+    } as never);
+    const rascunho = {
+      ...base,
+      tipoAvaliacao: 'primeira_avaliacao',
+      admissaoUHD: 'sim',
+      dataConsentimentoInformado: '2026-12-11',
+      contactoDoente: '912345678',
+      cuidadorNaoAplicavelAutonomo: true,
+      condicoesHabitabilidade: '',
+      ruaAvTravessa: 'Rua Teste',
+      numeroAndar: '12 2º Esq',
+      freguesiaLocalidadeCP: 'Amadora, 2700-001',
+      terapeuticaDisponivel: 'sim',
+      mcdtsProgramados: 'sim',
+      articulacaoOutrasEspecialidades: 'sim',
+      dispositivosMedicosDisponiveis: 'sim',
+      estabilidadeClinica: 'sim',
+      dataTransferenciaPrevista: '2026-12-12',
+      tipoTransporte: 'ambulancia_sentado',
+      motivosIncumprimento: [],
+    };
+    const antes = await contar('avaliacoes_uhd');
+    const r = await comando(enf, 'submeterAvaliacaoUHD', { candidatoId: c.id, rascunho });
+    assert.equal(r.status, 400);
+    const corpo = await r.json();
+    assert.equal(corpo.erro, 'invalido');
+    assert.match(corpo.mensagem, /habitabilidade/);
+    assert.equal(await contar('avaliacoes_uhd'), antes);
+  });
+
+  it('atualizarCandidato: versão atual → 200 com versao incrementada; versão antiga → 409', async () => {
+    const estado = await estadoAtual(enf);
+    const c = estado.candidatos[0]!;
+    const v = c.versao!;
+    const r = await comando(enf, 'atualizarCandidato', { ...c, notaTriagem: 'nota nova' });
+    assert.equal(r.status, 200);
+    const depois = (await r.json()).estado.candidatos.find((x: CandidatoSU) => x.id === c.id);
+    assert.equal(depois.versao, v + 1);
+    const antes = await contar('auditoria_acessos where acao = \'comando:atualizarCandidato\'');
+    const r2 = await comando(enf, 'atualizarCandidato', { ...c, versao: v, notaTriagem: 'outra' });
+    assert.equal(r2.status, 409);
+    assert.deepEqual(await r2.json(), { erro: 'conflito_versao' });
+    assert.equal(await contar('auditoria_acessos where acao = \'comando:atualizarCandidato\''), antes);
+  });
+
+  it('atualizarCandidato de candidato inexistente → 404', async () => {
+    const estado = await estadoAtual(enf);
+    const r = await comando(enf, 'atualizarCandidato', { ...estado.candidatos[0]!, id: 'cand-nao-existe' });
+    assert.equal(r.status, 404);
+  });
+
+  it('guardarConfiguracaoIT com versao diferente da guardada → 409', async () => {
+    const { configuracaoIT } = await estadoAtual(it_);
+    const r = await comando(it_, 'guardarConfiguracaoIT', { ...configuracaoIT, versao: configuracaoIT.versao! + 1 });
+    assert.equal(r.status, 409);
+    assert.deepEqual(await r.json(), { erro: 'conflito_versao' });
+    const ok = await comando(it_, 'guardarConfiguracaoIT', { ...configuracaoIT, versao: configuracaoIT.versao!, raioGeofenceMetros: 200 });
+    assert.equal(ok.status, 200);
+    const corpo = await ok.json();
+    assert.equal(corpo.estado.configuracaoIT.versao, configuracaoIT.versao! + 1);
+    assert.match(corpo.mensagem, /Configuração IT guardada/);
+  });
+
+  it('dois registarCheckIn em paralelo para episódios diferentes → ambos 200', async () => {
+    const rs = await Promise.all(
+      ['ep-1', 'ep-2'].map((episodioId) =>
+        comando(enf, 'registarCheckIn', { ...baseTerreno(), episodioId, modo: 'gps_geofence', distanciaMetros: 15 }),
+      ),
+    );
+    assert.deepEqual(rs.map((r) => r.status), [200, 200]);
+    const estado = await estadoAtual(enf);
+    for (const id of ['ep-1', 'ep-2']) assert.equal(estado.episodios.find((e) => e.id === id)!.checkInModo, 'gps_geofence');
+  });
+
+  it('intenções concorrentes sobre o mesmo episódio → repetidas após conflito de versão, todas 200', async () => {
+    // 3 pedidos: cada um só pode perder para os outros 2 commits, logo 3 tentativas chegam sempre.
+    const eventosAntes = await contar('eventos_clinicos');
+    const rs = await Promise.all(
+      [10, 20, 30].map((distanciaMetros) =>
+        comando(enf, 'registarCheckIn', { ...baseTerreno(), episodioId: 'ep-5', modo: 'manual_override', distanciaMetros }),
+      ),
+    );
+    assert.deepEqual(rs.map((r) => r.status), [200, 200, 200]);
+    assert.equal(await contar('eventos_clinicos'), eventosAntes + 3);
+  });
+
+  it('reporDadosPiloto com MODO_DEMO=false → 403', async () => {
+    const r = await comando(it_, 'reporDadosPiloto', {});
+    assert.equal(r.status, 403);
+  });
+
+  it('erros inesperados → 500 genérico, sem dados do pedido no registo', async () => {
+    s.motivos.length = 0;
+    await s.base.pool.query('alter table eventos_clinicos rename to eventos_clinicos_x');
+    try {
+      const r = await comando(enf, 'registarSinaisVitais', { ...baseTerreno(), episodioId: 'ep-3', vitais: vitais(66) });
+      assert.equal(r.status, 500);
+      assert.deepEqual(await r.json(), { erro: 'erro_interno' });
+    } finally {
+      await s.base.pool.query('alter table eventos_clinicos_x rename to eventos_clinicos');
+    }
+    assert.equal(s.motivos.length, 1);
+    assert.ok(!s.motivos[0]!.includes('ep-3'));
+  });
+});
+
+describe('POST /api/comandos/reporDadosPiloto com MODO_DEMO=true', () => {
+  let s: ServidorTeste;
+  before(async () => {
+    s = await iniciarServidorTeste({ modoDemo: true });
+  });
+  after(async () => {
+    await s.terminar();
+  });
+
+  it('informatica_it repõe o seed e recebe o estado reposto', async () => {
+    const enf = await cliente(s, '41820');
+    const it_ = await cliente(s, '50211');
+    assert.equal((await comando(enf, 'registarSinaisVitais', { ...baseTerreno(), episodioId: 'ep-3', vitais: vitais(77) })).status, 200);
+    assert.equal((await comando(enf, 'reporDadosPiloto', {})).status, 403);
+    const r = await comando(it_, 'reporDadosPiloto', {});
+    assert.equal(r.status, 200);
+    const corpo = await r.json();
+    const seed = estadoSeedDemo();
+    assert.equal(corpo.estado.eventosLog.length, seed.eventosLog.length);
+    assert.equal(corpo.dados.reposicaoTotal, true);
+    assert.equal(corpo.estado.episodios.find((e: { id: string }) => e.id === 'ep-3').sinaisVitaisAtuais.fc, seed.episodios.find((e) => e.id === 'ep-3')!.sinaisVitaisAtuais.fc);
+    assert.ok(corpo.estado.episodios.every((e: { versao?: number }) => typeof e.versao === 'number'));
+  });
+});

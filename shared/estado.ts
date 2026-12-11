@@ -54,6 +54,11 @@ export interface DefinicaoComando<I, D = unknown> {
   /** edicao_registo exige `versao` na entrada. */
   tipo: 'intencao' | 'edicao_registo';
   permitido(perfil: PerfilUtilizador, ctx: ContextoComando): boolean;
+  /**
+   * Obrigatório em `edicao_registo`: versão guardada do registo que a entrada edita (`undefined` se não existe).
+   * O servidor compara-a com `entrada.versao` antes de executar (diferente → 409 `conflito_versao`).
+   */
+  versaoAtual?(estado: EstadoDominio, entrada: I): number | undefined;
   executar(estado: EstadoDominio, entrada: I, ctx: ContextoComando): ResultadoComando<D>;
 }
 

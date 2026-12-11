@@ -99,6 +99,35 @@ test('candidatos: sinais vitais são histórico; só nova linha quando registado
   }
 });
 
+test('candidatos: sinais alterados com o mesmo rótulo registadoEm acrescentam histórico', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await gravarCandidato(bd.db, undefined, SEED_CANDIDATOS_SU[0], ctx);
+    const v = (await carregarCandidatos(bd.db, AGORA_TESTE))[0];
+    await gravarCandidato(bd.db, v, { ...v, sinaisVitais: { ...v.sinaisVitais, spo2: 91 } }, { ...ctx, agora: new Date('2026-12-11T09:10:00Z') });
+    const atual = (await carregarCandidatos(bd.db, AGORA_TESTE))[0];
+    assert.equal(atual.sinaisVitais.spo2, 91);
+    assert.equal(atual.sinaisVitais.registadoEm, v.sinaisVitais.registadoEm);
+    assert.equal((await bd.pool.query('select count(*)::int n from sinais_vitais')).rows[0].n, 2);
+  } finally {
+    await bd.terminar();
+  }
+});
+
+test('doentes: garantirDoente sem alterações não incrementa versao', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    const dados = { processo: 'P-2', nome: 'Rui', idade: 60, sexo: 'M' as const, moradaFiscalHL7: 'Rua B' };
+    await garantirDoente(bd.db, dados, AGORA_TESTE);
+    await garantirDoente(bd.db, dados, new Date('2026-12-11T10:00:00Z'));
+    assert.equal((await bd.pool.query('select versao from doentes')).rows[0].versao, 1);
+    await garantirDoente(bd.db, { ...dados, nome: 'Rui M' }, AGORA_TESTE);
+    assert.equal((await bd.pool.query('select versao from doentes')).rows[0].versao, 2);
+  } finally {
+    await bd.terminar();
+  }
+});
+
 test('candidatos: sinais vitais implausíveis violam o CHECK (23514)', async () => {
   const bd = await criarBaseTeste();
   try {
@@ -112,7 +141,7 @@ test('candidatos: sinais vitais implausíveis violam o CHECK (23514)', async () 
   }
 });
 
-test('candidatos: apagar remove candidato, morada, filhos e sinais; doente fica', async () => {
+test('candidatos: apagar remove candidato, morada e filhos; sinais ficam com candidato_id nulo; doente fica', async () => {
   const bd = await criarBaseTeste();
   try {
     await gravarCandidato(bd.db, undefined, SEED_CANDIDATOS_SU[0], ctx);
@@ -120,11 +149,11 @@ test('candidatos: apagar remove candidato, morada, filhos e sinais; doente fica'
     await gravarCandidato(bd.db, v1, undefined, ctx);
     assert.deepEqual(await carregarCandidatos(bd.db, AGORA_TESTE), []);
     const r = await bd.pool.query(
-      `select (select count(*) from moradas_internamento) m, (select count(*) from sinais_vitais) s,
+      `select (select count(*) from moradas_internamento) m, (select count(*) from sinais_vitais where candidato_id is not null) s, (select count(*) from sinais_vitais where candidato_id is null) sn,
               (select count(*) from mensagens_hl7) h, (select count(*) from candidato_procedimentos) p,
               (select count(*) from doentes) d`
     );
-    assert.deepEqual(Object.values(r.rows[0]), ['0', '0', '0', '0', '1']);
+    assert.deepEqual(Object.values(r.rows[0]), ['0', '0', '1', '0', '0', '1']);
   } finally {
     await bd.terminar();
   }

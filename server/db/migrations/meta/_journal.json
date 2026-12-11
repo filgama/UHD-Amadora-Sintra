@@ -29,6 +29,13 @@
       "when": 1796998244547,
       "tag": "0003_doentes_candidatos",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796998505273,
+      "tag": "0004_sinais_vitais_set_null",
+      "breakpoints": true
     }
   ]
 }

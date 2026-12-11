@@ -91,7 +91,7 @@ export const sinaisVitais = pgTable(
   {
     id: chavePrimaria(),
     ordemInsercao: bigint('ordem_insercao', { mode: 'number' }).generatedAlwaysAsIdentity().notNull(),
-    candidatoId: text('candidato_id').references(() => candidatosSu.id, { onDelete: 'cascade' }),
+    candidatoId: text('candidato_id').references(() => candidatosSu.id, { onDelete: 'set null' }),
     episodioId: text('episodio_id'),
     pas: integer('pas').notNull(),
     pad: integer('pad').notNull(),

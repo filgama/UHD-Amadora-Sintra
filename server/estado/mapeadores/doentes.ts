@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { Tx } from '../../db/cliente';
 import { doentes } from '../../db/esquema';
 
@@ -37,7 +37,11 @@ export async function garantirDoente(tx: Tx, dados: DadosDoente, agora: Date): P
     .onConflictDoUpdate({
       target: doentes.processo,
       set: { ...valores, versao: sql`${doentes.versao} + 1`, atualizadoEm: agora },
+      setWhere: sql`(${doentes.nome}, ${doentes.dataNascimento}, ${doentes.sexo}, ${doentes.moradaFiscalHl7}) is distinct from (excluded.nome, excluded.data_nascimento, excluded.sexo, excluded.morada_fiscal_hl7)`,
     })
     .returning({ id: doentes.id });
-  return linha.id;
+  if (linha) return linha.id;
+  // Nada mudou: o DO UPDATE não correu e o RETURNING veio vazio.
+  const [existente] = await tx.select({ id: doentes.id }).from(doentes).where(eq(doentes.processo, dados.processo));
+  return existente.id;
 }

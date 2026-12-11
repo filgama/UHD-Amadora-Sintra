@@ -170,6 +170,14 @@ async function reescreverFilhos(tx: Tx, c: CandidatoSU) {
   });
 }
 
+function sinaisDiferem(a: SinaisVitais, b: SinaisVitais): boolean {
+  return (
+    a.pas !== b.pas || a.pad !== b.pad || a.fc !== b.fc || a.spo2 !== b.spo2 || a.temp !== b.temp ||
+    (a.lactato ?? null) !== (b.lactato ?? null) || (a.pcr ?? null) !== (b.pcr ?? null) ||
+    a.registadoEm !== b.registadoEm
+  );
+}
+
 function dadosDoente(c: CandidatoSU) {
   return { processo: c.processo, nome: c.nome, idade: c.idade, sexo: c.sexo, moradaFiscalHL7: c.moradaFiscalHL7 };
 }
@@ -183,7 +191,7 @@ export async function gravarCandidato(
   if (!depois) {
     if (!antes) return;
     const [apagado] = await tx.delete(candidatosSu).where(eq(candidatosSu.id, antes.id)).returning({ moradaId: candidatosSu.moradaId });
-    if (apagado) await tx.delete(moradasInternamento).where(eq(moradasInternamento.id, apagado.moradaId)); // filhos e sinais em cascata
+    if (apagado) await tx.delete(moradasInternamento).where(eq(moradasInternamento.id, apagado.moradaId)); // filhos em cascata; sinais vitais ficam (candidato_id = null)
     return;
   }
   if (!antes) {
@@ -219,7 +227,7 @@ export async function gravarCandidato(
   if (atualizadas.length === 0) throw new ConflitoVersaoError('candidatos_su', antes.id);
   await tx.update(moradasInternamento).set(linhaMorada(depois)).where(eq(moradasInternamento.id, atualizadas[0].moradaId));
   await reescreverFilhos(tx, { ...depois, id: antes.id });
-  if (depois.sinaisVitais.registadoEm !== antes.sinaisVitais.registadoEm) {
+  if (sinaisDiferem(antes.sinaisVitais, depois.sinaisVitais)) {
     await inserirSinais(tx, antes.id, depois.sinaisVitais, ctx.agora);
   }
 }

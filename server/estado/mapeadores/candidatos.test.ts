@@ -149,7 +149,7 @@ test('candidatos: apagar remove candidato, morada e filhos; sinais ficam com can
     await gravarCandidato(bd.db, v1, undefined, ctx);
     assert.deepEqual(await carregarCandidatos(bd.db, AGORA_TESTE), []);
     const r = await bd.pool.query(
-      `select (select count(*) from moradas_internamento) m, (select count(*) from sinais_vitais where candidato_id is not null) s, (select count(*) from sinais_vitais where candidato_id is null) sn,
+      `select (select count(*) from moradas_internamento) m, (select count(*) from sinais_vitais where candidato_id is not null) s, (select count(*) from sinais_vitais where candidato_id is null and doente_id = (select id from doentes)) sn,
               (select count(*) from mensagens_hl7) h, (select count(*) from candidato_procedimentos) p,
               (select count(*) from doentes) d`
     );

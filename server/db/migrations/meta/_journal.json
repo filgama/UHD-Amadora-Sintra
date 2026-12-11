@@ -36,6 +36,20 @@
       "when": 1796998505273,
       "tag": "0004_sinais_vitais_set_null",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796998567807,
+      "tag": "0005_sinais_vitais_doente",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796998584899,
+      "tag": "0006_sinais_vitais_doente_idx",
+      "breakpoints": true
     }
   ]
 }

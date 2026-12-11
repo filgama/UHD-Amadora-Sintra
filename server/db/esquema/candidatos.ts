@@ -91,6 +91,9 @@ export const sinaisVitais = pgTable(
   {
     id: chavePrimaria(),
     ordemInsercao: bigint('ordem_insercao', { mode: 'number' }).generatedAlwaysAsIdentity().notNull(),
+    doenteId: text('doente_id')
+      .notNull()
+      .references(() => doentes.id),
     candidatoId: text('candidato_id').references(() => candidatosSu.id, { onDelete: 'set null' }),
     episodioId: text('episodio_id'),
     pas: integer('pas').notNull(),
@@ -109,6 +112,7 @@ export const sinaisVitais = pgTable(
     check('sinais_vitais_fc', sql`${t.fc} between 20 and 250`),
     check('sinais_vitais_spo2', sql`${t.spo2} between 50 and 100`),
     check('sinais_vitais_temp', sql`${t.temp} between 30 and 45`),
+    index('sinais_vitais_doente').on(t.doenteId, t.registadoEm),
     index('sinais_vitais_candidato').on(t.candidatoId, t.registadoEm),
     index('sinais_vitais_episodio').on(t.episodioId, t.registadoEm),
   ]

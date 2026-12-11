@@ -131,8 +131,9 @@ export async function carregarCandidatos(tx: Tx, agora: Date): Promise<Candidato
   });
 }
 
-async function inserirSinais(tx: Tx, candidatoId: string, s: SinaisVitais, agora: Date) {
+async function inserirSinais(tx: Tx, doenteId: string, candidatoId: string, s: SinaisVitais, agora: Date) {
   await tx.insert(sinaisVitais).values({
+    doenteId,
     candidatoId,
     pas: s.pas,
     pad: s.pad,
@@ -207,7 +208,7 @@ export async function gravarCandidato(
       atualizadoPor: ctx.utilizadorId,
     });
     await reescreverFilhos(tx, depois);
-    await inserirSinais(tx, depois.id, depois.sinaisVitais, ctx.agora);
+    await inserirSinais(tx, doenteId, depois.id, depois.sinaisVitais, ctx.agora);
     return;
   }
   if (antes.versao === undefined) {
@@ -228,6 +229,6 @@ export async function gravarCandidato(
   await tx.update(moradasInternamento).set(linhaMorada(depois)).where(eq(moradasInternamento.id, atualizadas[0].moradaId));
   await reescreverFilhos(tx, { ...depois, id: antes.id });
   if (sinaisDiferem(antes.sinaisVitais, depois.sinaisVitais)) {
-    await inserirSinais(tx, antes.id, depois.sinaisVitais, ctx.agora);
+    await inserirSinais(tx, doenteId, antes.id, depois.sinaisVitais, ctx.agora);
   }
 }

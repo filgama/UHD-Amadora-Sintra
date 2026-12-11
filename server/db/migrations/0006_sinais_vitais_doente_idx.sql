@@ -1,0 +1,1 @@
+CREATE INDEX "sinais_vitais_doente" ON "sinais_vitais" USING btree ("doente_id","registado_em");

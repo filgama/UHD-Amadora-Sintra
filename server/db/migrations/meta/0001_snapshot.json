@@ -1,0 +1,707 @@
+{
+  "id": "c668bdef-f423-4419-a1ad-4779b5a7aaed",
+  "prevId": "b77bdbed-993c-477c-a156-7903cba7dcf9",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.auditoria_acessos": {
+      "name": "auditoria_acessos",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()::text"
+        },
+        "utilizador_id": {
+          "name": "utilizador_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "acao": {
+          "name": "acao",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entidade": {
+          "name": "entidade",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "entidade_id": {
+          "name": "entidade_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ip": {
+          "name": "ip",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "em": {
+          "name": "em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "auditoria_acessos_utilizador_id_utilizadores_id_fk": {
+          "name": "auditoria_acessos_utilizador_id_utilizadores_id_fk",
+          "tableFrom": "auditoria_acessos",
+          "columnsFrom": [
+            "utilizador_id"
+          ],
+          "tableTo": "utilizadores",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.comandos_processados": {
+      "name": "comandos_processados",
+      "schema": "",
+      "columns": {
+        "id_comando": {
+          "name": "id_comando",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "utilizador_id": {
+          "name": "utilizador_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "processado_em": {
+          "name": "processado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "comandos_processados_utilizador_id_utilizadores_id_fk": {
+          "name": "comandos_processados_utilizador_id_utilizadores_id_fk",
+          "tableFrom": "comandos_processados",
+          "columnsFrom": [
+            "utilizador_id"
+          ],
+          "tableTo": "utilizadores",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.sessoes": {
+      "name": "sessoes",
+      "schema": "",
+      "columns": {
+        "sid": {
+          "name": "sid",
+          "type": "varchar",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "sess": {
+          "name": "sess",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expire": {
+          "name": "expire",
+          "type": "timestamp (6)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "idx_sessoes_expire": {
+          "name": "idx_sessoes_expire",
+          "columns": [
+            {
+              "expression": "expire",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.utilizador_grupos_ad": {
+      "name": "utilizador_grupos_ad",
+      "schema": "",
+      "columns": {
+        "utilizador_id": {
+          "name": "utilizador_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grupo_ad": {
+          "name": "grupo_ad",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ordem": {
+          "name": "ordem",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "utilizador_grupos_ad_utilizador_id_utilizadores_id_fk": {
+          "name": "utilizador_grupos_ad_utilizador_id_utilizadores_id_fk",
+          "tableFrom": "utilizador_grupos_ad",
+          "columnsFrom": [
+            "utilizador_id"
+          ],
+          "tableTo": "utilizadores",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {
+        "utilizador_grupos_ad_utilizador_id_grupo_ad_pk": {
+          "name": "utilizador_grupos_ad_utilizador_id_grupo_ad_pk",
+          "columns": [
+            "utilizador_id",
+            "grupo_ad"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.utilizadores": {
+      "name": "utilizadores",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()::text"
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cargo": {
+          "name": "cargo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "upn": {
+          "name": "upn",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sam_account_name": {
+          "name": "sam_account_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "numero_mecanografico": {
+          "name": "numero_mecanografico",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "role_utilizador",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "versao": {
+          "name": "versao",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "criado_em": {
+          "name": "criado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "atualizado_em": {
+          "name": "atualizado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "criado_por": {
+          "name": "criado_por",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "atualizado_por": {
+          "name": "atualizado_por",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "utilizadores_criado_por_utilizadores_id_fk": {
+          "name": "utilizadores_criado_por_utilizadores_id_fk",
+          "tableFrom": "utilizadores",
+          "columnsFrom": [
+            "criado_por"
+          ],
+          "tableTo": "utilizadores",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "utilizadores_atualizado_por_utilizadores_id_fk": {
+          "name": "utilizadores_atualizado_por_utilizadores_id_fk",
+          "tableFrom": "utilizadores",
+          "columnsFrom": [
+            "atualizado_por"
+          ],
+          "tableTo": "utilizadores",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "utilizadores_upn_unique": {
+          "name": "utilizadores_upn_unique",
+          "columns": [
+            "upn"
+          ],
+          "nullsNotDistinct": false
+        },
+        "utilizadores_sam_account_name_unique": {
+          "name": "utilizadores_sam_account_name_unique",
+          "columns": [
+            "sam_account_name"
+          ],
+          "nullsNotDistinct": false
+        },
+        "utilizadores_numero_mecanografico_unique": {
+          "name": "utilizadores_numero_mecanografico_unique",
+          "columns": [
+            "numero_mecanografico"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.motivos_incumprimento": {
+      "name": "motivos_incumprimento",
+      "schema": "",
+      "columns": {
+        "codigo": {
+          "name": "codigo",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "descricao": {
+          "name": "descricao",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ordem": {
+          "name": "ordem",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.tipos_procedimento": {
+      "name": "tipos_procedimento",
+      "schema": "",
+      "columns": {
+        "codigo": {
+          "name": "codigo",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "descricao": {
+          "name": "descricao",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.configuracao_it": {
+      "name": "configuracao_it",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "dominio_ad": {
+          "name": "dominio_ad",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "endpoint_ad": {
+          "name": "endpoint_ad",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grupo_ad_direcao_clinica": {
+          "name": "grupo_ad_direcao_clinica",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grupo_ad_informatica_it": {
+          "name": "grupo_ad_informatica_it",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "endpoint_mirth_mllp": {
+          "name": "endpoint_mirth_mllp",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "endpoint_motor_rotas": {
+          "name": "endpoint_motor_rotas",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "endpoint_geocoder_photon": {
+          "name": "endpoint_geocoder_photon",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "raio_geofence_metros": {
+          "name": "raio_geofence_metros",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "retencao_cache_horas": {
+          "name": "retencao_cache_horas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "timeout_clinico_minutos": {
+          "name": "timeout_clinico_minutos",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "timeout_backoffice_it_minutos": {
+          "name": "timeout_backoffice_it_minutos",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "timeout_terreno_pin_minutos": {
+          "name": "timeout_terreno_pin_minutos",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "aviso_pre_timeout_segundos": {
+          "name": "aviso_pre_timeout_segundos",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "endpoint_health_rede_hff": {
+          "name": "endpoint_health_rede_hff",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "raio_geofence_hospital_metros": {
+          "name": "raio_geofence_hospital_metros",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "intervalo_check_rede_segundos": {
+          "name": "intervalo_check_rede_segundos",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sincronizacao_automatica_rede_hff": {
+          "name": "sincronizacao_automatica_rede_hff",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "atualizado_por_rotulo": {
+          "name": "atualizado_por_rotulo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "atualizado_em_rotulo": {
+          "name": "atualizado_em_rotulo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "versao": {
+          "name": "versao",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "criado_em": {
+          "name": "criado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "atualizado_em": {
+          "name": "atualizado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "criado_por": {
+          "name": "criado_por",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "atualizado_por": {
+          "name": "atualizado_por",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "configuracao_it_criado_por_utilizadores_id_fk": {
+          "name": "configuracao_it_criado_por_utilizadores_id_fk",
+          "tableFrom": "configuracao_it",
+          "columnsFrom": [
+            "criado_por"
+          ],
+          "tableTo": "utilizadores",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "configuracao_it_atualizado_por_utilizadores_id_fk": {
+          "name": "configuracao_it_atualizado_por_utilizadores_id_fk",
+          "tableFrom": "configuracao_it",
+          "columnsFrom": [
+            "atualizado_por"
+          ],
+          "tableTo": "utilizadores",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "configuracao_it_linha_unica": {
+          "name": "configuracao_it_linha_unica",
+          "value": "\"configuracao_it\".\"id\" = 1"
+        },
+        "configuracao_it_dominio_ad": {
+          "name": "configuracao_it_dominio_ad",
+          "value": "length(trim(\"configuracao_it\".\"dominio_ad\")) > 0"
+        },
+        "configuracao_it_endpoint_ad": {
+          "name": "configuracao_it_endpoint_ad",
+          "value": "length(trim(\"configuracao_it\".\"endpoint_ad\")) > 0"
+        },
+        "configuracao_it_endpoint_mirth": {
+          "name": "configuracao_it_endpoint_mirth",
+          "value": "length(trim(\"configuracao_it\".\"endpoint_mirth_mllp\")) > 0"
+        },
+        "configuracao_it_endpoint_rotas": {
+          "name": "configuracao_it_endpoint_rotas",
+          "value": "length(trim(\"configuracao_it\".\"endpoint_motor_rotas\")) > 0"
+        },
+        "configuracao_it_endpoint_health": {
+          "name": "configuracao_it_endpoint_health",
+          "value": "length(trim(\"configuracao_it\".\"endpoint_health_rede_hff\")) > 0"
+        },
+        "configuracao_it_raio_geofence": {
+          "name": "configuracao_it_raio_geofence",
+          "value": "\"configuracao_it\".\"raio_geofence_metros\" between 50 and 500"
+        },
+        "configuracao_it_retencao_cache": {
+          "name": "configuracao_it_retencao_cache",
+          "value": "\"configuracao_it\".\"retencao_cache_horas\" between 1 and 72"
+        },
+        "configuracao_it_timeout_clinico": {
+          "name": "configuracao_it_timeout_clinico",
+          "value": "\"configuracao_it\".\"timeout_clinico_minutos\" between 5 and 120"
+        },
+        "configuracao_it_timeout_backoffice": {
+          "name": "configuracao_it_timeout_backoffice",
+          "value": "\"configuracao_it\".\"timeout_backoffice_it_minutos\" between 5 and 60"
+        },
+        "configuracao_it_timeout_terreno": {
+          "name": "configuracao_it_timeout_terreno",
+          "value": "\"configuracao_it\".\"timeout_terreno_pin_minutos\" between 5 and 60"
+        },
+        "configuracao_it_aviso_timeout": {
+          "name": "configuracao_it_aviso_timeout",
+          "value": "\"configuracao_it\".\"aviso_pre_timeout_segundos\" between 15 and 180"
+        },
+        "configuracao_it_raio_hospital": {
+          "name": "configuracao_it_raio_hospital",
+          "value": "\"configuracao_it\".\"raio_geofence_hospital_metros\" between 100 and 1000"
+        },
+        "configuracao_it_intervalo_rede": {
+          "name": "configuracao_it_intervalo_rede",
+          "value": "\"configuracao_it\".\"intervalo_check_rede_segundos\" between 10 and 300"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {
+    "public.competencia_clinica": {
+      "name": "competencia_clinica",
+      "schema": "public",
+      "values": [
+        "enfermeiro_especialista",
+        "medico",
+        "assistente_social"
+      ]
+    },
+    "public.role_utilizador": {
+      "name": "role_utilizador",
+      "schema": "public",
+      "values": [
+        "enfermeiro_uhd",
+        "medico_uhd",
+        "direcao_clinica",
+        "informatica_it"
+      ]
+    }
+  },
+  "schemas": {},
+  "views": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

@@ -495,12 +495,14 @@ export function construirRegistoAvaliacaoUHD(params: {
   perfilAtivo: PerfilUtilizador;
   episodioId?: string;
   registadoEm: string;
+  /** Id explícito (comandos puros); por omissão gera um id local. */
+  id?: string;
 }): RegistoAvaliacaoUHD {
   const { candidato, rascunho, perfilAtivo, episodioId, registadoEm } = params;
   const { origemAutopreenchimento: _omit, ...dadosLimpos } = rascunho;
   return {
     ...dadosLimpos,
-    id: `aval-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    id: params.id ?? `aval-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     candidatoId: candidato.id,
     episodioId,
     processo: candidato.processo,

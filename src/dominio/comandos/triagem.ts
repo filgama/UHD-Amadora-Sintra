@@ -1,0 +1,349 @@
+import { z } from 'zod';
+import {
+  ErroComando,
+  type DefinicaoComando,
+  type EstadoDominio,
+} from '../../../shared/estado';
+import { gerarCandidatoHL7 } from '../../engine/clinicalOps';
+import {
+  comporTextoMorada,
+  construirRegistoAvaliacaoUHD,
+  formatarResumoCuidador,
+  LABELS_TIPO_AVALIACAO_UHD,
+  validarRascunhoAvaliacaoUHD,
+} from '../../engine/uhdAssessment';
+import type {
+  CandidatoSU,
+  Coordenadas,
+  EpisodioUHD,
+  RascunhoAvaliacaoUHD,
+  RegistoRecusa,
+} from '../../types/uhd';
+import { permitirClinico, permitirDemo } from './permissoes';
+import { horaHHMM } from './tempo';
+
+/** Capacidade máxima de camas virtuais (mesmo valor que o App usa para as vagas). */
+export const CAPACIDADE_MAX_CAMAS = 10;
+
+const objeto = <T>(nome: string, extra?: (v: Record<string, unknown>) => boolean) =>
+  z.custom<T>(
+    (v) => typeof v === 'object' && v !== null && !Array.isArray(v) && (extra ? extra(v as Record<string, unknown>) : true),
+    `${nome} inválido`,
+  );
+
+const candidatoSchema = objeto<CandidatoSU>(
+  'candidato',
+  (v) => typeof v.id === 'string' && typeof v.moradaInternamento === 'object' && v.moradaInternamento !== null,
+);
+const candidatoVersionadoSchema = objeto<CandidatoSU & { versao: number }>(
+  'candidato',
+  (v) => typeof v.id === 'string' && typeof v.versao === 'number',
+);
+const rascunhoSchema = objeto<RascunhoAvaliacaoUHD>('rascunho');
+const coordsSchema = z.object({ lat: z.number(), lon: z.number() });
+
+// --- gerarHL7 ---
+export const gerarHL7: DefinicaoComando<Record<string, never>> = {
+  nome: 'gerarHL7',
+  entrada: z.object({}).strict() as unknown as z.ZodType<Record<string, never>>,
+  tipo: 'intencao',
+  permitido: permitirDemo,
+  executar(estado, _entrada, ctx) {
+    const contador = estado.candidatos.filter((c) => c.hl7Raw).length;
+    const base = gerarCandidatoHL7(contador, ctx.agora);
+    const novo: CandidatoSU = { ...base, id: `cand-hl7-${globalThis.crypto.randomUUID()}` };
+    return {
+      estado: { ...estado, candidatos: [novo, ...estado.candidatos] },
+      mensagem: `Mensagem ${novo.hl7Tipo} ingerida no canal Mirth e encaminhada para o Radar SU (${novo.nome}).`,
+    };
+  },
+};
+
+// --- simularRegressoSU ---
+export const simularRegressoSU: DefinicaoComando<Record<string, never>> = {
+  nome: 'simularRegressoSU',
+  entrada: z.object({}).strict() as unknown as z.ZodType<Record<string, never>>,
+  tipo: 'intencao',
+  permitido: permitirDemo,
+  executar(estado, _entrada, ctx) {
+    const alvo = estado.episodios.find((e) => e.estado !== 'alta_concluida' && e.estado !== 'alerta_su');
+    if (!alvo) {
+      return { estado, mensagem: 'Não há doentes UHD elegíveis para simular regresso ao SU.' };
+    }
+    return {
+      estado: {
+        ...estado,
+        episodios: estado.episodios.map((e) =>
+          e.id === alvo.id
+            ? {
+                ...e,
+                estado: 'alerta_su',
+                riscoPrioridade: 1,
+                alertaSuDetalhe: `Entrada registada às ${horaHHMM(ctx.agora)} no SU HFF — visita cancelada automaticamente.`,
+              }
+            : e,
+        ),
+      },
+      mensagem: `Evento ADT^A04 processado: ${alvo.nome} sinalizado em Camas Virtuais para cancelamento automático da visita.`,
+    };
+  },
+};
+
+// --- atualizarCandidato ---
+export const atualizarCandidato: DefinicaoComando<CandidatoSU & { versao: number }> = {
+  nome: 'atualizarCandidato',
+  entrada: candidatoVersionadoSchema,
+  tipo: 'edicao_registo',
+  permitido: (perfil) => permitirClinico(perfil),
+  executar(estado, atualizado) {
+    return {
+      estado: {
+        ...estado,
+        candidatos: estado.candidatos.map((c) => (c.id === atualizado.id ? atualizado : c)),
+      },
+    };
+  },
+};
+
+// --- submeterAvaliacaoUHD ---
+export interface EntradaSubmeterAvaliacao {
+  candidato: CandidatoSU;
+  rascunho: RascunhoAvaliacaoUHD;
+  equipaRecomendadaId?: string;
+}
+
+export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { episodioId?: string }> = {
+  nome: 'submeterAvaliacaoUHD',
+  entrada: z.object({
+    candidato: candidatoSchema,
+    rascunho: rascunhoSchema,
+    equipaRecomendadaId: z.string().optional(),
+  }) as unknown as z.ZodType<EntradaSubmeterAvaliacao>,
+  tipo: 'intencao',
+  permitido: (perfil) => permitirClinico(perfil),
+  executar(estado, { candidato, rascunho, equipaRecomendadaId }, ctx) {
+    const perfilAtivo = ctx.perfil;
+    const camasOcupadas = estado.episodios.filter((e) => e.estado !== 'alta_concluida').length;
+    const validacao = validarRascunhoAvaliacaoUHD(rascunho, Math.max(0, CAPACIDADE_MAX_CAMAS - camasOcupadas));
+    if (!validacao.valido) {
+      const primeira = Object.values(validacao.errosPorCampo)[0] ?? 'Avaliação inválida.';
+      throw new ErroComando('invalido', primeira);
+    }
+
+    const hora = horaHHMM(ctx.agora);
+    const uuid = globalThis.crypto.randomUUID();
+    const textoMoradaAtualizado =
+      comporTextoMorada(rascunho.ruaAvTravessa, rascunho.numeroAndar) || candidato.moradaInternamento.texto;
+    const moradaAtualizada = { ...candidato.moradaInternamento, texto: textoMoradaAtualizado };
+    const cuidadorResumo = formatarResumoCuidador(rascunho);
+    const pontoRefLimpo = rascunho.pontoReferencia.trim() || undefined;
+
+    if (rascunho.admissaoUHD === 'sim') {
+      const episodioExistente = estado.episodios.find(
+        (e) => e.candidatoOrigemId === candidato.id && e.estado !== 'alta_concluida',
+      );
+      const equipaDestino =
+        equipaRecomendadaId ??
+        episodioExistente?.equipaId ??
+        estado.equipas.find((e) => e.ativa)?.id ??
+        estado.equipas[0]?.id ??
+        'eq-a';
+      const episodioId = episodioExistente?.id ?? `ep-${uuid}`;
+      const registoAvaliacao = construirRegistoAvaliacaoUHD({
+        candidato,
+        rascunho,
+        perfilAtivo,
+        episodioId,
+        registadoEm: `Hoje ${hora}`,
+        id: `aval-${uuid}`,
+      });
+      const maxOrdem = estado.episodios
+        .filter((e) => e.equipaId === equipaDestino)
+        .reduce((max, e) => Math.max(max, e.ordemNaRota), 0);
+      const rotuloTipo = LABELS_TIPO_AVALIACAO_UHD[registoAvaliacao.tipoAvaliacao];
+
+      const novoOuAtualizadoEpisodio: EpisodioUHD = episodioExistente
+        ? {
+            ...episodioExistente,
+            moradaInternamento: moradaAtualizada,
+            dataTransferenciaPrevista: rascunho.dataTransferenciaPrevista || undefined,
+            tipoTransporteAdmissao: rascunho.tipoTransporte || undefined,
+            outroTipoTransporte:
+              rascunho.tipoTransporte === 'outro' ? rascunho.outroTipoTransporte.trim() || undefined : undefined,
+            fichaSobrevivencia: {
+              ...episodioExistente.fichaSobrevivencia,
+              andarElevador: rascunho.numeroAndar.trim() || episodioExistente.fichaSobrevivencia.andarElevador,
+              cuidadorSecundario: cuidadorResumo,
+              cuidadorPrincipalResumo: cuidadorResumo,
+              doenteAutonomo: rascunho.cuidadorNaoAplicavelAutonomo,
+              pontoReferencia: pontoRefLimpo ?? episodioExistente.fichaSobrevivencia.pontoReferencia,
+            },
+            notasEvolucao: [
+              `${hora} · ${rotuloTipo} UHD atualizada por ${perfilAtivo.nome}.`,
+              ...episodioExistente.notasEvolucao,
+            ],
+          }
+        : {
+            id: episodioId,
+            candidatoOrigemId: candidato.id,
+            processo: candidato.processo.replace('HFF', 'UHD'),
+            nome: candidato.nome,
+            idade: candidato.idade,
+            sexo: candidato.sexo,
+            diagnostico: candidato.diagnostico,
+            diaInternamento: 1,
+            previsaoAltaDias: 4,
+            altaHoje: false,
+            estado: 'ativo',
+            riscoPrioridade: 3,
+            moradaFiscalHL7: candidato.moradaFiscalHL7,
+            moradaInternamento: moradaAtualizada,
+            fichaSobrevivencia: {
+              codigoPredio: 'Confirmar na 1ª visita',
+              andarElevador: rascunho.numeroAndar.trim() || 'Confirmar acesso',
+              estacionamento: 'Moderado',
+              notaEstacionamento: pontoRefLimpo
+                ? `Referência: ${pontoRefLimpo}`
+                : 'Validado na avaliação de admissão UHD.',
+              campainha: 'Funcional',
+              animais: 'Sem registo',
+              cuidadorSecundario: cuidadorResumo,
+              cuidadorPrincipalResumo: cuidadorResumo,
+              doenteAutonomo: rascunho.cuidadorNaoAplicavelAutonomo,
+              pontoReferencia: pontoRefLimpo,
+            },
+            sinaisVitaisAtuais: candidato.sinaisVitais,
+            procedimentos: candidato.procedimentosPrevistos,
+            prescricao: {
+              versao: 1,
+              descricao: `Plano admissão UHD (${candidato.codigoDiagnostico})`,
+              janelaInicio: candidato.janelaHorariaSugerida.inicio,
+              janelaFim: candidato.janelaHorariaSugerida.fim,
+              atualizadoPor: perfilAtivo.nome,
+              atualizadoEm: `Hoje ${hora}`,
+            },
+            competenciaNecessaria: candidato.competenciaNecessaria,
+            duracaoVisitaMin: candidato.duracaoVisitaMin,
+            equipaId: equipaDestino,
+            ordemNaRota: maxOrdem + 1,
+            visitaConcluidaHoje: false,
+            tempoPrevistoMin: candidato.duracaoVisitaMin,
+            atrasoAcumuladoMin: 0,
+            dataTransferenciaPrevista: rascunho.dataTransferenciaPrevista || undefined,
+            tipoTransporteAdmissao: rascunho.tipoTransporte || undefined,
+            outroTipoTransporte:
+              rascunho.tipoTransporte === 'outro' ? rascunho.outroTipoTransporte.trim() || undefined : undefined,
+            notasEvolucao: [
+              `Admitido em UHD às ${hora} (${rotuloTipo} · ${candidato.moradaInternamento.freguesia}).`,
+            ],
+          };
+
+      const novo: EstadoDominio = {
+        ...estado,
+        candidatos: estado.candidatos.map((c) =>
+          c.id === candidato.id
+            ? { ...c, moradaInternamento: moradaAtualizada, estadoTriagem: 'admitido', motivoRecusa: undefined }
+            : c,
+        ),
+        episodios: episodioExistente
+          ? estado.episodios.map((e) => (e.id === episodioId ? novoOuAtualizadoEpisodio : e))
+          : [novoOuAtualizadoEpisodio, ...estado.episodios],
+        avaliacoesUHD: [
+          registoAvaliacao,
+          ...estado.avaliacoesUHD.map((a) =>
+            a.candidatoId === candidato.id && !a.episodioId ? { ...a, episodioId } : a,
+          ),
+        ],
+      };
+      return {
+        estado: novo,
+        mensagem: `${candidato.nome} admitido em cama virtual UHD (${rotuloTipo} registada com dados para o Terreno).`,
+        dados: { episodioId },
+      };
+    }
+
+    // Não Admissão UHD -> avaliação cronológica + registo de recusa
+    const registoAvaliacao = construirRegistoAvaliacaoUHD({
+      candidato,
+      rascunho,
+      perfilAtivo,
+      registadoEm: `Hoje ${hora}`,
+      id: `aval-${uuid}`,
+    });
+    const motivosSelecionados = registoAvaliacao.motivosIncumprimento;
+    const motivoPrincipal = motivosSelecionados[0] ?? 'outros';
+    const registoRecusa: RegistoRecusa = {
+      id: `rec-${uuid}`,
+      candidatoId: candidato.id,
+      avaliacaoId: registoAvaliacao.id,
+      candidatoNome: candidato.nome,
+      diagnostico: candidato.diagnostico,
+      freguesia: candidato.moradaInternamento.freguesia,
+      motivo: motivoPrincipal,
+      motivos: motivosSelecionados,
+      outroMotivoTexto: registoAvaliacao.outrosMotivosTexto || undefined,
+      data: `Hoje ${hora}`,
+    };
+    return {
+      estado: {
+        ...estado,
+        candidatos: estado.candidatos.map((c) =>
+          c.id === candidato.id
+            ? { ...c, moradaInternamento: moradaAtualizada, estadoTriagem: 'recusado', motivoRecusa: motivoPrincipal }
+            : c,
+        ),
+        recusas: [registoRecusa, ...estado.recusas],
+        avaliacoesUHD: [registoAvaliacao, ...estado.avaliacoesUHD],
+      },
+      mensagem: `${LABELS_TIPO_AVALIACAO_UHD[registoAvaliacao.tipoAvaliacao]} de não admissão registada para ${candidato.nome} (${motivosSelecionados.length} motivo(s) oficiais HFF).`,
+      dados: {},
+    };
+  },
+};
+
+// --- cancelarVisitaDoenteSU ---
+export const cancelarVisitaDoenteSU: DefinicaoComando<{ episodioId: string }> = {
+  nome: 'cancelarVisitaDoenteSU',
+  entrada: z.object({ episodioId: z.string() }),
+  tipo: 'intencao',
+  permitido: (perfil) => permitirClinico(perfil),
+  executar(estado, { episodioId }) {
+    return {
+      estado: {
+        ...estado,
+        episodios: estado.episodios.map((e) => (e.id === episodioId ? { ...e, estado: 'alta_concluida' } : e)),
+      },
+      mensagem: 'Visita removida da rota de hoje — equipa avisada.',
+    };
+  },
+};
+
+// --- confirmarPinCandidato ---
+export const confirmarPinCandidato: DefinicaoComando<{ candidatoId: string; coords: Coordenadas }> = {
+  nome: 'confirmarPinCandidato',
+  entrada: z.object({ candidatoId: z.string(), coords: coordsSchema }),
+  tipo: 'intencao',
+  permitido: (perfil) => permitirClinico(perfil),
+  executar(estado, { candidatoId, coords }) {
+    return {
+      estado: {
+        ...estado,
+        candidatos: estado.candidatos.map((c) =>
+          c.id === candidatoId
+            ? { ...c, moradaInternamento: { ...c.moradaInternamento, coords, pinConfirmadoManualmente: true } }
+            : c,
+        ),
+      },
+      mensagem: 'Pin ajustado manualmente no mapa. Morada desbloqueada para admissão e rota.',
+    };
+  },
+};
+
+export const comandosTriagem = [
+  gerarHL7,
+  simularRegressoSU,
+  atualizarCandidato,
+  submeterAvaliacaoUHD,
+  cancelarVisitaDoenteSU,
+  confirmarPinCandidato,
+] as const;

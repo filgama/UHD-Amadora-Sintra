@@ -346,9 +346,9 @@ const TEMPLATES_HL7: Omit<CandidatoSU, 'id' | 'hl7Timestamp' | 'hl7Raw' | 'estad
   },
 ];
 
-export function gerarCandidatoHL7(contador: number): CandidatoSU {
+export function gerarCandidatoHL7(contador: number, agora: Date = new Date()): CandidatoSU {
   const tpl = TEMPLATES_HL7[contador % TEMPLATES_HL7.length];
-  const now = new Date();
+  const now = agora;
   const stamp = now.toISOString().replace(/[-:T.]/g, '').slice(0, 14);
   const proc = `${tpl.processo}-${contador + 1}`;
   const hl7Raw = [
@@ -361,7 +361,7 @@ export function gerarCandidatoHL7(contador: number): CandidatoSU {
 
   return {
     ...tpl,
-    id: `cand-hl7-${Date.now()}-${contador}`,
+    id: `cand-hl7-${now.getTime()}-${contador}`,
     processo: proc,
     hl7Timestamp: now.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }),
     hl7Raw,

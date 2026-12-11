@@ -44,3 +44,47 @@ export const esquemaDadosAvaliacao = z.strictObject({
 });
 
 export type DadosAvaliacao = z.infer<typeof esquemaDadosAvaliacao>;
+
+const membroMonitorizacao = z.strictObject({ nome: z.string(), numeroMecanografico: z.string() });
+const equipaMonitorizacao = z.strictObject({
+  medico_1: membroMonitorizacao,
+  medico_2: membroMonitorizacao,
+  enf_1: membroMonitorizacao,
+  enf_2: membroMonitorizacao,
+  ts_social: membroMonitorizacao,
+  nutricionista: membroMonitorizacao,
+  outro: membroMonitorizacao,
+});
+const tipoEquipaMonitorizacao = z.enum(['singular', 'conjunta', '']);
+
+/**
+ * Conteúdo de `monitorizacoes_visita.dados`: `presencial` e `telefonica` (opcionais; ausente ≠ presente,
+ * mantém-se exatamente) e `observacoes`. Estrito; '' = por responder. Os limites de texto são da API.
+ */
+export const esquemaDadosMonitorizacao = z.strictObject({
+  presencial: z
+    .strictObject({
+      modalidade: z.enum(['programada', 'nao_programada', '']),
+      chegadaData: z.string(),
+      chegadaHora: z.string(),
+      saidaData: z.string(),
+      saidaHora: z.string(),
+      duracaoDeslocacao: z.enum(['10_15', '15_20', '20_30', '30_60', '']),
+      tipoEquipa: tipoEquipaMonitorizacao,
+      equipa: equipaMonitorizacao,
+    })
+    .optional(),
+  telefonica: z
+    .strictObject({
+      origem: z.enum(['iniciativa_utente_familia', 'iniciativa_equipa_uhd', 'entre_equipa_uhd', '']),
+      dataAvaliacao: z.string(),
+      horaAvaliacao: z.string(),
+      nivelPrevencao: z.enum(['P1', 'P2', 'P3', 'P4', '']).optional(),
+      tipoEquipa: tipoEquipaMonitorizacao,
+      equipa: equipaMonitorizacao,
+    })
+    .optional(),
+  observacoes: z.string(),
+});
+
+export type DadosMonitorizacao = z.infer<typeof esquemaDadosMonitorizacao>;

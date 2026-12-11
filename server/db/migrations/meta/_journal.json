@@ -99,6 +99,13 @@
       "when": 1797001471556,
       "tag": "0013_eventos_conflitos",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797001773761,
+      "tag": "0014_politica_elegibilidade",
+      "breakpoints": true
     }
   ]
 }

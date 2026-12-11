@@ -9,10 +9,11 @@ Aplicação do piloto de Unidade de Hospitalização Domiciliária (UHD) da ULS 
 
 ## Instalação
 
-```bash
+```
 cp .env.example .env
 # editar .env e definir SESSION_SECRET (mínimo 32 caracteres), por exemplo:
-openssl rand -hex 32
+openssl rand -hex 32                                                    # bash
+-join ((1..32) | % { '{0:x2}' -f (Get-Random -Max 256) })               # PowerShell
 docker compose up -d --build
 ```
 
@@ -27,7 +28,7 @@ Verificar o estado: `docker compose ps` (o serviço `app` fica `healthy`) ou `cu
 | `SESSION_SECRET` | Obrigatória, mínimo 32 caracteres aleatórios. |
 | `POSTGRES_PASSWORD` | Palavra-passe do PostgreSQL do contentor (por omissão `uhd`). **Alterar antes do primeiro arranque**; evitar `@ : / ? #`. |
 | `COOKIE_SECURE` | `false` por omissão (HTTP). Passar a `true` assim que a aplicação for servida por HTTPS; com `true` o browser não envia o cookie de sessão por HTTP. |
-| `TRUST_PROXY` | Vazio por omissão. Atrás de um proxy inverso do hospital, defina `1` (um proxy) ou `loopback`; sem isto o IP registado na auditoria é o do proxy e `COOKIE_SECURE=true` não funciona. O proxy tem de enviar `X-Forwarded-For` e `X-Forwarded-Proto`. |
+| `TRUST_PROXY` | Vazio por omissão. Atrás de um proxy inverso do hospital, defina `1` (um proxy) ou `loopback`; **não use `true`** (confia em todos os intermediários e permite falsificar o IP); sem isto o IP registado na auditoria é o do proxy e `COOKIE_SECURE=true` não funciona. O proxy tem de enviar `X-Forwarded-For` e `X-Forwarded-Proto`. |
 | `APP_PORT`, `DB_PORT` | Portas publicadas no servidor (3000 e 5433). |
 
 `AUTH_MODO=piloto`, `MODO_DEMO=true` e `SEED_DEMO=true` estão fixos no `docker-compose.yml` (ver "Antes de usar com dados reais").
@@ -36,13 +37,15 @@ A porta da base de dados está publicada apenas em `127.0.0.1` (para `psql`/`pg_
 
 ## Usar um PostgreSQL do hospital
 
-Em vez do contentor `db`, defina `DATABASE_URL` (ex.: `postgres://utilizador:palavra@servidor:5432/uhd`) no serviço `app` do `docker-compose.yml`, remova o `depends_on` para `db` e arranque só a aplicação:
+O ficheiro `docker-compose.externo.yml` (versionado, não é preciso editar o `docker-compose.yml`) corre apenas a aplicação. No `.env` defina `DATABASE_URL` (ex.: `postgres://utilizador:palavra@servidor:5432/uhd`) e `SESSION_SECRET`:
 
-```bash
-docker compose up -d --build app
+```
+docker compose -f docker-compose.externo.yml up -d --build
 ```
 
-A base tem de existir e o utilizador precisa de permissão para criar tabelas (as migrações são automáticas).
+Atualização neste modo: `git pull` e depois o mesmo comando. A base tem de existir e o utilizador precisa de permissão para criar tabelas (as migrações são automáticas). As cópias de segurança passam a ser da responsabilidade de quem gere esse PostgreSQL.
+
+TLS: acrescente `?sslmode=require` ao `DATABASE_URL`. Se o servidor usar a CA interna do hospital, coloque o certificado em `./certs/ca-hospital.pem`, descomente no `docker-compose.externo.yml` as linhas `volumes` e `NODE_EXTRA_CA_CERTS` e volte a arrancar.
 
 ## Atualização
 
@@ -54,30 +57,34 @@ As migrações pendentes são aplicadas no arranque; os dados mantêm-se no volu
 
 ## Cópia de segurança e restauro
 
-```bash
-docker compose exec -T db pg_dump -U uhd -Fc uhd > uhd_AAAAMMDD.dump
+Comandos de uma linha, válidos em PowerShell e em bash (o ficheiro é criado dentro do contentor e depois copiado, sem redirecionamentos):
+
+```
+docker compose exec -T db pg_dump -U uhd -Fc uhd -f /tmp/uhd.dump
+docker compose cp db:/tmp/uhd.dump ./uhd_AAAAMMDD.dump
 ```
 
-Restauro (para a base existente, substituindo o conteúdo):
+Restauro (substitui o conteúdo da base):
 
-```bash
+```
 docker compose stop app
-docker compose exec -T db pg_restore -U uhd -d uhd --clean --if-exists < uhd_AAAAMMDD.dump
+docker compose cp ./uhd_AAAAMMDD.dump db:/tmp/uhd.dump
+docker compose exec -T db pg_restore -U uhd -d uhd --clean --if-exists /tmp/uhd.dump
 docker compose start app
 ```
 
-Agende a cópia (cron/tarefa agendada) e guarde os ficheiros fora do servidor.
+O volume da base guarda a palavra-passe com que foi criado: o `POSTGRES_PASSWORD` do `.env` tem de ser sempre o mesmo, senão a aplicação deixa de ligar. Agende a cópia e guarde os ficheiros fora do servidor. (No Git Bash do Windows, prefixe os comandos com `MSYS_NO_PATHCONV=1` para os caminhos `/tmp` não serem convertidos.)
 
 ## Exportar dados dos formulários
 
-Os dados das avaliações e das monitorizações estão disponíveis nas vistas `v_avaliacoes_uhd` e `v_monitorizacoes`. Exemplo de exportação para CSV:
+Os dados das avaliações e das monitorizações estão nas vistas `v_avaliacoes_uhd` e `v_monitorizacoes`. Exportar para CSV:
 
-```bash
-docker compose exec -T db psql -U uhd -d uhd \
-  -c "\copy (select * from v_avaliacoes_uhd) to stdout csv header" > avaliacoes.csv
+```
+docker compose exec -T db psql -U uhd -d uhd -c "\copy (select * from v_avaliacoes_uhd) to '/tmp/avaliacoes.csv' csv header"
+docker compose cp db:/tmp/avaliacoes.csv ./avaliacoes.csv
 ```
 
-Em `psql` interativo: `\copy (select * from v_avaliacoes_uhd) to 'avaliacoes.csv' csv header`. O mesmo para `v_monitorizacoes`.
+O mesmo para `v_monitorizacoes`.
 
 ## Desenvolvimento local
 

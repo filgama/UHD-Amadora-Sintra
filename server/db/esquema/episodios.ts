@@ -27,7 +27,8 @@ export const estacionamentoFicha = pgEnum('estacionamento_ficha', ['Facil', 'Mod
 export const modoCheckIn = pgEnum('modo_check_in', ['gps_geofence', 'manual_override']);
 
 /**
- * Nome, idade, sexo, processo e morada fiscal vêm de `doentes`. `diaInternamento`,
+ * Nome, idade, sexo, processo e morada fiscal vêm de `doentes` (o processo pode ser substituído por
+ * `numero_processo_uhd`). `diaInternamento`,
  * `previsaoAltaDias` e `altaHoje` derivam de `data_admissao` / `data_alta_prevista` e do dia de `agora`.
  */
 export const episodiosUhd = pgTable(
@@ -43,6 +44,8 @@ export const episodiosUhd = pgTable(
       .unique()
       .references(() => moradasInternamento.id),
     candidatoOrigemId: text('candidato_origem_id').references(() => candidatosSu.id, { onDelete: 'set null' }),
+    /** Número de processo UHD do episódio quando difere do processo do doente (admissão a partir de um candidato HFF). */
+    numeroProcessoUhd: text('numero_processo_uhd'),
     equipaId: text('equipa_id')
       .notNull()
       .references(() => equipas.id),

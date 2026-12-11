@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, lte, sql } from 'drizzle-orm';
 import type { Tx } from '../../db/cliente';
 import {
+  candidatosSu,
   doentes,
   episodioProcedimentos,
   episodiosUhd,
@@ -20,9 +21,8 @@ import { inserirSinais, sinaisDiferem, ultimosSinaisEpisodios } from './sinaisVi
 /** `time` do Postgres devolve "08:00:00"; o domínio usa "HH:MM". */
 const hhmm = (t: string) => t.slice(0, 5);
 
-function linhaEpisodio(e: EpisodioUHD, doenteId: string) {
+function linhaEpisodio(e: EpisodioUHD) {
   return {
-    doenteId,
     candidatoOrigemId: e.candidatoOrigemId ?? null,
     equipaId: e.equipaId,
     diagnostico: e.diagnostico,
@@ -129,7 +129,7 @@ export async function carregarEpisodios(tx: Tx, agora: Date): Promise<EpisodioUH
     const episodio: EpisodioUHD = {
       versao: e.versao,
       id: e.id,
-      processo: d.processo,
+      processo: e.numeroProcessoUhd ?? d.processo,
       nome: d.nome,
       idade: idadeEm(d.dataNascimento, agora),
       sexo: d.sexo,
@@ -231,6 +231,27 @@ async function sincronizarNotas(tx: Tx, antes: string[], depois: string[], episo
   }
 }
 
+/**
+ * Doente de um episódio novo. Admitido a partir de um candidato → o doente do candidato (a identidade não se
+ * divide entre o processo HFF e o UHD; o número UHD fica em `numero_processo_uhd`). Sem candidato → upsert por
+ * `processo`. Depois de criado, o doente do episódio não muda: a identidade vem sempre da base de dados.
+ */
+async function doenteDoNovoEpisodio(
+  tx: Tx,
+  e: EpisodioUHD,
+  agora: Date
+): Promise<{ doenteId: string; numeroProcessoUhd: string | null }> {
+  if (e.candidatoOrigemId !== undefined) {
+    const [doente] = await tx
+      .select({ id: doentes.id, processo: doentes.processo })
+      .from(candidatosSu)
+      .innerJoin(doentes, eq(candidatosSu.doenteId, doentes.id))
+      .where(eq(candidatosSu.id, e.candidatoOrigemId));
+    if (doente) return { doenteId: doente.id, numeroProcessoUhd: e.processo !== doente.processo ? e.processo : null };
+  }
+  return { doenteId: await garantirDoente(tx, e, agora), numeroProcessoUhd: null };
+}
+
 export async function gravarEpisodio(
   tx: Tx,
   antes: EpisodioUHD | undefined,
@@ -244,12 +265,14 @@ export async function gravarEpisodio(
     return;
   }
   if (!antes) {
-    const doenteId = await garantirDoente(tx, depois, ctx.agora);
+    const { doenteId, numeroProcessoUhd } = await doenteDoNovoEpisodio(tx, depois, ctx.agora);
     const moradaId = await inserirMorada(tx, depois.moradaInternamento);
     await tx.insert(episodiosUhd).values({
       id: depois.id,
       moradaId,
-      ...linhaEpisodio(depois, doenteId),
+      doenteId,
+      numeroProcessoUhd,
+      ...linhaEpisodio(depois),
       ...datasEpisodio(depois, ctx.agora),
       criadoEm: ctx.agora,
       atualizadoEm: ctx.agora,
@@ -272,13 +295,12 @@ export async function gravarEpisodio(
   if (!novaPrescricao && JSON.stringify(linhaPrescricao(antes.id, pAntes)) !== JSON.stringify(linhaPrescricao(antes.id, pDepois))) {
     throw new Error('A prescrição mudou sem aumentar a versão: o histórico de prescrições é só de acrescentar.');
   }
-  const doenteId = await garantirDoente(tx, depois, ctx.agora);
   // Só recalcula as datas se o derivado correspondente foi alterado (evita deriva entre dias).
   const datas = datasEpisodio(depois, ctx.agora);
   const atualizadas = await tx
     .update(episodiosUhd)
     .set({
-      ...linhaEpisodio(depois, doenteId),
+      ...linhaEpisodio(depois),
       ...(depois.diaInternamento !== antes.diaInternamento && { dataAdmissao: datas.dataAdmissao }),
       ...(depois.previsaoAltaDias !== antes.previsaoAltaDias && { dataAltaPrevista: datas.dataAltaPrevista }),
       versao: sql`${episodiosUhd.versao} + 1`,
@@ -286,8 +308,9 @@ export async function gravarEpisodio(
       atualizadoPor: ctx.utilizadorId,
     })
     .where(and(eq(episodiosUhd.id, antes.id), eq(episodiosUhd.versao, antes.versao)))
-    .returning({ moradaId: episodiosUhd.moradaId });
+    .returning({ moradaId: episodiosUhd.moradaId, doenteId: episodiosUhd.doenteId });
   if (atualizadas.length === 0) throw new ConflitoVersaoError('episodios_uhd', antes.id);
+  const { doenteId } = atualizadas[0];
   await atualizarMorada(tx, atualizadas[0].moradaId, depois.moradaInternamento);
   await reescreverFilhos(tx, { ...depois, id: antes.id });
   if (novaPrescricao) {

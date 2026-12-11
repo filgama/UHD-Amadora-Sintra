@@ -1,0 +1,1 @@
+ALTER TABLE "episodios_uhd" ADD COLUMN "numero_processo_uhd" text;

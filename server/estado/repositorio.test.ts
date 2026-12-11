@@ -9,6 +9,11 @@ import { ConflitoVersaoError } from './erros';
 import { carregarEstado, comTransacao, estadoVazio, persistirDiferencas, reporEstadoDemo, seedDemoSeVazia } from './repositorio';
 import { AGORA_TESTE, semVersaoEstado } from './testeUtil';
 import { carregarUtilizadores } from './mapeadores/utilizadores';
+import { submeterAvaliacaoUHD } from '../../src/dominio/comandos/triagem';
+import { avaliarCandidatoDGS, POLITICA_DGS_BASE } from '../../src/engine/dgsRules';
+import { PERFIS_PILOTO } from '../../src/engine/policyPermissions';
+import { gerarRascunhoAvaliacaoUHD } from '../../src/engine/uhdAssessment';
+import type { CandidatoSU, RascunhoAvaliacaoUHD } from '../../src/types/uhd';
 
 const ctx = { utilizadorId: null, agora: AGORA_TESTE };
 
@@ -160,6 +165,67 @@ test('reporEstadoDemo: depois de mutações, o estado volta ao seed; utilizadore
     // doentes e moradas são dados de domínio: apagados e recriados pelo seed, sem sobras.
     assert.deepEqual(await contagens(), contagensSeed);
     assert.equal((await bd.db.execute<{ n: number }>(sql`select count(*)::int as n from doentes`)).rows[0].n > 0, true);
+  } finally {
+    await bd.terminar();
+  }
+});
+
+function rascunhoAdmissao(c: CandidatoSU): RascunhoAvaliacaoUHD {
+  const base = gerarRascunhoAvaliacaoUHD({ candidato: c, decisaoDGS: avaliarCandidatoDGS(c, POLITICA_DGS_BASE), perfilAtivo: PERFIS_PILOTO[1] } as never);
+  return {
+    ...base,
+    tipoAvaliacao: 'primeira_avaliacao',
+    admissaoUHD: 'sim',
+    dataConsentimentoInformado: '2026-12-11',
+    contactoDoente: '912345678',
+    cuidadorNaoAplicavelAutonomo: true,
+    condicoesHabitabilidade: 'sim',
+    ruaAvTravessa: 'Rua Teste',
+    numeroAndar: '12 2º Esq',
+    freguesiaLocalidadeCP: 'Amadora, 2700-001',
+    terapeuticaDisponivel: 'sim',
+    mcdtsProgramados: 'sim',
+    articulacaoOutrasEspecialidades: 'sim',
+    dispositivosMedicosDisponiveis: 'sim',
+    estabilidadeClinica: 'sim',
+    dataTransferenciaPrevista: '2026-12-12',
+    tipoTransporte: 'ambulancia_sentado',
+    motivosIncumprimento: [],
+  };
+}
+
+test('admitir candidato: o episódio fica no mesmo doente; número de processo UHD visível no episódio', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await seedDemoSeVazia(bd.db, AGORA_TESTE);
+    const antes = await carregarEstado(bd.db, AGORA_TESTE);
+    const c = antes.candidatos.find((x) => x.estadoTriagem === 'pendente')!;
+    const doentesAntes = (await bd.pool.query('select count(*)::int n from doentes')).rows[0].n;
+    const r = submeterAvaliacaoUHD.executar(antes, { candidatoId: c.id, rascunho: rascunhoAdmissao(c) }, {
+      perfil: PERFIS_PILOTO[1], agora: AGORA_TESTE, modoDemo: false,
+    });
+    await persistirDiferencas(bd.db, antes, r.estado, ctx);
+    const episodioId = (r.dados as { episodioId: string }).episodioId;
+
+    assert.equal((await bd.pool.query('select count(*)::int n from doentes')).rows[0].n, doentesAntes);
+    const { rows: [ids] } = await bd.pool.query(
+      `select c.doente_id cand, e.doente_id ep from candidatos_su c, episodios_uhd e where c.id = $1 and e.id = $2`, [c.id, episodioId]);
+    assert.equal(ids.ep, ids.cand);
+    const { rows: [d] } = await bd.pool.query('select count(*)::int n from doentes where processo = $1 or nome = $2', [c.processo, c.nome]);
+    assert.equal(d.n, 1);
+    const { rows: sinais } = await bd.pool.query(
+      'select distinct doente_id from sinais_vitais where candidato_id = $1 or episodio_id = $2', [c.id, episodioId]);
+    assert.deepEqual(sinais.map((x) => x.doente_id), [ids.cand]);
+
+    const depois = await carregarEstado(bd.db, AGORA_TESTE);
+    const ep = depois.episodios.find((e) => e.id === episodioId)!;
+    assert.equal(ep.processo, c.processo.replace('HFF', 'UHD'));
+    assert.equal(ep.nome, c.nome);
+    assert.equal(depois.candidatos.find((x) => x.id === c.id)!.processo, c.processo);
+
+    // Editar o episódio depois da admissão não cria outro doente.
+    await persistirDiferencas(bd.db, depois, { ...depois, episodios: depois.episodios.map((e) => (e.id === episodioId ? { ...e, diagnostico: 'Outro' } : e)) }, ctx);
+    assert.equal((await bd.pool.query('select count(*)::int n from doentes')).rows[0].n, doentesAntes);
   } finally {
     await bd.terminar();
   }

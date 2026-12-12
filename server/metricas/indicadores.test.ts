@@ -392,3 +392,21 @@ test('o seed demo carrega o histórico com episódios com alta, recusas e pedido
     await bd.terminar();
   }
 });
+
+test('seed demo: o histórico não cai em hoje (visitas e admissões históricas ficam antes de hoje)', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await prepararBase(bd.db, AGORA, { seedDemo: true });
+    const hoje = dataLisboa(AGORA);
+    const r = await bd.pool.query(
+      `select
+        (select count(*)::int from visitas where id like 'hist-%' and data >= $1) as visitas,
+        (select count(*)::int from episodios_uhd where id like 'hist-%' and (data_admissao >= $1 or data_alta >= $1)) as episodios`,
+      [hoje]
+    );
+    assert.equal(r.rows[0].visitas, 0);
+    assert.equal(r.rows[0].episodios, 0);
+  } finally {
+    await bd.terminar();
+  }
+});

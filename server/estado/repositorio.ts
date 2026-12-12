@@ -51,8 +51,8 @@ export function estadoVazio(): EstadoDominio {
   };
 }
 
-export function comTransacao<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {
-  return db.transaction((tx) => fn(tx));
+export function comTransacao<T>(db: Db, fn: (tx: Tx) => Promise<T>, opcoes?: { isolamento?: 'repeatable read' | 'serializable' }): Promise<T> {
+  return db.transaction((tx) => fn(tx), opcoes?.isolamento ? { isolationLevel: opcoes.isolamento } : undefined);
 }
 
 /**
@@ -191,10 +191,28 @@ export function persistirDiferencas(tx: Tx, antes: EstadoDominio, depois: Estado
   return persistir(tx, antes, depois, ctx);
 }
 
+/**
+ * Grava o seed clínico com o histórico de Métricas ANTES dos dados operacionais: as listas carregam-se
+ * por `ordem_insercao` e o estado devolve o mais recente primeiro, pelo que o histórico tem de ter
+ * `ordem_insercao` inferior ao seed para não aparecer no topo do Radar SU e da Gestão. Só as equipas
+ * (FK dos episódios históricos) são gravadas antes do histórico.
+ */
+async function persistirDemoComHistorico(tx: Tx, antes: EstadoDominio | null, depois: EstadoDominio, agora: Date): Promise<void> {
+  const ctx = { utilizadorId: null, agora };
+  const soEquipas: EstadoDominio = {
+    ...depois,
+    candidatos: [], episodios: [], recusas: [], eventosLog: [], conflitos: [], monitorizacoes: [],
+    avaliacoesUHD: [], pedidosNaoProgramados: [], amostras: [], equipamentos: [],
+    malaCheckedIds: {}, kmPoupadosHoje: 0,
+  };
+  await persistir(tx, antes, soEquipas, ctx);
+  await seedHistoricoMetricas(tx, agora);
+  await persistir(tx, soEquipas, depois, ctx);
+}
+
 async function carregarSeed(tx: Tx, agora: Date): Promise<void> {
   await gravarUtilizadores(tx, PERFIS_PILOTO);
-  await persistir(tx, null, estadoSeedDemo(), { utilizadorId: null, agora });
-  await seedHistoricoMetricas(tx, agora);
+  await persistirDemoComHistorico(tx, null, estadoSeedDemo(), agora);
 }
 
 /**
@@ -221,8 +239,7 @@ async function carregarDemoSeSemDadosClinicos(tx: Tx, agora: Date): Promise<bool
   const antes = await carregarEstado(tx, agora);
   const demo = estadoSeedDemo();
   const depois: EstadoDominio = { ...demo, politicaElegibilidade: antes.politicaElegibilidade, configuracaoIT: antes.configuracaoIT };
-  await persistir(tx, antes, depois, { utilizadorId: null, agora });
-  await seedHistoricoMetricas(tx, agora);
+  await persistirDemoComHistorico(tx, antes, depois, agora);
   return true;
 }
 

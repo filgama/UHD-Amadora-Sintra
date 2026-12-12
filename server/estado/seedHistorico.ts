@@ -110,19 +110,21 @@ interface Pessoa {
 
 export async function seedHistoricoMetricas(tx: Tx, agora: Date): Promise<void> {
   const hoje = dataLisboa(agora);
+  /** Nada histórico cai em hoje: dia mais recente do histórico = ontem. */
+  const ontem = somarDias(hoje, -1);
   const mesAtual = Number(hoje.slice(0, 4)) * 12 + Number(hoje.slice(5, 7)) - 1;
   const instante = (data: string, hora: string): Date => {
     const t = new Date(`${data}T${hora}:00Z`); // 08–13h UTC cai sempre no mesmo dia em Lisboa
     return t.getTime() > agora.getTime() ? agora : t;
   };
-  /** Dia `d` do mês `k` meses antes do atual, limitado ao fim do mês e a hoje. */
+  /** Dia `d` do mês `k` meses antes do atual, limitado ao fim do mês e a ontem. */
   const diaDoMes = (k: number, d: number): string => {
     const total = mesAtual - k;
     const ano = Math.floor(total / 12);
     const mes = (total % 12) + 1;
     const ultimo = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
     const data = `${ano}-${pad(mes)}-${pad(Math.min(d, ultimo))}`;
-    return data > hoje ? hoje : data;
+    return data > ontem ? ontem : data;
   };
 
   // ------------------------------------------------------------ pessoas e calendário

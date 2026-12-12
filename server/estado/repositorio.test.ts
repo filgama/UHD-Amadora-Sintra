@@ -51,6 +51,22 @@ test('seedDemoSeVazia: carregarEstado devolve o seed; segunda chamada não faz n
   }
 });
 
+test('seed demo: o histórico fica abaixo do seed nas listas (primeiro candidato e primeira recusa não são hist-)', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await seedDemoSeVazia(bd.db, AGORA_TESTE);
+    const estado = await carregarEstado(bd.db, AGORA_TESTE);
+    assert.ok(estado.candidatos.length > 0 && estado.recusas.length > 0);
+    assert.ok(!estado.candidatos[0]!.id.startsWith('hist-'), estado.candidatos[0]!.id);
+    assert.ok(!estado.recusas[0]!.id.startsWith('hist-'), estado.recusas[0]!.id);
+    assert.ok(!estado.episodios[0]!.id.startsWith('hist-'));
+    assert.ok(!estado.avaliacoesUHD[0]!.id.startsWith('hist-'));
+    assert.ok(!estado.monitorizacoes[0]!.id.startsWith('hist-'));
+  } finally {
+    await bd.terminar();
+  }
+});
+
 test('prepararBase sem demo: utilizadores, configuração IT e política base, sem dados clínicos; idempotente; demo depois carrega o seed', async () => {
   const bd = await criarBaseTeste();
   try {

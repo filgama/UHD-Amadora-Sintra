@@ -588,7 +588,11 @@ export const resolverPedidoNaoProgramado: DefinicaoComando<{ pedidoId: string }>
   executar(estado, { pedidoId }) {
     const pedido = estado.pedidosNaoProgramados.find((p) => p.id === pedidoId);
     if (!pedido) throw new ErroComando('nao_encontrado', `Pedido ${pedidoId.slice(0, 100)} não encontrado.`);
-    episodioDe(estado, pedido.episodioId);
+    // Sem `episodioDe`: um pedido de um episódio já com alta (ex.: regresso ao SU) tem de poder ser fechado.
+    // Não muda o estado do episódio, por isso não o reabre nem apaga `data_alta`.
+    if (!estado.episodios.some((e) => e.id === pedido.episodioId)) {
+      throw new ErroComando('nao_encontrado', `Episódio ${pedido.episodioId.slice(0, 100)} não encontrado.`);
+    }
     return {
       estado: {
         ...estado,

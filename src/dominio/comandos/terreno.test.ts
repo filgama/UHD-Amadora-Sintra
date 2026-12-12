@@ -181,6 +181,17 @@ test('agendar e resolver pedido não programado', () => {
   assert.throws(() => resolverPedidoNaoProgramado.executar(s, { pedidoId: 'x' }, ctx), (e) => e instanceof ErroComando && e.codigo === 'nao_encontrado');
 });
 
+test('resolver pedido de episódio já com alta: fecha o pedido sem reabrir o episódio', () => {
+  const s0 = construirEstadoSeed();
+  const s1 = registarMonitorizacaoVisita.executar(s0, parse(registarMonitorizacaoVisita, { ...base, episodioId: 'ep-3', contextoOrigem: 'terreno', dados: dadosTel('P4') }), ctx).estado;
+  const s = { ...s1, episodios: s1.episodios.map((e) => (e.id === 'ep-3' ? { ...e, estado: 'alta_concluida' as const } : e)) };
+  const pedido = s.pedidosNaoProgramados[0];
+  assert.throws(() => agendarVisitaNaoProgramada.executar(s, { pedidoId: pedido.id }, ctx), (e) => e instanceof ErroComando && e.codigo === 'conflito');
+  const rs = resolverPedidoNaoProgramado.executar(s, { pedidoId: pedido.id }, ctx);
+  assert.equal(rs.estado.pedidosNaoProgramados[0].estado, 'resolvida');
+  assert.equal(ep(rs.estado, 'ep-3').estado, 'alta_concluida');
+});
+
 const eventoPendenteAntigo = (s: EstadoDominio, id = 'ev-old-1') => ({
   id, episodioId: 'ep-1', equipaId: 'eq-a', tipo: 'administracao_terapeutica' as const, timestamp: '08:00',
   criadoOffline: true, sincronizado: false, basePrescricaoVersao: 1, payload: {}, resumo: 'Dose',

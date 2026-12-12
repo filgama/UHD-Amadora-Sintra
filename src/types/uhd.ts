@@ -115,6 +115,8 @@ export interface SessaoAD {
   autenticadoEm: string;
   metodoAuth: 'AD_SSO_OIDC' | 'AD_CREDENCIAL_DOMINIO';
   dominio: string;
+  /** MODO_DEMO do servidor (simulações de demonstração no cliente). Ausente = `false`. */
+  modoDemo?: boolean;
 }
 
 export interface ConfiguracaoIntegracaoIT {

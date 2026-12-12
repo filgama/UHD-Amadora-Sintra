@@ -45,6 +45,7 @@ import {
   terminarSessao,
 } from './api/cliente';
 import { calcularAlteracoes, entradaAtualizarCandidato } from './api/alteracoesRegisto';
+import { versaoBasePrescricaoTerreno } from './api/versaoPrescricaoTerreno';
 import { CAPACIDADE_MAX_CAMAS } from '../shared/constantes';
 import type { ResumoSincronizacao } from './dominio/comandos/terreno';
 import type { ResumoOtimizacao } from './dominio/comandos/rotas';
@@ -876,12 +877,8 @@ function AreaAutenticada({
   ): Promise<ResultadoEnvio> => {
     const ep = episodioPorId(episodioId);
     if (!ep) return 'falhou';
-    // Demo: fora da rede interna HFF (4G ou offline) a equipa age sobre a versão em cache da prescrição
-    // (versão − 1 se o servidor já a alterou), para demonstrar a deteção de conflitos.
-    const versaoBase =
-      estadoRedeTerreno !== 'rede_hospital_hff'
-        ? Math.max(1, ep.prescricao.versao - (ep.prescricao.versao > 1 ? 1 : 0))
-        : ep.prescricao.versao;
+    // Só com MODO_DEMO: fora da rede HFF simula a versão em cache da prescrição (demonstração de conflitos).
+    const versaoBase = versaoBasePrescricaoTerreno(ep.prescricao.versao, estadoRedeTerreno, sessaoAD.modoDemo === true);
     return comandoTerreno('registarAdministracao', { ...contextoTerreno(ep, versaoBase), episodioId, nota });
   };
 

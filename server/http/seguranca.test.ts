@@ -95,5 +95,23 @@ describe('segurança da sessão e auditoria de autenticação', () => {
       body: JSON.stringify({ identificador: 'a'.repeat(1_100_000) }),
     });
     assert.equal(grande.status, 413);
+    assert.deepEqual(await grande.json(), { erro: 'pedido_demasiado_grande' });
+  });
+
+  it('login falhado: identificador guardado e registado sem caracteres de controlo e truncado a 64', async () => {
+    await s.base.db.delete(auditoriaAcessos);
+    s.motivos.length = 0;
+    const forjado = `conta\r\nlogin ok para 'admin'\u0000\t${'x'.repeat(200)}`;
+    assert.equal((await login(forjado)).status, 401);
+    const [falhado] = await s.base.db.select().from(auditoriaAcessos).where(eq(auditoriaAcessos.acao, 'login_falhado'));
+    assert.ok(falhado);
+    const guardado = falhado.entidadeId!;
+    assert.ok(guardado.length <= 64, `comprimento ${guardado.length}`);
+    assert.doesNotMatch(guardado, /[\u0000-\u001f\u007f]/);
+    assert.ok(guardado.startsWith("conta login ok para 'admin'"));
+    assert.equal(s.motivos.length, 1);
+    assert.doesNotMatch(s.motivos[0]!, /[\u0000-\u001f\u007f]/);
+    assert.ok(s.motivos[0]!.includes(guardado));
+    assert.ok(!s.motivos[0]!.includes('x'.repeat(65)));
   });
 });

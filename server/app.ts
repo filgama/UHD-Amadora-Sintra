@@ -34,7 +34,7 @@ export function criarApp({ db, pool, config, agora = () => new Date(), registo =
   });
   app.use('/api', criarMiddlewareSessao(pool, config));
   const api = express.Router();
-  api.use(rotasSessao(db, criarAutenticador(config, db), agora, registo));
+  api.use(rotasSessao(db, criarAutenticador(config, db), agora, registo, config.modoDemo));
   // Por omissão tudo o que vem a seguir exige sessão válida: rotas públicas têm de ser montadas antes desta linha.
   api.use(exigirSessao(db, agora));
   api.use(rotasEstado(db, agora));
@@ -57,12 +57,13 @@ export function criarApp({ db, pool, config, agora = () => new Date(), registo =
       res.status(400).json({ erro: 'pedido_invalido' });
       return;
     }
-    if (typeof err?.status === 'number' && err.status >= 400 && err.status < 500) {
-      res.status(err.status).json({ erro: 'pedido_invalido' });
-      return;
-    }
+    // Antes do ramo genérico 4xx: o body-parser também marca este erro com status 413.
     if (err?.type === 'entity.too.large') {
       res.status(413).json({ erro: 'pedido_demasiado_grande' });
+      return;
+    }
+    if (typeof err?.status === 'number' && err.status >= 400 && err.status < 500) {
+      res.status(err.status).json({ erro: 'pedido_invalido' });
       return;
     }
     console.error('Erro não tratado:', err instanceof Error ? err.message : err);

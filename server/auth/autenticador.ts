@@ -31,6 +31,8 @@ export class AutenticadorPiloto implements Autenticador {
 
   async autenticar(identificador: string, palavraPasse: string): Promise<ResultadoAutenticacao> {
     if (!identificador.trim()) return { ok: false, erro: ERRO_CREDENCIAIS, motivo: 'identificador_vazio' };
+    // Nenhuma conta tem caracteres de controlo (e o PostgreSQL recusa \u0000 em `text`, o que daria 500).
+    if (/[\u0000-\u001f\u007f]/.test(identificador)) return { ok: false, erro: ERRO_CREDENCIAIS, motivo: 'identificador_invalido' };
     if (palavraPasse.trim().length < 4) return { ok: false, erro: ERRO_CREDENCIAIS, motivo: 'palavra_passe_curta' };
     const conta = await carregarPerfilPorIdentificador(this.db, identificador);
     if (!conta) return { ok: false, erro: ERRO_CREDENCIAIS, motivo: 'conta_inexistente' };

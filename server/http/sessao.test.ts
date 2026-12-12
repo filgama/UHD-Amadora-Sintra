@@ -21,6 +21,7 @@ describe('API de sessão', () => {
     assert.equal(corpo.metodoAuth, 'AD_CREDENCIAL_DOMINIO');
     assert.equal(typeof corpo.autenticadoEm, 'string');
     assert.equal(corpo.perfil.podeAcederBackoffice, false);
+    assert.equal(corpo.modoDemo, false);
     const cookie = r.headers.get('set-cookie')!;
     assert.match(cookie, /HttpOnly/i);
     assert.match(cookie, /SameSite=Strict/i);
@@ -30,7 +31,20 @@ describe('API de sessão', () => {
   it('GET /api/sessao reconstrói a sessão a partir da base', async () => {
     const r = await s.pedir('/api/sessao');
     assert.equal(r.status, 200);
-    assert.equal((await r.json()).perfil.numeroMecanografico, '30914');
+    const corpo = await r.json();
+    assert.equal(corpo.perfil.numeroMecanografico, '30914');
+    assert.equal(corpo.modoDemo, false);
+  });
+
+  it('modoDemo reflete MODO_DEMO=true no login e em GET /api/sessao', async () => {
+    const demo = await iniciarServidorTeste({ modoDemo: true });
+    try {
+      const r = await demo.pedir('/api/sessao', { method: 'POST', json: { identificador: '30914', palavraPasse: 'abcd' } });
+      assert.equal((await r.json()).modoDemo, true);
+      assert.equal((await (await demo.pedir('/api/sessao')).json()).modoDemo, true);
+    } finally {
+      await demo.terminar();
+    }
   });
 
   it('palavra-passe curta falha com 401', async () => {

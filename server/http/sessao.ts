@@ -5,7 +5,18 @@ import type { Db } from '../db/cliente';
 import { registarAcesso } from './auditoria';
 import type { SessaoAD } from '../../src/types/uhd';
 
-export function rotasSessao(db: Db, autenticador: Autenticador, agora: () => Date, registo: (msg: string) => void): Router {
+/** Identificador escrito pelo utilizador, para auditoria/log: sem caracteres de controlo (forja de linhas) e ≤ 64. */
+export function identificadorParaRegisto(identificador: string): string {
+  return identificador.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 64);
+}
+
+export function rotasSessao(
+  db: Db,
+  autenticador: Autenticador,
+  agora: () => Date,
+  registo: (msg: string) => void,
+  modoDemo: boolean,
+): Router {
   const r = Router();
 
   r.post('/sessao', async (req, res, next) => {
@@ -17,8 +28,9 @@ export function rotasSessao(db: Db, autenticador: Autenticador, agora: () => Dat
       }
       const resultado = await autenticador.autenticar(identificador, palavraPasse);
       if (!resultado.ok) {
-        registo(`login falhado (${resultado.motivo ?? 'desconhecido'}) para '${identificador.slice(0, 100)}'`);
-        await registarAcesso(db, { utilizadorId: null, acao: 'login_falhado', entidade: 'identificador', entidadeId: identificador.slice(0, 100), ip: req.ip });
+        const idSeguro = identificadorParaRegisto(identificador);
+        registo(`login falhado (${resultado.motivo ?? 'desconhecido'}) para '${idSeguro}'`);
+        await registarAcesso(db, { utilizadorId: null, acao: 'login_falhado', entidade: 'identificador', entidadeId: idSeguro, ip: req.ip });
         res.status(401).json({ erro: resultado.erro });
         return;
       }
@@ -37,7 +49,7 @@ export function rotasSessao(db: Db, autenticador: Autenticador, agora: () => Dat
       req.session.cookie.maxAge = minutos * 60_000;
       await new Promise<void>((ok, ko) => req.session.save((e) => (e ? ko(e) : ok())));
       await registarAcesso(db, { utilizadorId: perfil.id, acao: 'login_ok', ip: req.ip });
-      const sessao: SessaoAD = { perfil, autenticadoEm, metodoAuth, dominio: config.dominioAD };
+      const sessao: SessaoAD = { perfil, autenticadoEm, metodoAuth, dominio: config.dominioAD, modoDemo };
       res.json(sessao);
     } catch (e) {
       next(e);
@@ -52,6 +64,7 @@ export function rotasSessao(db: Db, autenticador: Autenticador, agora: () => Dat
         autenticadoEm: req.session.autenticadoEm!,
         metodoAuth: req.session.metodoAuth!,
         dominio: config.dominioAD,
+        modoDemo,
       };
       res.json(sessao);
     } catch (e) {

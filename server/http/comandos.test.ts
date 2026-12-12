@@ -283,6 +283,16 @@ describe('POST /api/comandos/:nome', () => {
     assert.match(corpo.mensagem, /Configuração IT guardada/);
   });
 
+  it('guardarConfiguracaoIT que tiraria o acesso IT ao próprio utilizador → 400, nada gravado', async () => {
+    const { configuracaoIT } = await estadoAtual(it_);
+    const r = await comando(it_, 'guardarConfiguracaoIT', { ...configuracaoIT, grupoADInformaticaIT: 'GRP-INEXISTENTE' });
+    assert.equal(r.status, 400);
+    assert.equal((await r.json()).erro, 'invalido');
+    const vazio = await comando(it_, 'guardarConfiguracaoIT', { ...configuracaoIT, grupoADDirecaoClinica: ' ' });
+    assert.equal(vazio.status, 400);
+    assert.equal((await estadoAtual(it_)).configuracaoIT.versao, configuracaoIT.versao);
+  });
+
   it('dois registarCheckIn em paralelo para episódios diferentes → ambos 200', async () => {
     const rs = await Promise.all(
       ['ep-1', 'ep-2'].map((episodioId) =>

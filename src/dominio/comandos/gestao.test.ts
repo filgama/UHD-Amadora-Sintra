@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ErroComando } from '../../../shared/estado';
 import type { EstadoDominio } from '../../../shared/estado';
-import { CONFIG_INTEGRACAO_IT_BASE } from '../../engine/policyPermissions';
+import { CONFIG_INTEGRACAO_IT_BASE, validarConfiguracaoIT } from '../../engine/policyPermissions';
 import type { ConflitoSync, EventoClinicoLog, PoliticaElegibilidade } from '../../types/uhd';
 import { construirEstadoSeed } from '../estadoInicial';
 import { COMANDOS } from './index';
@@ -129,6 +129,24 @@ test('guardarConfiguracaoIT: configuração inválida -> invalido com a primeira
   assert.equal(guardarConfiguracaoIT.permitido(clinico.perfil, clinico), false);
   assert.equal(guardarConfiguracaoIT.permitido(dir.perfil, dir), false);
   assert.equal(guardarConfiguracaoIT.permitido(it.perfil, it), true);
+});
+
+test('validarConfiguracaoIT: grupos AD vazios ou iguais são recusados', () => {
+  for (const campo of ['grupoADInformaticaIT', 'grupoADDirecaoClinica'] as const) {
+    for (const v of ['', '   ']) assert.match(validarConfiguracaoIT(cfg({ [campo]: v })) ?? '', /grupo/i, `${campo}='${v}'`);
+  }
+  assert.match(validarConfiguracaoIT(cfg({ grupoADDirecaoClinica: ` ${CONFIG_INTEGRACAO_IT_BASE.grupoADInformaticaIT.toUpperCase()} ` })) ?? '', /diferentes/);
+  assert.equal(validarConfiguracaoIT(cfg()), null);
+});
+
+test('guardarConfiguracaoIT: recusa configuração em que o próprio IT perderia o acesso ao backoffice', () => {
+  const s = construirEstadoSeed();
+  const entrada = parse(guardarConfiguracaoIT, cfg({ grupoADInformaticaIT: 'GRP-OUTRO-GRUPO' }));
+  assert.equal(codigo(() => guardarConfiguracaoIT.executar(s, entrada, it)), 'invalido');
+  assert.match(msgErro(() => guardarConfiguracaoIT.executar(s, entrada, it)), /perderia o acesso/);
+  // Mudar o nome do grupo para outro de que o utilizador também faz parte é permitido (sem distinguir maiúsculas).
+  const comGrupo = { ...it, perfil: { ...it.perfil, gruposAD: [...it.perfil.gruposAD, 'GRP-Outro-Grupo'] } };
+  assert.equal(guardarConfiguracaoIT.executar(s, entrada, comGrupo).estado.configuracaoIT.grupoADInformaticaIT, 'GRP-OUTRO-GRUPO');
 });
 
 test('alterarPrescricaoServidor: sobe a versão do domínio e atualiza descrição/autor/hora só do episódio', () => {

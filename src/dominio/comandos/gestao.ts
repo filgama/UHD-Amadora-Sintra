@@ -4,6 +4,7 @@ import {
   aplicarAlteracaoPolitica,
   podeAcederBackofficeIT,
   podeEditarPoliticaElegibilidade,
+  resolverRBACPorGruposAD,
   validarConfiguracaoIT,
 } from '../../engine/policyPermissions';
 import type { ConfiguracaoIntegracaoIT, PoliticaElegibilidade } from '../../types/uhd';
@@ -134,6 +135,13 @@ export const guardarConfiguracaoIT: DefinicaoComando<EntradaConfigIT> = {
   executar(estado, entrada, ctx) {
     const erro = validarConfiguracaoIT(entrada);
     if (erro) throw new ErroComando('invalido', erro);
+    // Não deixar a Informática trancar-se fora: quem grava tem de continuar a ser IT com os novos nomes de grupo.
+    if (resolverRBACPorGruposAD(ctx.perfil.gruposAD, entrada).role !== 'informatica_it') {
+      throw new ErroComando(
+        'invalido',
+        `Com estes grupos AD a sua conta perderia o acesso ao backoffice IT (não pertence ao grupo "${entrada.grupoADInformaticaIT.trim()}"). Confirme o nome do grupo da Informática.`,
+      );
+    }
     const { versao: _v, ...resto } = entrada;
     const nova: ConfiguracaoIntegracaoIT = {
       ...resto,

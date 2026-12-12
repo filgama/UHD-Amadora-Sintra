@@ -410,3 +410,60 @@ test('seed demo: o histórico não cai em hoje (visitas e admissões históricas
     await bd.terminar();
   }
 });
+
+test('episódio de 2025-12-28 a 2026-01-03: dias repartidos pelos anos e o acumulado de 2026 só conta os de 2026', async () => {
+  const bd = await baseVazia();
+  try {
+    await criarEpisodio(bd, await criarEquipa(bd), { admissao: '2025-12-28', alta: '2026-01-03' });
+    const s26 = await calcularSeccoes(bd.db, 2026, 1, AGORA);
+    const l26 = linha(s26, 'dias_internamento');
+    assert.equal(l26.valor.mes, 2); // 1 e 2 de janeiro (a alta, dia 3, não conta)
+    assert.equal(l26.valor.acumulado, 2);
+    assert.equal(linha(s26, 'altas').valor.mes, 1);
+    assert.equal(linha(s26, 'admitidos').valor.mes, 0);
+    assert.equal(linha(s26, 'admitidos').valor.acumulado, 0);
+    const s25 = await calcularSeccoes(bd.db, 2025, 12, AGORA);
+    const l25 = linha(s25, 'dias_internamento');
+    assert.equal(l25.valor.mes, 4); // 28 a 31 de dezembro
+    assert.equal(l25.valor.acumulado, 4);
+    assert.equal(linha(s25, 'admitidos').valor.mes, 1);
+    assert.equal(linha(s25, 'altas').valor.acumulado, 0);
+    assert.equal(linha(s25, 'internados_fim').valor.mes, 1);
+  } finally {
+    await bd.terminar();
+  }
+});
+
+test('a série jan–dez soma o acumulado de dezembro (altas, referenciados, visitas_realizadas)', async () => {
+  const bd = await baseVazia();
+  try {
+    const eq = await criarEquipa(bd);
+    const e1 = await criarEpisodio(bd, eq, { admissao: '2026-01-10', alta: '2026-02-05' });
+    const e2 = await criarEpisodio(bd, eq, { admissao: '2026-05-02', alta: '2026-05-20' });
+    const e3 = await criarEpisodio(bd, eq, { admissao: '2026-11-25', alta: '2026-12-30' });
+    await criarEpisodio(bd, eq, { admissao: '2026-08-01' }); // ainda internado: sem alta
+    for (const d of ['2026-03-20T10:00:00Z', '2026-03-25T10:00:00Z', '2026-07-01T10:00:00Z', '2026-12-31T10:00:00Z']) {
+      await criarCandidato(bd, new Date(d));
+    }
+    await bd.db.insert(visitas).values(
+      [
+        [e1.id, '2026-01-11'], [e1.id, '2026-01-12'], [e1.id, '2026-02-01'],
+        [e2.id, '2026-05-03'], [e3.id, '2026-11-26'], [e3.id, '2026-12-05'], [e3.id, '2026-12-06'],
+      ].map(([episodioId, data], n) => ({
+        episodioId: episodioId!, data: data!, ordemNaRota: n, tempoPrevistoMin: 30, concluida: true, atrasoAcumuladoMin: 0,
+      }))
+    );
+    const s = await calcularSeccoes(bd.db, 2026, 12, AGORA);
+    for (const ch of ['altas', 'referenciados', 'visitas_realizadas']) {
+      const l = linha(s, ch);
+      const soma = l.valor.serie.reduce<number>((a, v) => a + (v ?? 0), 0);
+      assert.ok(soma > 0, ch);
+      assert.equal(soma, l.valor.acumulado, ch);
+    }
+    assert.equal(linha(s, 'altas').valor.acumulado, 3);
+    assert.equal(linha(s, 'referenciados').valor.acumulado, 4);
+    assert.equal(linha(s, 'visitas_realizadas').valor.acumulado, 7);
+  } finally {
+    await bd.terminar();
+  }
+});

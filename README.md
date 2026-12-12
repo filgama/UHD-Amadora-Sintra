@@ -100,7 +100,7 @@ O separador **Métricas** mostra os indicadores do mês escolhido e o acumulado 
 
 **Demonstração.** Com `SEED_DEMO=true`, a demonstração inclui 12 meses de histórico fictício para as métricas.
 
-**Lacunas.** Ainda não são recolhidos o destino da alta (domicílio, transferência, óbito), os reinternamentos nem as visitas por profissional. A lista de indicadores ainda não foi acertada com os mapas oficiais (ACOMP_M_HDOM).
+**Lacunas.** Não existe um fluxo de alta: hoje o único caminho para um episódio ficar com alta concluída é o cancelamento da visita por regresso ao SU, pelo que os números de Produção (altas, demora média, dias de internamento, ocupação, internados no fim do mês) só são fiáveis depois de existir o registo da alta. Ainda não são recolhidos o destino da alta (domicílio, transferência, óbito), os reinternamentos nem as visitas por profissional. A lista de indicadores ainda não foi acertada com os mapas oficiais (ACOMP_M_HDOM).
 
 ## Desenvolvimento local
 
@@ -139,3 +139,4 @@ O modo piloto **não valida palavras-passe**. Antes de introduzir dados de doent
 - [ ] HTTPS no proxy inverso, com `COOKIE_SECURE=true` e `TRUST_PROXY` definido.
 - [ ] Porta da base de dados não exposta (remover o mapeamento `ports` do `db`).
 - [ ] Cópias de segurança agendadas e restauro testado.
+- [ ] Criar o registo da alta (hoje só o regresso ao SU fecha um episódio); sem isso os números de Produção nas Métricas não são fiáveis.

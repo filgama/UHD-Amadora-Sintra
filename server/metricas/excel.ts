@@ -1,6 +1,6 @@
 import writeXlsxFile from 'write-excel-file/node';
 import type { Cell, Row } from 'write-excel-file/node';
-import { MESES_PT, type ContagemFormulario, type LinhaIndicador, type ResultadoMetricas } from '../../shared/metricas';
+import { MESES_PT, NOTA_MONITORIZACAO, NOTA_PRODUCAO, type ContagemFormulario, type LinhaIndicador, type ResultadoMetricas } from '../../shared/metricas';
 
 export function nomeFicheiroMetricas(ano: number, mes: number): string {
   return `UHD – Métricas – ${MESES_PT[mes - 1]} ${ano}.xlsx`;
@@ -25,7 +25,9 @@ const FORMATO: Record<LinhaIndicador['unidade'], string | undefined> = { n: '0',
 
 function valor(l: LinhaIndicador, v: number | null): Cell {
   if (v === null) return null;
-  return { value: v, type: Number, format: FORMATO[l.unidade], align: 'right' };
+  // Dias de internamento é uma contagem de dias inteiros; a demora média mantém uma casa decimal.
+  const format = l.chave === 'dias_internamento' ? '0' : FORMATO[l.unidade];
+  return { value: v, type: Number, format, align: 'right' };
 }
 const rotulo = (l: LinhaIndicador) => (l.nivel ? '  ' : '') + l.rotulo;
 const num = (v: number): Cell => ({ value: v, type: Number, format: '0', align: 'right' });
@@ -44,6 +46,7 @@ function folhaMes(r: ResultadoMetricas, extraidoPor: string): { sheet: string; d
   ];
   const notas = new Set<string>();
   for (const s of r.seccoes) {
+    if (s.chave === 'producao') notas.add(NOTA_PRODUCAO);
     data.push([], [{ value: s.titulo, fontWeight: 'bold', fontSize: 12 }], [cab('Indicador'), cab('Mês'), cab('Acumulado')]);
     for (const l of s.linhas) {
       data.push([rotulo(l), valor(l, l.valor.mes), valor(l, l.valor.acumulado)]);
@@ -84,6 +87,7 @@ function folhaFormulario(f: ResultadoMetricas['formularios'][number]): { sheet: 
     for (const l of p.linhas) data.push([l.rotulo, ...contagens(l)]);
     data.push(['Sem resposta', ...contagens(p.semResposta)]);
   }
+  if (f.chave === 'monitorizacao_visita') data.push([], [NOTA_MONITORIZACAO]);
   return { sheet: f.nome, data, columns: [{ width: 60 }, ...Array.from({ length: 4 }, () => ({ width: 20 }))] };
 }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { inflateRawSync } from 'node:zlib';
 import { after, before, describe, it } from 'node:test';
-import type { ResultadoMetricas } from '../../shared/metricas';
+import { NOTA_PRODUCAO, type ResultadoMetricas } from '../../shared/metricas';
 import { iniciarServidorTeste, type ServidorTeste } from '../http/testeApp';
 import { AGORA_TESTE } from '../estado/testeUtil';
 import { doentesHistoricoMetricas, estadoSeedDemo } from '../estado/seed';
@@ -77,6 +77,46 @@ describe('excelDasMetricas', () => {
       assert.ok(!todo.includes(h.nome), `nome histórico ${h.nome}`);
       for (const p of h.processos) assert.ok(!todo.includes(p), `processo histórico ${p}`);
     }
+  });
+});
+
+describe('formatos e notas', () => {
+  const r: ResultadoMetricas = {
+    ano: 2026,
+    mes: 4,
+    ateDia: '2026-04-30',
+    extraidoEm: '2026-05-02T10:00:00.000Z',
+    formularios: [],
+    seccoes: [
+      {
+        chave: 'producao',
+        titulo: 'Produção',
+        linhas: [
+          { chave: 'dias_internamento', rotulo: 'Dias de internamento', unidade: 'dias', valor: { mes: 12, acumulado: 30, serie: Array(12).fill(1) } },
+          { chave: 'demora_media', rotulo: 'Demora média', unidade: 'dias', valor: { mes: 4.5, acumulado: 5.5, serie: Array(12).fill(1.5) } },
+        ],
+      },
+    ],
+  };
+  const formato = (c: unknown) => (c as { format?: string }).format;
+
+  it('dias de internamento em formato inteiro; demora média com uma casa decimal', () => {
+    const { data } = folhaAno(r);
+    assert.equal(formato(data.find((l) => l[0] === 'Dias de internamento')![1]), '0');
+    assert.equal(formato(data.find((l) => l[0] === 'Demora média')![1]), '0.0');
+  });
+
+  it('a folha «Mês» tem a nota de Produção e a de Monitorização está na folha do formulário', async () => {
+    const mon: ResultadoMetricas = {
+      ...r,
+      formularios: [
+        { chave: 'monitorizacao_visita', nome: 'Monitorização de visita', totais: { registosMes: 0, registosAcum: 0, doentesMes: 0, doentesAcum: 0 }, perguntas: [], serieRegistos: [] },
+      ],
+    };
+    const ficheiros = lerZip(await excelDasMetricas(mon, 'T'));
+    const todo = [...ficheiros].map(([, v]) => v).join('\n');
+    assert.ok(todo.includes(NOTA_PRODUCAO.replace(/&/g, '&amp;')));
+    assert.ok(todo.includes('Nas perguntas da visita presencial'));
   });
 });
 

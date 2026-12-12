@@ -54,6 +54,13 @@ export interface ResultadoMetricas {
   formularios: FormularioMetricas[];
 }
 
+/** Nota sob a tabela «Produção» (ecrã e folha «Mês» do Excel). */
+export const NOTA_PRODUCAO =
+  'A alta só é registada quando a visita é cancelada por regresso ao SU; enquanto não houver registo de alta, os números de Produção são indicativos.';
+/** Nota do formulário «Monitorização de visita» (ecrã e folha do Excel). */
+export const NOTA_MONITORIZACAO =
+  'Nas perguntas da visita presencial, os registos só telefónicos contam em "Sem resposta" (e vice-versa).';
+
 export const MESES_PT: readonly string[] = [
   'janeiro',
   'fevereiro',

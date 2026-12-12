@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { MESES_PT } from '../../shared/metricas';
+import { MESES_PT, NOTA_MONITORIZACAO, NOTA_PRODUCAO } from '../../shared/metricas';
 import type { FormularioMetricas, LinhaIndicador, ResultadoMetricas, SeccaoMetricas } from '../../shared/metricas';
 import { ErroApi } from '../api/cliente';
 import { descarregarExcelMetricas, obterMetricas } from '../api/metricas';
@@ -281,6 +281,7 @@ function TabelaSeccao({ seccao }: { seccao: SeccaoMetricas }) {
       {notasDistintas(seccao.linhas).map((n) => (
         <p key={n} className="text-xs text-[var(--eds-text-icon-label)] mt-2">{n}</p>
       ))}
+      {seccao.chave === 'producao' && <p className="text-xs text-[var(--eds-text-icon-label)] mt-2">{NOTA_PRODUCAO}</p>}
     </section>
   );
 }
@@ -293,6 +294,9 @@ function Formulario({ formulario }: { formulario: FormularioMetricas }) {
         Registos: {formatarValor(formulario.totais.registosMes, 'n')} no mês, {formatarValor(formulario.totais.registosAcum, 'n')} acumulados
         {' · '}Doentes: {formatarValor(formulario.totais.doentesMes, 'n')} no mês, {formatarValor(formulario.totais.doentesAcum, 'n')} acumulados
       </p>
+      {formulario.chave === 'monitorizacao_visita' && (
+        <p className="text-xs text-[var(--eds-text-icon-label)] mb-3">{NOTA_MONITORIZACAO}</p>
+      )}
       <div className="space-y-4">
         {formulario.perguntas.map((p) => {
           const rotulo = `${formulario.nome}: ${p.pergunta}`;

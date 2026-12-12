@@ -33,7 +33,7 @@ const SIM_NAO: OpcaoPergunta[] = [
   { valor: 'nao', rotulo: 'Não' },
 ];
 const porChaves = (chaves: readonly string[], rotulos: Record<string, string>): OpcaoPergunta[] =>
-  chaves.map((valor) => ({ valor, rotulo: rotulos[valor] }));
+  chaves.map((valor) => ({ valor, rotulo: rotulos[valor] ?? valor }));
 const simNao = (campo: string, pergunta: string): PerguntaFormulario => ({ campo, pergunta, multipla: false, opcoes: SIM_NAO });
 
 export const PERGUNTAS_AVALIACAO: PerguntaFormulario[] = [

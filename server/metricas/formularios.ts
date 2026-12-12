@@ -21,13 +21,14 @@ async function lerRegistos(tx: Tx, tabela: 'avaliacao' | 'monitorizacao', pergun
       return col ? `t.${col} as c${i}` : `t.dados #> '{${p.campo.split('.').join(',')}}' as c${i}`;
     })
     .join(', ');
-  const dia = `(t.criado_em at time zone 'Europe/Lisbon')::date`;
+  const dia = sql.raw(`(t.criado_em at time zone 'Europe/Lisbon')::date`);
+  const lista = sql.raw(campos);
   const consulta =
     tabela === 'avaliacao'
-      ? `select ${dia}::text as dia, t.processo as doente, ${campos} from avaliacoes_uhd t where ${dia} between $1::date and $2::date`
-      : `select ${dia}::text as dia, e.doente_id::text as doente, ${campos}
-         from monitorizacoes_visita t join episodios_uhd e on e.id = t.episodio_id where ${dia} between $1::date and $2::date`;
-  const r = await tx.execute(sql.raw(consulta.replace('$1', `'${de}'`).replace('$2', `'${ate}'`)));
+      ? sql`select ${dia}::text as dia, t.processo as doente, ${lista} from avaliacoes_uhd t where ${dia} between ${de}::date and ${ate}::date`
+      : sql`select ${dia}::text as dia, e.doente_id::text as doente, ${lista}
+         from monitorizacoes_visita t join episodios_uhd e on e.id = t.episodio_id where ${dia} between ${de}::date and ${ate}::date`;
+  const r = await tx.execute(consulta);
   return (r.rows as Array<Record<string, unknown>>).map((l) => ({
     dia: String(l.dia),
     doente: String(l.doente),

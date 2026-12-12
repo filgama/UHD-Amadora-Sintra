@@ -7,8 +7,8 @@ import { contentDispositionAnexo, excelDasMetricas, nomeFicheiroMetricas } from 
 import { registarAcesso } from './auditoria';
 
 const querySchema = z.object({
-  ano: z.coerce.number().int().min(2000).max(2100),
-  mes: z.coerce.number().int().min(1).max(12),
+  ano: z.string().regex(/^\d+$/).pipe(z.coerce.number().int().min(2000).max(2100)),
+  mes: z.string().regex(/^\d+$/).pipe(z.coerce.number().int().min(1).max(12)),
 });
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -18,12 +18,16 @@ export function rotasMetricas(db: Db, agora: () => Date): Router {
   const r = Router();
   // Todos os pedidos: perfil clínico/direção (IT não vê dados clínicos agregados) e query válida.
   r.use(['/metricas', '/metricas.xlsx'], (req, res, next) => {
+    if (req.method !== 'GET') {
+      next();
+      return;
+    }
     if (!ROLES_PERMITIDOS.has(req.perfil!.role)) {
       res.status(403).json({ erro: 'proibido' });
       return;
     }
     const q = querySchema.safeParse({ ano: req.query.ano, mes: req.query.mes });
-    if (!q.success || typeof req.query.ano !== 'string' || typeof req.query.mes !== 'string') {
+    if (!q.success) {
       res.status(400).json({ erro: 'pedido_invalido' });
       return;
     }

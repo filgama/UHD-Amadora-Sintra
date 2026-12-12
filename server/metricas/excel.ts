@@ -57,18 +57,16 @@ function folhaMes(r: ResultadoMetricas, extraidoPor: string): { sheet: string; d
   return { sheet: 'Mês', data, columns: [{ width: 52 }, { width: 14 }, { width: 14 }] };
 }
 
-function folhaAno(r: ResultadoMetricas): { sheet: string; data: Row[]; columns: { width: number }[] } {
-  const data: Row[] = [[cab('Indicador'), ...MESES_PT.map(cab), cab('Ano')]];
+export function folhaAno(r: ResultadoMetricas): { sheet: string; data: Row[]; columns: { width: number }[] } {
+  const data: Row[] = [[cab('Indicador'), ...MESES_PT.map(cab), cab(`Acumulado (janeiro–${MESES_PT[r.mes - 1]})`)]];
   for (const s of r.seccoes) {
     data.push([negrito(s.titulo)]);
     for (const l of s.linhas) {
-      // «Ano»: acumulado de dezembro ou do último mês com dados (o acumulado do mês escolhido não serve se este for anterior).
-      let ultimo: number | null = null;
-      for (const v of l.valor.serie) if (v !== null) ultimo = v;
-      data.push([rotulo(l), ...l.valor.serie.map((v) => valor(l, v)), valor(l, l.valor.acumulado ?? ultimo)]);
+      // Última coluna: só o acumulado do mês escolhido (nunca a série); sem valor fica vazia.
+      data.push([rotulo(l), ...l.valor.serie.map((v) => valor(l, v)), valor(l, l.valor.acumulado)]);
     }
   }
-  return { sheet: 'Ano', data, columns: [{ width: 52 }, ...Array.from({ length: 13 }, () => ({ width: 11 }))] };
+  return { sheet: 'Ano', data, columns: [{ width: 52 }, ...Array.from({ length: 12 }, () => ({ width: 11 })), { width: 26 }] };
 }
 
 const contagens = (c: ContagemFormulario): Cell[] => [num(c.registosMes), num(c.registosAcum), num(c.doentesMes), num(c.doentesAcum)];

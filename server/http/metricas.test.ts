@@ -49,11 +49,20 @@ describe('GET /api/metricas', () => {
 
   it('IT recebe 403 proibido', async () => {
     const pedir = await cliente(s, '50211');
+    const antes = (await s.base.pool.query('select count(*)::int n from auditoria_acessos')).rows[0].n as number;
     for (const c of ['/api/metricas?ano=2026&mes=4', '/api/metricas.xlsx?ano=2026&mes=4']) {
       const r = await pedir(c);
       assert.equal(r.status, 403);
       assert.deepEqual(await r.json(), { erro: 'proibido' });
     }
+    const depois = (await s.base.pool.query('select count(*)::int n from auditoria_acessos')).rows[0].n as number;
+    assert.equal(depois, antes, 'IT não escreve linhas de auditoria de métricas');
+  });
+
+  it('POST /api/metricas cai no 404', async () => {
+    const pedir = await cliente(s, '41820');
+    const r = await pedir('/api/metricas?ano=2026&mes=4', { method: 'POST', json: {} });
+    assert.equal(r.status, 404);
   });
 
   it('sem sessão recebe 401', async () => {
@@ -63,7 +72,7 @@ describe('GET /api/metricas', () => {
 
   it('parâmetros inválidos dão 400', async () => {
     const pedir = await cliente(s, '41820');
-    for (const q of ['ano=2026&mes=13', 'ano=2026&mes=0', 'ano=1999&mes=1', 'ano=2101&mes=1', 'ano=abc&mes=1', 'ano=2026', 'ano=2026.5&mes=1', '']) {
+    for (const q of ['ano=2026&mes=13', 'ano=2026&mes=0', 'ano=1999&mes=1', 'ano=2101&mes=1', 'ano=abc&mes=1', 'ano=2026', 'ano=2026.5&mes=1', 'ano=0x7E8&mes=4', 'ano=2.026e3&mes=4', 'ano=2026&mes=%2B4', 'ano=2026&mes=4&mes=5', '']) {
       for (const base of ['/api/metricas', '/api/metricas.xlsx']) {
         const r = await pedir(`${base}?${q}`);
         assert.equal(r.status, 400, `${base}?${q}`);

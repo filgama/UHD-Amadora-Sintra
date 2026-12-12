@@ -725,8 +725,9 @@ function AreaAutenticada({
 
   const handlePublicarPolitica = async (
     rascunho: PoliticaElegibilidade,
-    resumoAlteracao: string
-  ): Promise<boolean> => Boolean(await comando('publicarPolitica', { rascunho, resumoAlteracao }));
+    resumoAlteracao: string,
+    policyIdBase: string
+  ): Promise<boolean> => Boolean(await comando('publicarPolitica', { rascunho, resumoAlteracao, policyIdBase }));
 
   // --- Handlers: Backoffice IT (demo) ---
   const handleGerarHL7 = () => void comando('gerarHL7', {});

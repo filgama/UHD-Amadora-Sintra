@@ -28,7 +28,8 @@ interface CriteriosPoliticaViewProps {
   auditoria: EntradaAuditoriaPolitica[];
   perfilAtivo: PerfilUtilizador;
   onTerminarSessao: () => void;
-  onPublicarPolitica: (rascunho: PoliticaElegibilidade, resumoAlteracao: string) => Promise<boolean>;
+  /** `policyIdBase`: política ativa sobre a qual o rascunho foi construído (o servidor recusa se entretanto mudou). */
+  onPublicarPolitica: (rascunho: PoliticaElegibilidade, resumoAlteracao: string, policyIdBase: string) => Promise<boolean>;
 }
 
 const PARAMETROS_ADICIONAVEIS: {
@@ -114,6 +115,7 @@ export function CriteriosPoliticaView({
   const podeEditar = podeEditarPoliticaElegibilidade(perfilAtivo);
 
   const [rascunho, setRascunho] = useState<PoliticaElegibilidade>(politicaAtiva);
+  const [policyIdBase, setPolicyIdBase] = useState(politicaAtiva.policyId);
   const [temAlteracoes, setTemAlteracoes] = useState(false);
   const [resumoAlteracao, setResumoAlteracao] = useState('');
   const [erroFormulario, setErroFormulario] = useState<string | null>(null);
@@ -139,6 +141,7 @@ export function CriteriosPoliticaView({
     if (temAlteracoes || chaveAplicadaRef.current === chavePolitica) return;
     chaveAplicadaRef.current = chavePolitica;
     setRascunho(politicaAtiva);
+    setPolicyIdBase(politicaAtiva.policyId);
   }, [chavePolitica, temAlteracoes, politicaAtiva]);
 
   const atualizarRascunho = (updater: (prev: PoliticaElegibilidade) => PoliticaElegibilidade) => {
@@ -264,7 +267,8 @@ export function CriteriosPoliticaView({
     try {
       publicada = await onPublicarPolitica(
         rascunho,
-        resumoAlteracao.trim() || 'Personalização hospitalar de critérios de elegibilidade UHD.'
+        resumoAlteracao.trim() || 'Personalização hospitalar de critérios de elegibilidade UHD.',
+        policyIdBase
       );
     } finally {
       setAPublicar(false);
@@ -357,6 +361,8 @@ export function CriteriosPoliticaView({
               size="sm"
               onClick={() => {
                 setRascunho(politicaAtiva);
+                setPolicyIdBase(politicaAtiva.policyId);
+                chaveAplicadaRef.current = chavePolitica;
                 setTemAlteracoes(false);
                 setResumoAlteracao('');
               }}

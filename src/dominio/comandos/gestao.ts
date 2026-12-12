@@ -20,7 +20,8 @@ export const MAX_RESUMO_POLITICA_CHARS = 1500;
 /** Limite da descrição de uma prescrição ativa (cada ajuste acrescenta um sufixo). */
 export const MAX_DESCRICAO_PRESCRICAO_CHARS = 1500;
 
-export type EntradaPublicarPolitica = { rascunho: PoliticaElegibilidade; resumoAlteracao: string };
+/** `policyIdBase`: política ativa sobre a qual o rascunho foi feito (deteta publicações concorrentes). */
+export type EntradaPublicarPolitica = { rascunho: PoliticaElegibilidade; resumoAlteracao: string; policyIdBase: string };
 export type EntradaConfigIT = ConfiguracaoIntegracaoIT & { versao: number };
 
 type Entrada<T> = z.ZodType<T>;
@@ -69,10 +70,17 @@ export const publicarPolitica: DefinicaoComando<EntradaPublicarPolitica> = {
   entrada: z.object({
     rascunho: politicaSchema,
     resumoAlteracao: z.string().max(MAX_RESUMO_POLITICA_CHARS),
+    policyIdBase: id100,
   }) as Entrada<EntradaPublicarPolitica>,
   tipo: 'intencao',
   permitido: (perfil) => podeEditarPoliticaElegibilidade(perfil),
-  executar(estado, { rascunho, resumoAlteracao }, ctx) {
+  executar(estado, { rascunho, resumoAlteracao, policyIdBase }, ctx) {
+    if (policyIdBase !== estado.politicaElegibilidade.policyId) {
+      throw new ErroComando(
+        'conflito',
+        `A política ativa mudou para ${estado.politicaElegibilidade.policyId} desde que começou a editar. Reveja as alterações sobre a versão atual antes de publicar.`,
+      );
+    }
     // aplicarAlteracaoPolitica usa o relógio da máquina; sobrepomos hora e id com ctx.agora/novoId.
     const res = aplicarAlteracaoPolitica(estado.politicaElegibilidade, rascunho, ctx.perfil, resumoAlteracao);
     if (!res.ok) throw new ErroComando('invalido', res.erro);

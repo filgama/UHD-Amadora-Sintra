@@ -74,7 +74,7 @@ test('COMANDOS contém todos os handlers que alteram estado persistido do App', 
 test('publicarPolitica: nova versão + auditoria à cabeça (append-only), hora de Lisboa', () => {
   const s = construirEstadoSeed();
   const antes: EstadoDominio = { ...s, auditoriaPolitica: [{ id: 'aud-velha', versao: 'X-1', autorNome: 'A', autorCargo: 'B', timestamp: 't', resumoAlteracao: 'r' }] };
-  const r = publicarPolitica.executar(antes, parse(publicarPolitica, { rascunho: politicaBase(s), resumoAlteracao: '  Ajuste do limiar  ' }), dir);
+  const r = publicarPolitica.executar(antes, parse(publicarPolitica, { rascunho: politicaBase(s), resumoAlteracao: '  Ajuste do limiar  ', policyIdBase: s.politicaElegibilidade.policyId }), dir);
   assert.equal(r.estado.politicaElegibilidade.policyId, 'HFF-UHD-2026.2');
   assert.equal(r.estado.politicaElegibilidade.nome, 'Política revista');
   assert.equal(r.estado.politicaElegibilidade.atualizadoPor, `${dir.perfil.nome} (Direção Clínica UHD)`);
@@ -92,11 +92,20 @@ test('publicarPolitica: nova versão + auditoria à cabeça (append-only), hora 
 
 test('publicarPolitica: resumo vazio usa o texto por omissão; sem critérios é inválido; entrada malformada recusada', () => {
   const s = construirEstadoSeed();
-  const r = publicarPolitica.executar(s, parse(publicarPolitica, { rascunho: politicaBase(s), resumoAlteracao: '   ' }), dir);
+  const r = publicarPolitica.executar(s, parse(publicarPolitica, { rascunho: politicaBase(s), resumoAlteracao: '   ', policyIdBase: s.politicaElegibilidade.policyId }), dir);
   assert.equal(r.estado.auditoriaPolitica[0].resumoAlteracao, 'Atualização de critérios hospitalares de elegibilidade UHD.');
-  assert.equal(codigo(() => publicarPolitica.executar(s, { rascunho: { ...politicaBase(s), criterios: [] }, resumoAlteracao: 'x' }, dir)), 'invalido');
+  assert.equal(codigo(() => publicarPolitica.executar(s, { rascunho: { ...politicaBase(s), criterios: [] }, resumoAlteracao: 'x', policyIdBase: s.politicaElegibilidade.policyId }, dir)), 'invalido');
   assert.throws(() => publicarPolitica.entrada.parse({ rascunho: { policyId: 1 }, resumoAlteracao: 'x' }));
   assert.throws(() => publicarPolitica.entrada.parse({ rascunho: politicaBase(s), resumoAlteracao: 'x'.repeat(1501) }));
+});
+
+test('publicarPolitica: rascunho feito sobre uma política que já não é a ativa → conflito (sem perder a publicação de outro)', () => {
+  const s = construirEstadoSeed();
+  const base = s.politicaElegibilidade.policyId;
+  const primeira = publicarPolitica.executar(s, parse(publicarPolitica, { rascunho: politicaBase(s), resumoAlteracao: 'A', policyIdBase: base }), dir);
+  const atrasado = parse(publicarPolitica, { rascunho: { ...politicaBase(s), nome: 'Outra' }, resumoAlteracao: 'B', policyIdBase: base });
+  assert.equal(codigo(() => publicarPolitica.executar(primeira.estado, atrasado, dir)), 'conflito');
+  assert.throws(() => publicarPolitica.entrada.parse({ rascunho: politicaBase(s), resumoAlteracao: 'x' }), 'exige policyIdBase');
 });
 
 test('publicarPolitica: só direção clínica com podeEditarPolitica', () => {

@@ -293,6 +293,17 @@ describe('POST /api/comandos/:nome', () => {
     assert.equal((await estadoAtual(it_)).configuracaoIT.versao, configuracaoIT.versao);
   });
 
+  it('publicarPolitica sobre uma política que entretanto deixou de ser a ativa → 409', async () => {
+    const dir = await cliente(s, '21405');
+    const { politicaElegibilidade: p } = await estadoAtual(dir);
+    const ok = await comando(dir, 'publicarPolitica', { rascunho: { ...p, nome: 'Revista A' }, resumoAlteracao: 'A', policyIdBase: p.policyId });
+    assert.equal(ok.status, 200);
+    const r = await comando(dir, 'publicarPolitica', { rascunho: { ...p, nome: 'Revista B' }, resumoAlteracao: 'B', policyIdBase: p.policyId });
+    assert.equal(r.status, 409);
+    assert.equal((await r.json()).erro, 'conflito');
+    assert.equal((await estadoAtual(dir)).politicaElegibilidade.nome, 'Revista A');
+  });
+
   it('dois registarCheckIn em paralelo para episódios diferentes → ambos 200', async () => {
     const rs = await Promise.all(
       ['ep-1', 'ep-2'].map((episodioId) =>

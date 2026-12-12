@@ -7,8 +7,8 @@ import { contentDispositionAnexo, excelDasMetricas, nomeFicheiroMetricas } from 
 import { registarAcesso } from './auditoria';
 
 const querySchema = z.object({
-  ano: z.string().regex(/^\d+$/).pipe(z.coerce.number().int().min(2000).max(2100)),
-  mes: z.string().regex(/^\d+$/).pipe(z.coerce.number().int().min(1).max(12)),
+  ano: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(2000).max(2100)),
+  mes: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(12)),
 });
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

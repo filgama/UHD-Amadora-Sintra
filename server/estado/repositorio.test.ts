@@ -7,7 +7,7 @@ import { criarBaseTeste } from '../test/bdTeste';
 import { episodiosUhd } from '../db/esquema';
 import { ConflitoVersaoError } from './erros';
 import { carregarEstado, comTransacao, estadoVazio, persistirDiferencas, prepararBase, reporEstadoDemo, seedDemoSeVazia } from './repositorio';
-import { AGORA_TESTE, semVersaoEstado } from './testeUtil';
+import { AGORA_TESTE, contarHistorico, semHistoricoMetricas, semVersaoEstado } from './testeUtil';
 import { carregarUtilizadores } from './mapeadores/utilizadores';
 import { submeterAvaliacaoUHD } from '../../src/dominio/comandos/triagem';
 import { avaliarCandidatoDGS, POLITICA_DGS_BASE } from '../../src/engine/dgsRules';
@@ -37,7 +37,10 @@ test('seedDemoSeVazia: carregarEstado devolve o seed; segunda chamada não faz n
   try {
     assert.equal(await seedDemoSeVazia(bd.db, AGORA_TESTE), true);
     const estado = await carregarEstado(bd.db, AGORA_TESTE);
-    assert.deepEqual(semVersaoEstado(estado), seedEsperado());
+    assert.deepEqual(semHistoricoMetricas(semVersaoEstado(estado)), seedEsperado());
+    assert.equal(contarHistorico(estado.episodios), 40);
+    assert.ok(estado.episodios.filter((e) => e.id.startsWith('hist-')).every((e) => e.estado === 'alta_concluida'));
+    assert.ok(contarHistorico(estado.recusas) > 6);
     const n = await contarEpisodios(bd.db);
     assert.ok(n > 0);
     assert.equal(await seedDemoSeVazia(bd.db, AGORA_TESTE), false);
@@ -62,7 +65,7 @@ test('prepararBase sem demo: utilizadores, configuração IT e política base, s
     assert.equal(estado.politicaElegibilidade.policyId, seedEsperado().politicaElegibilidade.policyId);
 
     await prepararBase(bd.db, AGORA_TESTE, { seedDemo: true });
-    assert.deepEqual(semVersaoEstado(await carregarEstado(bd.db, AGORA_TESTE)), seedEsperado());
+    assert.deepEqual(semHistoricoMetricas(semVersaoEstado(await carregarEstado(bd.db, AGORA_TESTE))), seedEsperado());
     assert.equal(await contar('politicas_elegibilidade'), 1);
   } finally {
     await bd.terminar();
@@ -181,7 +184,7 @@ test('reporEstadoDemo: depois de mutações, o estado volta ao seed; utilizadore
     await persistirDiferencas(bd.db, antes, depois, ctx);
     const nUtil = (await carregarUtilizadores(bd.db)).length;
     await comTransacao(bd.db, (tx) => reporEstadoDemo(tx, AGORA_TESTE));
-    assert.deepEqual(semVersaoEstado(await carregarEstado(bd.db, AGORA_TESTE)), seedEsperado());
+    assert.deepEqual(semHistoricoMetricas(semVersaoEstado(await carregarEstado(bd.db, AGORA_TESTE))), seedEsperado());
     assert.equal((await carregarUtilizadores(bd.db)).length, nUtil);
     // doentes e moradas são dados de domínio: apagados e recriados pelo seed, sem sobras.
     assert.deepEqual(await contagens(), contagensSeed);

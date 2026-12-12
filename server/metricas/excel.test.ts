@@ -4,7 +4,7 @@ import { after, before, describe, it } from 'node:test';
 import type { ResultadoMetricas } from '../../shared/metricas';
 import { iniciarServidorTeste, type ServidorTeste } from '../http/testeApp';
 import { AGORA_TESTE } from '../estado/testeUtil';
-import { estadoSeedDemo } from '../estado/seed';
+import { doentesHistoricoMetricas, estadoSeedDemo } from '../estado/seed';
 import { contentDispositionAnexo, excelDasMetricas, folhaAno, nomeFicheiroMetricas } from './excel';
 import { calcularMetricas } from './index';
 
@@ -70,6 +70,12 @@ describe('excelDasMetricas', () => {
     for (const d of doentes) {
       assert.ok(!todo.includes(d.nome), `nome ${d.nome}`);
       assert.ok(!todo.includes(d.processo), `processo ${d.processo}`);
+    }
+    const historico = doentesHistoricoMetricas();
+    assert.ok(historico.length >= 50);
+    for (const h of historico) {
+      assert.ok(!todo.includes(h.nome), `nome histórico ${h.nome}`);
+      for (const p of h.processos) assert.ok(!todo.includes(p), `processo histórico ${p}`);
     }
   });
 });

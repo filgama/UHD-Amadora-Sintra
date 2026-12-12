@@ -27,6 +27,7 @@ import { carregarMonitorizacoes, carregarPedidosNaoProgramados, gravarMonitoriza
 import { carregarAuditoriaPolitica, carregarPolitica, gravarEntradaAuditoriaPolitica, gravarPolitica } from './mapeadores/politica';
 import { gravarUtilizadores } from './mapeadores/utilizadores';
 import { estadoSeedDemo, PERFIS_PILOTO } from './seed';
+import { seedHistoricoMetricas } from './seedHistorico';
 import { semVersao } from './versao';
 
 export function estadoVazio(): EstadoDominio {
@@ -193,6 +194,7 @@ export function persistirDiferencas(tx: Tx, antes: EstadoDominio, depois: Estado
 async function carregarSeed(tx: Tx, agora: Date): Promise<void> {
   await gravarUtilizadores(tx, PERFIS_PILOTO);
   await persistir(tx, null, estadoSeedDemo(), { utilizadorId: null, agora });
+  await seedHistoricoMetricas(tx, agora);
 }
 
 /**
@@ -220,6 +222,7 @@ async function carregarDemoSeSemDadosClinicos(tx: Tx, agora: Date): Promise<bool
   const demo = estadoSeedDemo();
   const depois: EstadoDominio = { ...demo, politicaElegibilidade: antes.politicaElegibilidade, configuracaoIT: antes.configuracaoIT };
   await persistir(tx, antes, depois, { utilizadorId: null, agora });
+  await seedHistoricoMetricas(tx, agora);
   return true;
 }
 

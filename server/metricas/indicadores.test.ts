@@ -17,6 +17,7 @@ import {
   visitas,
 } from '../db/esquema';
 import { prepararBase } from '../estado/repositorio';
+import { dataLisboa } from '../estado/datas';
 import { calcularSeccoes } from './indicadores';
 
 const AGORA = new Date('2027-02-15T12:00:00Z'); // 2026 completo no passado
@@ -343,6 +344,50 @@ test('concelho, visitas, não programadas, monitorizações e km', async () => {
     assert.equal(linha(s, 'km_poupados').unidade, 'km');
     assert.equal(linha(s, 'km_poupados').valor.serie[4], 99);
     assert.equal(linha(s, 'doentes_tratados').valor.mes, 2);
+  } finally {
+    await bd.terminar();
+  }
+});
+
+test('com o seed demo, cada um dos últimos 12 meses tem admitidos > 0 e altas > 0', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await prepararBase(bd.db, AGORA, { seedDemo: true });
+    const hoje = dataLisboa(AGORA);
+    const total = Number(hoje.slice(0, 4)) * 12 + Number(hoje.slice(5, 7)) - 1;
+    const mesesCobertos: string[] = [];
+    for (let k = 0; k < 12; k++) {
+      const ano = Math.floor((total - k) / 12);
+      const mes = ((total - k) % 12) + 1;
+      const s = await calcularSeccoes(bd.db, ano, mes, AGORA);
+      const rotulo = `${ano}-${String(mes).padStart(2, '0')}`;
+      assert.ok(Number(linha(s, 'admitidos').valor.mes) > 0, `admitidos em ${rotulo}`);
+      assert.ok(Number(linha(s, 'altas').valor.mes) > 0, `altas em ${rotulo}`);
+      assert.ok(Number(linha(s, 'referenciados').valor.mes) > 0, `referenciados em ${rotulo}`);
+      assert.ok(Number(linha(s, 'visitas_realizadas').valor.mes) > 0, `visitas em ${rotulo}`);
+      mesesCobertos.push(rotulo);
+    }
+    assert.equal(new Set(mesesCobertos).size, 12);
+  } finally {
+    await bd.terminar();
+  }
+});
+
+test('o seed demo carrega o histórico com episódios com alta, recusas e pedidos, sem nomes ou processos repetidos', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await prepararBase(bd.db, AGORA, { seedDemo: true });
+    const r = await bd.pool.query(`select
+      (select count(*)::int from episodios_uhd where estado = 'alta_concluida' and data_alta is not null) as altas,
+      (select count(*)::int from registos_recusa) as recusas,
+      (select count(*)::int from pedidos_visita_nao_programada) as pedidos`);
+    assert.ok(r.rows[0].altas >= 36 && r.rows[0].altas <= 44, `episódios com alta: ${r.rows[0].altas}`);
+    assert.ok(r.rows[0].recusas > 6);
+    assert.ok(r.rows[0].pedidos > 0);
+    const nomes = (await bd.pool.query('select nome from doentes')).rows.map((x) => x.nome);
+    assert.equal(new Set(nomes).size, nomes.length, 'nomes únicos');
+    const proc = (await bd.pool.query('select processo from doentes')).rows.map((x) => x.processo);
+    assert.equal(new Set(proc).size, proc.length, 'processos únicos');
   } finally {
     await bd.terminar();
   }

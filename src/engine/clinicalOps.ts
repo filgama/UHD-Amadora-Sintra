@@ -378,7 +378,7 @@ export function calcularMetricasGestao(
 ) {
   const episodiosAtivos = episodios.filter((e) => e.estado !== 'alta_concluida');
   const diasCamaLibertadosMes =
-    episodios.reduce((acc, ep) => acc + ep.diaInternamento, 0) + 148; // + histórico mês corrente do piloto
+    episodiosAtivos.reduce((acc, ep) => acc + ep.diaInternamento, 0) + 148; // + histórico mês corrente do piloto
 
   const totalTriados =
     candidatos.filter((c) => c.estadoTriagem !== 'pendente').length +

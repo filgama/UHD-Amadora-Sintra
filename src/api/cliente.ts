@@ -20,12 +20,12 @@ export class ErroApi extends Error {
   }
 }
 
-const ESTADOS_GATEWAY = new Set([502, 503, 504]);
+export const ESTADOS_GATEWAY = new Set([502, 503, 504]);
 
 /** Cabeçalho das leituras automáticas (polling): não contam como atividade do utilizador no servidor. */
 export const CABECALHO_ATUALIZACAO = 'X-UHD-Atualizacao';
 
-async function pedido<T>(
+export async function pedido<T>(
   metodo: 'GET' | 'POST' | 'DELETE',
   caminho: string,
   corpo?: unknown,

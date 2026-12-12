@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
+  Table2,
   BedDouble,
   BriefcaseMedical,
   Loader2,
@@ -66,6 +67,7 @@ import { MalaLogisticaView } from './components/MalaLogisticaView';
 import { ModoTerrenoView } from './components/ModoTerrenoView';
 import { CriteriosPoliticaView } from './components/CriteriosPoliticaView';
 import { GestaoImpactoView } from './components/GestaoImpactoView';
+import { MetricasView } from './components/MetricasView';
 import { BackofficeITView } from './components/BackofficeITView';
 import { SessionTimeoutOverlay } from './components/SessionTimeoutOverlay';
 import {
@@ -95,6 +97,7 @@ type ActiveTab =
   | 'terreno'
   | 'criterios'
   | 'gestao'
+  | 'metricas'
   | 'backoffice';
 
 /** Atualização periódica do estado partilhado (além do regresso ao separador). */
@@ -1068,6 +1071,9 @@ function AreaAutenticada({
   }[] = [
     { id: 'criterios', label: 'Critérios & Regras', shortLabel: 'Critérios', icon: SlidersHorizontal },
     { id: 'gestao', label: 'Impacto & Gestão', shortLabel: 'Gestão', icon: BarChart3 },
+    ...(sessaoAD.perfil.role === 'informatica_it'
+      ? []
+      : [{ id: 'metricas' as const, label: 'Métricas', shortLabel: 'Métricas', icon: Table2 }]),
   ];
 
   const navIT: {
@@ -1625,6 +1631,10 @@ function AreaAutenticada({
               kmPoupadosHoje={state.kmPoupadosHoje}
               politicaAtiva={state.politicaElegibilidade}
             />
+          )}
+
+          {activeTab === 'metricas' && perfilAtivo.role !== 'informatica_it' && (
+            <MetricasView onSessaoExpirada={marcarSessaoExpirada} sessaoExpirada={sessaoExpirada} />
           )}
 
           {activeTab === 'backoffice' && (

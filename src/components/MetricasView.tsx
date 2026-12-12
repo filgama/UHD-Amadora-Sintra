@@ -1,0 +1,332 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { MESES_PT } from '../../shared/metricas';
+import type { FormularioMetricas, LinhaIndicador, ResultadoMetricas, SeccaoMetricas } from '../../shared/metricas';
+import { ErroApi } from '../api/cliente';
+import { descarregarExcelMetricas, obterMetricas } from '../api/metricas';
+import {
+  anosDisponiveis,
+  CHAVE_ESCOLHA_METRICAS,
+  formatarValor,
+  lerEscolha,
+  mesAtualLisboa,
+  type EscolhaMetricas,
+} from '../dominio/metricasUi';
+
+interface MetricasViewProps {
+  /** Um 401 segue o fluxo de sessão expirada da aplicação. */
+  onSessaoExpirada: () => void;
+  /** Muda para falso quando a sessão é reautenticada: recarrega os dados. */
+  sessaoExpirada: boolean;
+}
+
+const CARTOES: { chave: string; titulo: string }[] = [
+  { chave: 'admitidos', titulo: 'Admitidos' },
+  { chave: 'altas', titulo: 'Altas' },
+  { chave: 'dias_internamento', titulo: 'Dias de internamento' },
+  { chave: 'taxa_ocupacao', titulo: 'Taxa de ocupação' },
+];
+
+const TITULOS_SECCAO: Record<SeccaoMetricas['chave'], string> = {
+  referenciacao: 'Referenciação',
+  producao: 'Produção',
+  visitas: 'Visitas e monitorização',
+};
+
+function escolhaInicial(): EscolhaMetricas {
+  const atual = mesAtualLisboa();
+  try {
+    return lerEscolha(window.localStorage.getItem(CHAVE_ESCOLHA_METRICAS), atual);
+  } catch {
+    return atual;
+  }
+}
+
+function capitalizar(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+export function MetricasView({ onSessaoExpirada, sessaoExpirada }: MetricasViewProps) {
+  const atual = useMemo(() => mesAtualLisboa(), []);
+  const [escolha, setEscolha] = useState<EscolhaMetricas>(escolhaInicial);
+  const [dados, setDados] = useState<ResultadoMetricas | null>(null);
+  const [aCarregar, setACarregar] = useState(true);
+  const [erro, setErro] = useState(false);
+  const [erroExcel, setErroExcel] = useState(false);
+  const [aExportar, setAExportar] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
+
+  const tratarErro = useCallback(
+    (e: unknown): void => {
+      if (e instanceof ErroApi && e.estado === 401) onSessaoExpirada();
+    },
+    [onSessaoExpirada],
+  );
+
+  useEffect(() => {
+    if (sessaoExpirada) return;
+    let cancelado = false;
+    setACarregar(true);
+    setErro(false);
+    obterMetricas(escolha.ano, escolha.mes)
+      .then((r) => {
+        if (cancelado) return;
+        setDados(r);
+        setACarregar(false);
+      })
+      .catch((e: unknown) => {
+        if (cancelado) return;
+        setDados(null);
+        setACarregar(false);
+        if (e instanceof ErroApi && e.estado === 401) tratarErro(e);
+        else setErro(true);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [escolha.ano, escolha.mes, tentativa, sessaoExpirada, tratarErro]);
+
+  const mudarEscolha = (nova: EscolhaMetricas) => {
+    setEscolha(nova);
+    setErroExcel(false);
+    try {
+      window.localStorage.setItem(CHAVE_ESCOLHA_METRICAS, JSON.stringify(nova));
+    } catch {
+      /* armazenamento indisponível */
+    }
+  };
+
+  const exportar = async () => {
+    setAExportar(true);
+    setErroExcel(false);
+    try {
+      await descarregarExcelMetricas(escolha.ano, escolha.mes);
+    } catch (e) {
+      if (e instanceof ErroApi && e.estado === 401) tratarErro(e);
+      else setErroExcel(true);
+    } finally {
+      setAExportar(false);
+    }
+  };
+
+  const linhas = useMemo(() => {
+    const m = new Map<string, LinhaIndicador>();
+    for (const s of dados?.seccoes ?? []) for (const l of s.linhas) m.set(l.chave, l);
+    return m;
+  }, [dados]);
+
+  const campoClasse =
+    'rounded-md border border-[var(--eds-border-subtle-divider)] bg-transparent px-2 py-1.5 text-sm text-[var(--eds-text-icon-default)]';
+
+  return (
+    <div className="space-y-5">
+      <div className="eds-card p-5 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div>
+          <h2 className="eds-h3 font-bold text-[var(--eds-text-icon-default)]">Métricas</h2>
+          <p className="text-xs text-[var(--eds-text-icon-label)] mt-1">
+            {dados
+              ? `Dados até ${dados.ateDia.split('-').reverse().join('/')} · ULS Amadora/Sintra`
+              : 'Indicadores mensais e acumulados · ULS Amadora/Sintra'}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="metricas-ano" className="text-xs font-semibold text-[var(--eds-text-icon-label)]">
+              Ano
+            </label>
+            <select
+              id="metricas-ano"
+              className={campoClasse}
+              value={escolha.ano}
+              onChange={(e) => mudarEscolha({ ...escolha, ano: Number(e.target.value) })}
+            >
+              {anosDisponiveis(atual.ano).map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="metricas-mes" className="text-xs font-semibold text-[var(--eds-text-icon-label)]">
+              Mês
+            </label>
+            <select
+              id="metricas-mes"
+              className={campoClasse}
+              value={escolha.mes}
+              onChange={(e) => mudarEscolha({ ...escolha, mes: Number(e.target.value) })}
+            >
+              {MESES_PT.map((nome, i) => (
+                <option key={nome} value={i + 1}>
+                  {capitalizar(nome)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            onClick={() => void exportar()}
+            disabled={aExportar}
+            className="rounded-md border border-[var(--eds-border-subtle-divider)] px-3 py-1.5 text-sm font-semibold text-[var(--eds-text-icon-default)] hover:bg-black/5 disabled:opacity-60 cursor-pointer"
+          >
+            {aExportar ? 'A exportar…' : 'Exportar Excel'}
+          </button>
+        </div>
+      </div>
+
+      {erroExcel && (
+        <div role="alert" className="eds-card p-4 text-sm text-[var(--eds-text-icon-default)]">
+          Não foi possível exportar o Excel. Tenta novamente.
+        </div>
+      )}
+
+      {aCarregar && (
+        <div role="status" className="eds-card p-5 text-sm text-[var(--eds-text-icon-label)]">
+          A carregar…
+        </div>
+      )}
+
+      {!aCarregar && erro && (
+        <div role="alert" className="eds-card p-5 flex flex-wrap items-center gap-3 text-sm text-[var(--eds-text-icon-default)]">
+          <span>Não foi possível carregar as métricas. Tenta novamente.</span>
+          <button
+            type="button"
+            onClick={() => setTentativa((t) => t + 1)}
+            className="rounded-md border border-[var(--eds-border-subtle-divider)] px-3 py-1.5 font-semibold hover:bg-black/5 cursor-pointer"
+          >
+            Tentar novamente
+          </button>
+        </div>
+      )}
+
+      {!aCarregar && !erro && dados && (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {CARTOES.map(({ chave, titulo }) => {
+              const l = linhas.get(chave);
+              return (
+                <div key={chave} className="eds-card p-5">
+                  <div className="text-xs font-semibold text-[var(--eds-text-icon-label)]">{titulo}</div>
+                  <div className="text-3xl font-bold font-mono-tabular text-[var(--eds-text-icon-default)] mt-2">
+                    {l ? formatarValor(l.valor.mes, l.unidade) : '—'}
+                  </div>
+                  <div className="text-xs text-[var(--eds-text-icon-label)] mt-1.5">
+                    Acumulado: {l ? formatarValor(l.valor.acumulado, l.unidade) : '—'}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {dados.seccoes.map((s) => (
+            <TabelaSeccao key={s.chave} seccao={s} />
+          ))}
+
+          {dados.formularios.length > 0 && (
+            <details className="eds-card p-5">
+              <summary className="eds-h3 font-bold text-[var(--eds-text-icon-default)] cursor-pointer">
+                Formulários
+              </summary>
+              <div className="mt-4 space-y-6">
+                {dados.formularios.map((f) => (
+                  <Formulario key={f.chave} formulario={f} />
+                ))}
+              </div>
+            </details>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+const TH = 'text-left text-xs font-semibold text-[var(--eds-text-icon-label)] px-3 py-2';
+const THN = 'text-right text-xs font-semibold text-[var(--eds-text-icon-label)] px-3 py-2';
+const TD = 'px-3 py-2 text-sm text-[var(--eds-text-icon-default)]';
+const TDN = `${TD} text-right font-mono-tabular`;
+const LINHA = 'border-t border-[var(--eds-border-subtle-divider)]';
+
+function TabelaSeccao({ seccao }: { seccao: SeccaoMetricas }) {
+  const titulo = TITULOS_SECCAO[seccao.chave] ?? seccao.titulo;
+  return (
+    <section className="eds-card p-5">
+      <h3 className="eds-h3 font-bold text-[var(--eds-text-icon-default)] mb-3">{titulo}</h3>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse" aria-label={titulo}>
+          <thead>
+            <tr>
+              <th scope="col" className={TH}>Indicador</th>
+              <th scope="col" className={THN}>Mês</th>
+              <th scope="col" className={THN}>Acumulado</th>
+            </tr>
+          </thead>
+          <tbody>
+            {seccao.linhas.map((l) => (
+              <tr key={l.chave} className={LINHA}>
+                <th scope="row" className={`${TD} font-normal text-left ${l.nivel === 1 ? 'pl-8' : ''}`}>
+                  {l.rotulo}
+                  {l.nota && (
+                    <span className="block text-xs text-[var(--eds-text-icon-label)] mt-0.5">{l.nota}</span>
+                  )}
+                </th>
+                <td className={TDN}>{formatarValor(l.valor.mes, l.unidade)}</td>
+                <td className={TDN}>{formatarValor(l.valor.acumulado, l.unidade)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function Formulario({ formulario }: { formulario: FormularioMetricas }) {
+  return (
+    <div>
+      <h4 className="font-bold text-[var(--eds-text-icon-default)]">{formulario.nome}</h4>
+      <p className="text-xs text-[var(--eds-text-icon-label)] mt-1 mb-3 font-mono-tabular">
+        Registos: {formatarValor(formulario.totais.registosMes, 'n')} no mês, {formatarValor(formulario.totais.registosAcum, 'n')} acumulados
+        {' · '}Doentes: {formatarValor(formulario.totais.doentesMes, 'n')} no mês, {formatarValor(formulario.totais.doentesAcum, 'n')} acumulados
+      </p>
+      <div className="space-y-4">
+        {formulario.perguntas.map((p) => {
+          const rotulo = `${formulario.nome}: ${p.pergunta}`;
+          return (
+            <div key={p.campo} className="overflow-x-auto">
+              <table className="w-full border-collapse" aria-label={rotulo}>
+                <caption className="text-left text-sm font-semibold text-[var(--eds-text-icon-default)] pb-1">
+                  {p.pergunta}
+                  {p.multipla && (
+                    <span className="font-normal text-xs text-[var(--eds-text-icon-label)]"> (resposta múltipla)</span>
+                  )}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col" className={TH}>Resposta</th>
+                    <th scope="col" className={THN}>Registos (mês)</th>
+                    <th scope="col" className={THN}>Registos (acum.)</th>
+                    <th scope="col" className={THN}>Doentes (mês)</th>
+                    <th scope="col" className={THN}>Doentes (acum.)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...p.linhas.map((l) => ({ ...l, rotulo: l.rotulo })), { valor: '__sem', rotulo: 'Sem resposta', ...p.semResposta }].map(
+                    (l) => (
+                      <tr key={l.valor} className={LINHA}>
+                        <th scope="row" className={`${TD} font-normal text-left`}>{l.rotulo}</th>
+                        <td className={TDN}>{formatarValor(l.registosMes, 'n')}</td>
+                        <td className={TDN}>{formatarValor(l.registosAcum, 'n')}</td>
+                        <td className={TDN}>{formatarValor(l.doentesMes, 'n')}</td>
+                        <td className={TDN}>{formatarValor(l.doentesAcum, 'n')}</td>
+                      </tr>
+                    ),
+                  )}
+                </tbody>
+              </table>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

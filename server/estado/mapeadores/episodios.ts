@@ -46,6 +46,11 @@ function datasEpisodio(e: EpisodioUHD, agora: Date) {
   return { dataAdmissao: somarDias(hoje, -(e.diaInternamento - 1)), dataAltaPrevista: somarDias(hoje, e.previsaoAltaDias) };
 }
 
+/** `data_alta` só existe em `alta_concluida`: o dia de Lisboa em que o estado passou a esse valor. */
+function dataAltaDoEstado(estado: EpisodioUHD['estado'], agora: Date): string | null {
+  return estado === 'alta_concluida' ? dataLisboa(agora) : null;
+}
+
 function linhaFicha(e: EpisodioUHD) {
   const f = e.fichaSobrevivencia;
   return {
@@ -274,6 +279,7 @@ export async function gravarEpisodio(
       numeroProcessoUhd,
       ...linhaEpisodio(depois),
       ...datasEpisodio(depois, ctx.agora),
+      dataAlta: dataAltaDoEstado(depois.estado, ctx.agora),
       criadoEm: ctx.agora,
       atualizadoEm: ctx.agora,
       criadoPor: ctx.utilizadorId,
@@ -303,6 +309,7 @@ export async function gravarEpisodio(
       ...linhaEpisodio(depois),
       ...(depois.diaInternamento !== antes.diaInternamento && { dataAdmissao: datas.dataAdmissao }),
       ...(depois.previsaoAltaDias !== antes.previsaoAltaDias && { dataAltaPrevista: datas.dataAltaPrevista }),
+      ...(depois.estado !== antes.estado && { dataAlta: dataAltaDoEstado(depois.estado, ctx.agora) }),
       versao: sql`${episodiosUhd.versao} + 1`,
       atualizadoEm: ctx.agora,
       atualizadoPor: ctx.utilizadorId,

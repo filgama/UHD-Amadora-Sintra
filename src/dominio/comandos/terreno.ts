@@ -61,6 +61,8 @@ function instante(entrada: BaseTerreno, ctx: ContextoComando): Date {
 function episodioDe(estado: EstadoDominio, id: string): EpisodioUHD {
   const ep = estado.episodios.find((e) => e.id === id);
   if (!ep) throw new ErroComando('nao_encontrado', `Episódio ${id.slice(0, 100)} não encontrado.`);
+  // Um episódio fechado não volta a ser alterado: gravá-lo reabria-o e apagava `data_alta`.
+  if (ep.estado === 'alta_concluida') throw new ErroComando('conflito', 'Este episódio já teve alta.');
   return ep;
 }
 

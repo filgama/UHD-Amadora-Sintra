@@ -60,6 +60,20 @@ test('registarSinaisVitais: crítico gera alerta clínico', () => {
   assert.equal(r.estado.eventosLog[0].tipo, 'sinais_vitais');
 });
 
+test('comandos de terreno recusam um episódio com alta concluída', () => {
+  const s = construirEstadoSeed();
+  s.episodios = s.episodios.map((e) => (e.id === 'ep-3' ? { ...e, estado: 'alta_concluida' as const } : e));
+  const vitais = { pas: 120, pad: 70, fc: 80, spo2: 97, temp: 36.8, registadoEm: 'Agora' };
+  assert.throws(
+    () => registarSinaisVitais.executar(s, parse(registarSinaisVitais, { ...base, episodioId: 'ep-3', vitais }), ctx),
+    (e) => e instanceof ErroComando && e.codigo === 'conflito' && e.message === 'Este episódio já teve alta.',
+  );
+  assert.throws(
+    () => registarCheckIn.executar(s, parse(registarCheckIn, { ...base, episodioId: 'ep-3', modo: 'gps_geofence', distanciaMetros: 5 }), ctx),
+    (e) => e instanceof ErroComando && e.codigo === 'conflito',
+  );
+});
+
 test('registarAdministracao: evento com basePrescricaoVersao do cliente, prescrição inalterada', () => {
   const s = construirEstadoSeed();
   s.episodios = s.episodios.map((e) => (e.id === 'ep-1' ? { ...e, prescricao: { ...e.prescricao, versao: 3 } } : e));

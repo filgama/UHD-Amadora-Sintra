@@ -40,11 +40,16 @@ export function rotasMetricas(db: Db, agora: () => Date): Router {
   r.get('/metricas', async (req, res, next) => {
     try {
       const { ano, mes } = res.locals.periodo as z.infer<typeof querySchema>;
-      const resultado = await comTransacao(db, async (tx) => {
-        const m = await calcularMetricas(tx, ano, mes, agora());
-        await registarAcesso(tx, { utilizadorId: req.perfil!.id, acao: 'leitura_metricas', entidade: 'metricas', entidadeId: entidadeId(ano, mes), ip: req.ip });
-        return m;
-      });
+      // REPEATABLE READ: todas as secções leem o mesmo instantâneo (escrita permitida por causa da auditoria).
+      const resultado = await comTransacao(
+        db,
+        async (tx) => {
+          const m = await calcularMetricas(tx, ano, mes, agora());
+          await registarAcesso(tx, { utilizadorId: req.perfil!.id, acao: 'leitura_metricas', entidade: 'metricas', entidadeId: entidadeId(ano, mes), ip: req.ip });
+          return m;
+        },
+        { isolamento: 'repeatable read' }
+      );
       res.set('Cache-Control', 'no-store').json(resultado);
     } catch (e) {
       next(e);
@@ -54,12 +59,17 @@ export function rotasMetricas(db: Db, agora: () => Date): Router {
   r.get('/metricas.xlsx', async (req, res, next) => {
     try {
       const { ano, mes } = res.locals.periodo as z.infer<typeof querySchema>;
-      const ficheiro = await comTransacao(db, async (tx) => {
-        const m = await calcularMetricas(tx, ano, mes, agora());
-        const xlsx = await excelDasMetricas(m, req.perfil!.nome);
-        await registarAcesso(tx, { utilizadorId: req.perfil!.id, acao: 'exportar_metricas', entidade: 'metricas', entidadeId: entidadeId(ano, mes), ip: req.ip });
-        return xlsx;
-      });
+      // Calcula e audita dentro da transação; o ficheiro só é construído depois de confirmada.
+      const m = await comTransacao(
+        db,
+        async (tx) => {
+          const m = await calcularMetricas(tx, ano, mes, agora());
+          await registarAcesso(tx, { utilizadorId: req.perfil!.id, acao: 'exportar_metricas', entidade: 'metricas', entidadeId: entidadeId(ano, mes), ip: req.ip });
+          return m;
+        },
+        { isolamento: 'repeatable read' }
+      );
+      const ficheiro = await excelDasMetricas(m, req.perfil!.nome);
       res
         .set({ 'Content-Type': XLSX, 'Cache-Control': 'no-store', 'Content-Disposition': contentDispositionAnexo(nomeFicheiroMetricas(ano, mes)) })
         .send(ficheiro);

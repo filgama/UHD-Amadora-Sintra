@@ -34,14 +34,20 @@ async function brutoReferenciacao(tx: Tx, i: string, f: string, motivos: string[
       (select count(*)::int from episodios_uhd where data_admissao between ${i}::date and ${f}::date) as admitidos,
       (select count(*)::int from registos_recusa where ${LISBOA('criado_em')} between ${i}::date and ${f}::date) as nao_admitidos,
       (select count(*)::int from registos_recusa r where ${LISBOA('r.criado_em')} between ${i}::date and ${f}::date
-         and not exists (select 1 from recusa_motivos m where m.recusa_id = r.id)) as sem_motivo`
+         and not exists (select 1 from recusa_motivos m where m.recusa_id = r.id)
+         and not exists (select 1 from motivos_incumprimento c where c.codigo = r.motivo)) as sem_motivo`
   );
   const porMotivo = await linhas(
     tx,
-    sql`select m.motivo as chave, count(*)::int as n
-        from recusa_motivos m join registos_recusa r on r.id = m.recusa_id
-        where ${LISBOA('r.criado_em')} between ${i}::date and ${f}::date
-        group by m.motivo`
+    sql`select chave, count(*)::int as n from (
+          select m.motivo as chave
+          from recusa_motivos m join registos_recusa r on r.id = m.recusa_id
+          where ${LISBOA('r.criado_em')} between ${i}::date and ${f}::date
+          union all
+          select r.motivo as chave from registos_recusa r
+          where ${LISBOA('r.criado_em')} between ${i}::date and ${f}::date
+            and not exists (select 1 from recusa_motivos m where m.recusa_id = r.id)
+        ) t group by chave`
   );
   const admitidos = Number(c.admitidos);
   const naoAdmitidos = Number(c.nao_admitidos);

@@ -198,19 +198,35 @@ test('recusa com dois motivos conta 1 em nao_admitidos e 1 em cada motivo', asyn
       { recusaId: a, motivo: motivos[0].codigo, ordem: 0 },
       { recusaId: a, motivo: motivos[1].codigo, ordem: 1 },
     ]);
-    await inserir(); // sem motivos
+    await inserir(); // sem recusa_motivos: conta uma vez no motivo da própria recusa (motivos[0])
     const s = await calcularSeccoes(bd.db, 2026, 7, AGORA);
     assert.equal(linha(s, 'nao_admitidos').valor.mes, 2);
-    assert.equal(linha(s, `motivo:${motivos[0].codigo}`).valor.mes, 1);
+    assert.equal(linha(s, `motivo:${motivos[0].codigo}`).valor.mes, 2);
     assert.equal(linha(s, `motivo:${motivos[1].codigo}`).valor.mes, 1);
     assert.equal(linha(s, `motivo:${motivos[1].codigo}`).nivel, 1);
     assert.equal(linha(s, `motivo:${motivos[1].codigo}`).rotulo, motivos[1].descricao);
-    assert.equal(linha(s, 'motivo:sem_motivo').valor.mes, 1);
+    assert.equal(linha(s, 'motivo:sem_motivo').valor.mes, 0);
     assert.match(linha(s, `motivo:${motivos[0].codigo}`).nota ?? '', /vários motivos/);
     const ordem = s[0].linhas.map((x) => x.chave).filter((c) => c.startsWith('motivo:') && c !== 'motivo:sem_motivo');
     assert.deepEqual(ordem, motivos.map((m) => `motivo:${m.codigo}`));
     // 0 admitidos / (0 + 2) = 0%
     assert.equal(linha(s, 'taxa_admissao').valor.mes, 0);
+  } finally {
+    await bd.terminar();
+  }
+});
+
+test('recusa sem recusa_motivos conta no motivo da própria recusa', async () => {
+  const bd = await baseVazia();
+  try {
+    await bd.db.insert(registosRecusa).values({
+      candidatoNome: 'A. S.', diagnostico: 'd', freguesia: 'f', motivo: 'criterios_sociais', dataRotulo: 'x',
+      criadoEm: new Date('2026-07-10T10:00:00Z'),
+    });
+    const s = await calcularSeccoes(bd.db, 2026, 7, AGORA);
+    assert.equal(linha(s, 'nao_admitidos').valor.mes, 1);
+    assert.equal(linha(s, 'motivo:criterios_sociais').valor.mes, 1);
+    assert.equal(linha(s, 'motivo:sem_motivo').valor.mes, 0);
   } finally {
     await bd.terminar();
   }

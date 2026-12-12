@@ -15,9 +15,9 @@ import { novoId } from '../id';
 
 const id100 = z.string().min(1).max(100);
 const texto = (max: number) => z.string().max(max);
-/** Limite do resumo de alteraÃ§Ã£o da polÃ­tica (alinhado com os 1500 das justificaÃ§Ãµes). */
+/** Limite do resumo de alteração da política (alinhado com os 1500 das justificações). */
 export const MAX_RESUMO_POLITICA_CHARS = 1500;
-/** Limite da descriÃ§Ã£o de uma prescriÃ§Ã£o ativa (cada ajuste acrescenta um sufixo). */
+/** Limite da descrição de uma prescrição ativa (cada ajuste acrescenta um sufixo). */
 export const MAX_DESCRICAO_PRESCRICAO_CHARS = 1500;
 
 export type EntradaPublicarPolitica = { rascunho: PoliticaElegibilidade; resumoAlteracao: string };

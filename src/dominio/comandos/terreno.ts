@@ -244,7 +244,8 @@ export const registarSinaisVitais: DefinicaoComando<EntradaSinaisVitais> = {
 
 // --- registarAdministracao ---
 // Não bloqueia com 'conflito': o evento é guardado com a basePrescricaoVersao do cliente e a
-// prescrição não é alterada; o conflito é detetado/registado na sincronização (como no App).
+// prescrição não é alterada; se essa versão já não é a atual, o conflito é registado aqui mesmo
+// (eventoComConflito), para o médico o resolver.
 export interface EntradaAdministracao extends BaseTerreno {
   episodioId: string;
   nota: string;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { MESES_PT } from '../../shared/metricas';
 import type { FormularioMetricas, LinhaIndicador, ResultadoMetricas, SeccaoMetricas } from '../../shared/metricas';
 import { ErroApi } from '../api/cliente';
@@ -55,12 +55,16 @@ export function MetricasView({ onSessaoExpirada, sessaoExpirada }: MetricasViewP
   const [aExportar, setAExportar] = useState(false);
   const [tentativa, setTentativa] = useState(0);
 
-  const tratarErro = useCallback(
-    (e: unknown): void => {
-      if (e instanceof ErroApi && e.estado === 401) onSessaoExpirada();
-    },
-    [onSessaoExpirada],
-  );
+  /** Ref: a função muda a cada render da App e não deve provocar novo pedido. */
+  const onSessaoExpiradaRef = useRef(onSessaoExpirada);
+  onSessaoExpiradaRef.current = onSessaoExpirada;
+  const montadoRef = useRef(true);
+  useEffect(() => {
+    montadoRef.current = true;
+    return () => {
+      montadoRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (sessaoExpirada) return;
@@ -77,13 +81,13 @@ export function MetricasView({ onSessaoExpirada, sessaoExpirada }: MetricasViewP
         if (cancelado) return;
         setDados(null);
         setACarregar(false);
-        if (e instanceof ErroApi && e.estado === 401) tratarErro(e);
+        if (e instanceof ErroApi && e.estado === 401) onSessaoExpiradaRef.current();
         else setErro(true);
       });
     return () => {
       cancelado = true;
     };
-  }, [escolha.ano, escolha.mes, tentativa, sessaoExpirada, tratarErro]);
+  }, [escolha.ano, escolha.mes, tentativa, sessaoExpirada]);
 
   const mudarEscolha = (nova: EscolhaMetricas) => {
     setEscolha(nova);
@@ -101,10 +105,10 @@ export function MetricasView({ onSessaoExpirada, sessaoExpirada }: MetricasViewP
     try {
       await descarregarExcelMetricas(escolha.ano, escolha.mes);
     } catch (e) {
-      if (e instanceof ErroApi && e.estado === 401) tratarErro(e);
-      else setErroExcel(true);
+      if (e instanceof ErroApi && e.estado === 401) onSessaoExpiradaRef.current();
+      else if (montadoRef.current) setErroExcel(true);
     } finally {
-      setAExportar(false);
+      if (montadoRef.current) setAExportar(false);
     }
   };
 

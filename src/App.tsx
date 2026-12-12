@@ -587,6 +587,7 @@ function AreaAutenticada({
 
   const perfilAtivo = sessaoAD.perfil;
   const podeAcederIT = podeAcederBackofficeIT(sessaoAD.perfil);
+  const podeVerMetricas = perfilAtivo.role !== 'informatica_it';
 
   const politicaTimeoutAtiva = useMemo(
     () =>
@@ -1071,9 +1072,9 @@ function AreaAutenticada({
   }[] = [
     { id: 'criterios', label: 'Critérios & Regras', shortLabel: 'Critérios', icon: SlidersHorizontal },
     { id: 'gestao', label: 'Impacto & Gestão', shortLabel: 'Gestão', icon: BarChart3 },
-    ...(sessaoAD.perfil.role === 'informatica_it'
-      ? []
-      : [{ id: 'metricas' as const, label: 'Métricas', shortLabel: 'Métricas', icon: Table2 }]),
+    ...(podeVerMetricas
+      ? [{ id: 'metricas' as const, label: 'Métricas', shortLabel: 'Métricas', icon: Table2 }]
+      : []),
   ];
 
   const navIT: {
@@ -1633,7 +1634,7 @@ function AreaAutenticada({
             />
           )}
 
-          {activeTab === 'metricas' && perfilAtivo.role !== 'informatica_it' && (
+          {activeTab === 'metricas' && podeVerMetricas && (
             <MetricasView onSessaoExpirada={marcarSessaoExpirada} sessaoExpirada={sessaoExpirada} />
           )}
 

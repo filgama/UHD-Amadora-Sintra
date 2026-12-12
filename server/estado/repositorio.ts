@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { count, sql } from 'drizzle-orm';
 import type { Db, Tx } from '../db/cliente';
+import { BLOQUEIO_SEED } from '../db/bloqueios';
 import { politicasElegibilidade } from '../db/esquema';
 import type { EstadoDominio } from '../../shared/estado';
 import { POLITICA_DGS_BASE } from '../../src/engine/dgsRules';
@@ -197,7 +198,7 @@ async function carregarSeed(tx: Tx, agora: Date): Promise<void> {
 /** Carrega o seed de demonstração se ainda não há política (a base está vazia). Devolve `true` se carregou. */
 export async function seedDemoSeVazia(db: Db, agora: Date): Promise<boolean> {
   return comTransacao(db, async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(7311001)`);
+    await tx.execute(sql`select pg_advisory_xact_lock(${BLOQUEIO_SEED})`);
     const [{ n }] = await tx.select({ n: count() }).from(politicasElegibilidade);
     if (n > 0) return false;
     await carregarSeed(tx, agora);

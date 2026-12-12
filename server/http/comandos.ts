@@ -1,8 +1,9 @@
 import { Router, type Response } from 'express';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { ErroComando, type ContextoComando, type DefinicaoComando, type EstadoDominio } from '../../shared/estado';
 import { COMANDOS } from '../../src/dominio/comandos';
+import { BLOQUEIO_COMANDOS } from '../db/bloqueios';
 import type { Db, Tx } from '../db/cliente';
 import { comandosProcessados } from '../db/esquema';
 import { ConflitoVersaoError } from '../estado/erros';
@@ -56,7 +57,10 @@ async function executarNaTransacao(
   ip: string | undefined,
 ): Promise<Resposta> {
   const utilizadorId = ctx.perfil.id;
-  // Primeiro: a PK serializa pedidos concorrentes com o mesmo idComando (o segundo espera pelo commit do primeiro).
+  // Comandos em série: as validações que dependem de outros registos (ex.: camas livres) veem o estado
+  // já gravado pelos comandos concorrentes. Também evita deadlocks (40P01) entre escritas cruzadas.
+  await tx.execute(sql`select pg_advisory_xact_lock(${BLOQUEIO_COMANDOS})`);
+  // Depois: a PK serializa pedidos concorrentes com o mesmo idComando (o segundo espera pelo commit do primeiro).
   const inserido = await tx
     .insert(comandosProcessados)
     .values({ idComando, nome: def.nome, utilizadorId })

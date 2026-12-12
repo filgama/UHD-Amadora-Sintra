@@ -8,6 +8,7 @@ import { avaliarCandidatoDGS, POLITICA_DGS_BASE } from '../../src/engine/dgsRule
 import { PERFIS_PILOTO } from '../../src/engine/policyPermissions';
 import { gerarRascunhoAvaliacaoUHD } from '../../src/engine/uhdAssessment';
 import type { CandidatoSU } from '../../src/types/uhd';
+import { CAPACIDADE_MAX_CAMAS } from '../../shared/constantes';
 import { auditoriaAcessos, comandosProcessados } from '../db/esquema';
 import { estadoSeedDemo } from '../estado/seed';
 import { iniciarServidorTeste, type ServidorTeste } from './testeApp';
@@ -347,5 +348,63 @@ describe('POST /api/comandos/reporDadosPiloto com MODO_DEMO=true', () => {
     assert.equal(corpo.dados.reposicaoTotal, true);
     assert.equal(corpo.estado.episodios.find((e: { id: string }) => e.id === 'ep-3').sinaisVitaisAtuais.fc, seed.episodios.find((e) => e.id === 'ep-3')!.sinaisVitaisAtuais.fc);
     assert.ok(corpo.estado.episodios.every((e: { versao?: number }) => typeof e.versao === 'number'));
+  });
+});
+
+function rascunhoAdmissao(c: CandidatoSU) {
+  const base = gerarRascunhoAvaliacaoUHD({ candidato: c, decisaoDGS: avaliarCandidatoDGS(c, POLITICA_DGS_BASE), perfilAtivo: PERFIS_PILOTO[1] } as never);
+  return {
+    ...base,
+    tipoAvaliacao: 'primeira_avaliacao',
+    admissaoUHD: 'sim',
+    dataConsentimentoInformado: '2026-12-11',
+    contactoDoente: '912345678',
+    cuidadorNaoAplicavelAutonomo: true,
+    condicoesHabitabilidade: 'sim',
+    ruaAvTravessa: 'Rua Teste',
+    numeroAndar: '12 2º Esq',
+    freguesiaLocalidadeCP: 'Amadora, 2700-001',
+    terapeuticaDisponivel: 'sim',
+    mcdtsProgramados: 'sim',
+    articulacaoOutrasEspecialidades: 'sim',
+    dispositivosMedicosDisponiveis: 'sim',
+    estabilidadeClinica: 'sim',
+    dataTransferenciaPrevista: '2026-12-12',
+    tipoTransporte: 'ambulancia_sentado',
+    motivosIncumprimento: [],
+  };
+}
+
+describe('POST /api/comandos: invariantes entre registos sob concorrência', () => {
+  let s: ServidorTeste;
+  before(async () => {
+    s = await iniciarServidorTeste();
+  });
+  after(async () => {
+    await s.terminar();
+  });
+
+  it('duas admissões em simultâneo com uma só cama livre → uma 200, outra 400 (capacidade)', async () => {
+    const med = await cliente(s, '30914');
+    const med2 = await cliente(s, '30914');
+    const estado = (await (await med('/api/estado')).json()) as EstadoDominio;
+    const ocupadas = () => s.base.pool.query(`select count(*)::int n from episodios_uhd where estado <> 'alta_concluida'`).then((r) => r.rows[0].n as number);
+    const pendentes = estado.candidatos.filter((c) => c.estadoTriagem === 'pendente');
+    // Encher até restar exatamente uma cama.
+    for (const c of pendentes.slice(0, CAPACIDADE_MAX_CAMAS - 1 - (await ocupadas()))) {
+      const r = await comando(med, 'submeterAvaliacaoUHD', { candidatoId: c.id, rascunho: rascunhoAdmissao(c) });
+      assert.equal(r.status, 200);
+    }
+    assert.equal(await ocupadas(), CAPACIDADE_MAX_CAMAS - 1);
+    const [a, b] = pendentes.slice(-2);
+    assert.ok(a && b && a.id !== b.id);
+    const rs = await Promise.all([
+      comando(med, 'submeterAvaliacaoUHD', { candidatoId: a.id, rascunho: rascunhoAdmissao(a) }),
+      comando(med2, 'submeterAvaliacaoUHD', { candidatoId: b.id, rascunho: rascunhoAdmissao(b) }),
+    ]);
+    assert.deepEqual(rs.map((r) => r.status).sort(), [200, 400]);
+    const recusado = rs.find((r) => r.status === 400)!;
+    assert.equal((await recusado.json()).erro, 'invalido');
+    assert.ok((await ocupadas()) <= CAPACIDADE_MAX_CAMAS);
   });
 });

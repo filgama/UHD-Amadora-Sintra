@@ -65,3 +65,10 @@ export function nomeFicheiroDeContentDisposition(cabecalho: string | null | unde
   const nome = simples?.[1].trim();
   return nome || porOmissao;
 }
+
+/** Notas distintas das linhas, pela ordem em que aparecem. */
+export function notasDistintas(linhas: readonly { nota?: string }[]): string[] {
+  const vistas = new Set<string>();
+  for (const l of linhas) if (l.nota) vistas.add(l.nota);
+  return [...vistas];
+}

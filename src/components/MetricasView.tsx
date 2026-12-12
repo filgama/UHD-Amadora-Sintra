@@ -8,6 +8,7 @@ import {
   CHAVE_ESCOLHA_METRICAS,
   formatarValor,
   lerEscolha,
+  notasDistintas,
   mesAtualLisboa,
   type EscolhaMetricas,
 } from '../dominio/metricasUi';
@@ -269,9 +270,6 @@ function TabelaSeccao({ seccao }: { seccao: SeccaoMetricas }) {
               <tr key={l.chave} className={LINHA}>
                 <th scope="row" className={`${TD} font-normal text-left ${l.nivel === 1 ? 'pl-8' : ''}`}>
                   {l.rotulo}
-                  {l.nota && (
-                    <span className="block text-xs text-[var(--eds-text-icon-label)] mt-0.5">{l.nota}</span>
-                  )}
                 </th>
                 <td className={TDN}>{formatarValor(l.valor.mes, l.unidade)}</td>
                 <td className={TDN}>{formatarValor(l.valor.acumulado, l.unidade)}</td>
@@ -280,6 +278,9 @@ function TabelaSeccao({ seccao }: { seccao: SeccaoMetricas }) {
           </tbody>
         </table>
       </div>
+      {notasDistintas(seccao.linhas).map((n) => (
+        <p key={n} className="text-xs text-[var(--eds-text-icon-label)] mt-2">{n}</p>
+      ))}
     </section>
   );
 }

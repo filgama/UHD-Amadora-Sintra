@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  anosDisponiveis, formatarValor, lerEscolha, mesAtualLisboa, nomeFicheiroDeContentDisposition,
+  anosDisponiveis, formatarValor, lerEscolha, mesAtualLisboa, notasDistintas, nomeFicheiroDeContentDisposition,
 } from './metricasUi';
 
 const atual = { ano: 2026, mes: 12 };
@@ -43,4 +43,12 @@ test('nomeFicheiroDeContentDisposition', () => {
   assert.equal(nomeFicheiroDeContentDisposition('attachment; filename="a.xlsx"', 'x.xlsx'), 'a.xlsx');
   assert.equal(nomeFicheiroDeContentDisposition(null, 'x.xlsx'), 'x.xlsx');
   assert.equal(nomeFicheiroDeContentDisposition(`attachment; filename*=UTF-8''%E0%A4%A; filename="b.xlsx"`, 'x.xlsx'), 'b.xlsx');
+});
+
+test('notasDistintas deduplica mantendo a ordem', () => {
+  assert.deepEqual(
+    notasDistintas([{ nota: 'b' }, {}, { nota: 'a' }, { nota: 'b' }, { nota: '' }]),
+    ['b', 'a'],
+  );
+  assert.deepEqual(notasDistintas([]), []);
 });

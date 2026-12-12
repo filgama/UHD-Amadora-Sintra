@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { count, sql } from 'drizzle-orm';
 import type { Db, Tx } from '../db/cliente';
 import { BLOQUEIO_SEED } from '../db/bloqueios';
-import { politicasElegibilidade } from '../db/esquema';
+import { candidatosSu, configuracaoIt, episodiosUhd, equipas as equipasTabela, politicasElegibilidade, utilizadores } from '../db/esquema';
 import type { EstadoDominio } from '../../shared/estado';
 import { POLITICA_DGS_BASE } from '../../src/engine/dgsRules';
 import { CONFIG_INTEGRACAO_IT_BASE } from '../../src/engine/policyPermissions';
@@ -195,15 +195,50 @@ async function carregarSeed(tx: Tx, agora: Date): Promise<void> {
   await persistir(tx, null, estadoSeedDemo(), { utilizadorId: null, agora });
 }
 
-/** Carrega o seed de demonstração se ainda não há política (a base está vazia). Devolve `true` se carregou. */
-export async function seedDemoSeVazia(db: Db, agora: Date): Promise<boolean> {
+/**
+ * Mínimo para a aplicação funcionar, com ou sem dados de demonstração: utilizadores do piloto, configuração IT
+ * base e política de elegibilidade base ativa. Cada parte só é gravada se a respetiva tabela estiver vazia.
+ */
+async function garantirBootstrap(tx: Tx, agora: Date): Promise<void> {
+  const ctx = { utilizadorId: null, agora };
+  const vazia = async (tabela: typeof utilizadores | typeof configuracaoIt | typeof politicasElegibilidade) =>
+    (await tx.select({ n: count() }).from(tabela))[0]!.n === 0;
+  if (await vazia(utilizadores)) await gravarUtilizadores(tx, PERFIS_PILOTO);
+  if (await vazia(configuracaoIt)) await gravarConfiguracaoIT(tx, undefined, CONFIG_INTEGRACAO_IT_BASE, ctx);
+  if (await vazia(politicasElegibilidade)) await gravarPolitica(tx, undefined, POLITICA_DGS_BASE, ctx);
+}
+
+/**
+ * Carrega os dados clínicos de demonstração se a base ainda não tem nenhuns (sem equipas, candidatos nem
+ * episódios). A política e a configuração IT já gravadas mantêm-se. Devolve `true` se carregou.
+ */
+async function carregarDemoSeSemDadosClinicos(tx: Tx, agora: Date): Promise<boolean> {
+  for (const tabela of [equipasTabela, candidatosSu, episodiosUhd]) {
+    if ((await tx.select({ n: count() }).from(tabela))[0]!.n > 0) return false;
+  }
+  const antes = await carregarEstado(tx, agora);
+  const demo = estadoSeedDemo();
+  const depois: EstadoDominio = { ...demo, politicaElegibilidade: antes.politicaElegibilidade, configuracaoIT: antes.configuracaoIT };
+  await persistir(tx, antes, depois, { utilizadorId: null, agora });
+  return true;
+}
+
+/**
+ * Preparação da base no arranque (idempotente; várias instâncias serializadas pelo bloqueio consultivo):
+ * sempre o bootstrap; os dados clínicos de demonstração só com `seedDemo` (SEED_DEMO=true).
+ * Devolve `true` se carregou os dados de demonstração.
+ */
+export async function prepararBase(db: Db, agora: Date, opcoes: { seedDemo: boolean }): Promise<boolean> {
   return comTransacao(db, async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(${BLOQUEIO_SEED})`);
-    const [{ n }] = await tx.select({ n: count() }).from(politicasElegibilidade);
-    if (n > 0) return false;
-    await carregarSeed(tx, agora);
-    return true;
+    await garantirBootstrap(tx, agora);
+    return opcoes.seedDemo ? carregarDemoSeSemDadosClinicos(tx, agora) : false;
   });
+}
+
+/** Bootstrap + seed de demonstração se a base ainda não tem dados clínicos. Devolve `true` se carregou o seed. */
+export function seedDemoSeVazia(db: Db, agora: Date): Promise<boolean> {
+  return prepararBase(db, agora, { seedDemo: true });
 }
 
 /**
@@ -219,3 +254,4 @@ export async function reporEstadoDemo(tx: Tx, agora: Date): Promise<void> {
     cascade`);
   await carregarSeed(tx, agora);
 }
+

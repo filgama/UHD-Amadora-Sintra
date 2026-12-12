@@ -6,7 +6,7 @@ import { normalizarRegistoRecusa } from '../../src/engine/uhdAssessment';
 import { criarBaseTeste } from '../test/bdTeste';
 import { episodiosUhd } from '../db/esquema';
 import { ConflitoVersaoError } from './erros';
-import { carregarEstado, comTransacao, estadoVazio, persistirDiferencas, reporEstadoDemo, seedDemoSeVazia } from './repositorio';
+import { carregarEstado, comTransacao, estadoVazio, persistirDiferencas, prepararBase, reporEstadoDemo, seedDemoSeVazia } from './repositorio';
 import { AGORA_TESTE, semVersaoEstado } from './testeUtil';
 import { carregarUtilizadores } from './mapeadores/utilizadores';
 import { submeterAvaliacaoUHD } from '../../src/dominio/comandos/triagem';
@@ -43,6 +43,27 @@ test('seedDemoSeVazia: carregarEstado devolve o seed; segunda chamada não faz n
     assert.equal(await seedDemoSeVazia(bd.db, AGORA_TESTE), false);
     assert.equal(await contarEpisodios(bd.db), n);
     assert.ok((await carregarUtilizadores(bd.db)).length > 0);
+  } finally {
+    await bd.terminar();
+  }
+});
+
+test('prepararBase sem demo: utilizadores, configuração IT e política base, sem dados clínicos; idempotente; demo depois carrega o seed', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await prepararBase(bd.db, AGORA_TESTE, { seedDemo: false });
+    await prepararBase(bd.db, AGORA_TESTE, { seedDemo: false });
+    const contar = async (t: string) => (await bd.pool.query(`select count(*)::int n from ${t}`)).rows[0].n as number;
+    assert.ok((await carregarUtilizadores(bd.db)).length > 0);
+    assert.equal(await contar('configuracao_it'), 1);
+    assert.equal(await contar('politicas_elegibilidade where ativa'), 1);
+    const estado = await carregarEstado(bd.db, AGORA_TESTE);
+    assert.equal(estado.episodios.length + estado.candidatos.length + estado.equipas.length, 0);
+    assert.equal(estado.politicaElegibilidade.policyId, seedEsperado().politicaElegibilidade.policyId);
+
+    await prepararBase(bd.db, AGORA_TESTE, { seedDemo: true });
+    assert.deepEqual(semVersaoEstado(await carregarEstado(bd.db, AGORA_TESTE)), seedEsperado());
+    assert.equal(await contar('politicas_elegibilidade'), 1);
   } finally {
     await bd.terminar();
   }

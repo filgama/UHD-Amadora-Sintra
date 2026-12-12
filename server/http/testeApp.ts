@@ -2,7 +2,7 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { criarApp } from '../app';
 import { lerConfig, type Config } from '../config';
-import { seedDemoSeVazia } from '../estado/repositorio';
+import { prepararBase } from '../estado/repositorio';
 import { AGORA_TESTE } from '../estado/testeUtil';
 import { criarBaseTeste, type BaseTeste } from '../test/bdTeste';
 
@@ -21,8 +21,9 @@ export async function iniciarServidorTeste(
   opcoes: { agora?: () => Date } = {},
 ): Promise<ServidorTeste> {
   const base = await criarBaseTeste();
-  await seedDemoSeVazia(base.db, AGORA_TESTE);
-  const config = { ...lerConfig({ DATABASE_URL: 'postgres://x', NODE_ENV: 'test' }), ...sobrepor };
+  // Por omissão com o seed de demonstração (como SEED_DEMO=true); `sobrepor.seedDemo: false` só faz o bootstrap.
+  const config = { ...lerConfig({ DATABASE_URL: 'postgres://x', NODE_ENV: 'test' }), seedDemo: true, ...sobrepor };
+  await prepararBase(base.db, AGORA_TESTE, { seedDemo: config.seedDemo });
   const motivos: string[] = [];
   const app = criarApp({ db: base.db, pool: base.pool, config, agora: opcoes.agora, registo: (m) => motivos.push(m) });
   const servidor: Server = await new Promise((ok) => {

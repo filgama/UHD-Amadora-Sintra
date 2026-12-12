@@ -17,7 +17,7 @@ openssl rand -hex 32                                                    # bash
 docker compose up -d --build
 ```
 
-A aplicação fica em `http://<servidor>:3000` (porta alterável com `APP_PORT` no `.env`). As migrações da base de dados correm sozinhas no arranque; com `SEED_DEMO=true` a base vazia é preenchida com os dados de demonstração.
+A aplicação fica em `http://<servidor>:3000` (porta alterável com `APP_PORT` no `.env`). As migrações da base de dados correm sozinhas no arranque. Numa base vazia o arranque grava sempre os utilizadores do piloto, a configuração IT base e a política de elegibilidade base; com `SEED_DEMO=true` grava também os dados clínicos de demonstração (equipas, candidatos, episódios…).
 
 Verificar o estado: `docker compose ps` (o serviço `app` fica `healthy`) ou `curl http://localhost:3000/api/saude` (devolve `{"ok":true}`).
 
@@ -118,7 +118,7 @@ As ações "Repor dados do piloto", "Ingerir HL7" e "Simular regresso SU" só ex
 O modo piloto **não valida palavras-passe**. Antes de introduzir dados de doentes:
 
 - [ ] Autenticação real por Active Directory implementada e `AUTH_MODO` alterado (pendente; o piloto não serve para dados reais).
-- [ ] `MODO_DEMO=false` e `SEED_DEMO=false` no `docker-compose.yml`.
+- [ ] `MODO_DEMO=false` e `SEED_DEMO=false` no `docker-compose.yml`. Com `SEED_DEMO=false` a aplicação arranca sem dados clínicos, mas com a configuração IT base, a política de elegibilidade base ativa e os utilizadores do piloto (tabela acima), para ser possível entrar e configurar. Esses utilizadores de piloto **têm de ser substituídos** quando a autenticação real por AD for implementada.
 - [ ] `SESSION_SECRET` e `POSTGRES_PASSWORD` fortes e únicos; `.env` fora do controlo de versões e com acesso restrito.
 - [ ] HTTPS no proxy inverso, com `COOKIE_SECURE=true` e `TRUST_PROXY` definido.
 - [ ] Porta da base de dados não exposta (remover o mapeamento `ports` do `db`).

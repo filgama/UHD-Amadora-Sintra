@@ -3,14 +3,15 @@ import { lerConfig } from './config';
 import { criarApp } from './app';
 import { criarDb, criarPool } from './db/cliente';
 import { migrar } from './db/migrar';
-import { seedDemoSeVazia } from './estado/repositorio';
+import { prepararBase } from './estado/repositorio';
 
 async function main(): Promise<void> {
   const config = lerConfig(process.env);
   const pool = criarPool(config.databaseUrl);
   await migrar(pool);
   const db = criarDb(pool);
-  if (config.seedDemo) await seedDemoSeVazia(db, new Date());
+  // Sempre: utilizadores do piloto, configuração IT e política base (se faltarem). Demo clínica só com SEED_DEMO=true.
+  await prepararBase(db, new Date(), { seedDemo: config.seedDemo });
   const app = criarApp({ db, pool, config });
   const servidor = app.listen(config.port, () => {
     console.log(`UHD API a ouvir na porta ${config.port} (modo demo: ${config.modoDemo ? 'sim' : 'não'})`);

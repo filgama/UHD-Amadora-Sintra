@@ -1021,7 +1021,7 @@ export function AvaliacaoUHDForm({
               {vagasDisponiveis === 0 && (
                 <EdsSystemNotification severity="error">
                   <span className="text-xs">
-                    Sem vaga disponível hoje em Camas Virtuais. Escolha &ldquo;Não&rdquo; e assinale
+                    Sem vaga disponível hoje em Internados UHD. Escolha &ldquo;Não&rdquo; e assinale
                     &ldquo;Vaga em UHD não disponível&rdquo;.
                   </span>
                 </EdsSystemNotification>

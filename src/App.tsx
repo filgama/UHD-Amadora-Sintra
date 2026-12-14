@@ -780,7 +780,7 @@ function AreaAutenticada({
     );
   };
 
-  // --- Handlers: Camas Virtuais & Capacidade ---
+  // --- Handlers: Internados UHD & Capacidade ---
   const handleToggleEquipaAtiva = (equipaId: string) =>
     void comando('toggleEquipaAtiva', { equipaId });
 
@@ -1044,8 +1044,8 @@ function AreaAutenticada({
     { id: 'radar', label: 'Radar SU', shortLabel: 'Radar', icon: Activity, count: pendentesSUCount },
     {
       id: 'camas',
-      label: 'Camas Virtuais',
-      shortLabel: 'Camas',
+      label: 'Internados UHD',
+      shortLabel: 'Internados',
       icon: BedDouble,
       count:
         conflitosAbertosCount + pedidosNaoProgramadosPendentesCount > 0

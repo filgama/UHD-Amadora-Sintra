@@ -646,7 +646,7 @@ export const sincronizarEventosTerreno: DefinicaoComando<{ origem?: 'manual' | '
       },
       mensagem:
         totalConflitos > 0
-          ? `${prefixo}: ${totalSemConflito} registo(s) sem conflito sincronizados e ${totalConflitos} conflito(s) clínico(s) enviados para Camas Virtuais (sem sobrescrever).`
+          ? `${prefixo}: ${totalSemConflito} registo(s) sem conflito sincronizados e ${totalConflitos} conflito(s) clínico(s) enviados para Internados UHD (sem sobrescrever).`
           : `${prefixo}: ${totalEnviados} evento(s) clínicos sincronizados com o servidor HFF.`,
       dados: { totalEnviados, totalConflitos, totalSemConflito },
     };

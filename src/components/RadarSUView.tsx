@@ -618,7 +618,7 @@ export function RadarSUView({
                           Estado atual no Radar SU:{' '}
                           <strong>
                             {itemAtivo.candidato.estadoTriagem === 'admitido'
-                              ? 'Admitido em Camas Virtuais UHD'
+                              ? 'Admitido em Internados UHD'
                               : 'Não Admitido (disponível para Reavaliação)'}
                           </strong>
                         </span>

@@ -411,13 +411,13 @@ export function CamasCapacidadeView({
 
       {/* Virtual Beds EDS Data Grid */}
       <section
-        aria-label="Quadro de camas virtuais ordenado por prioridade de risco"
+        aria-label="Quadro de doentes internados ordenado por prioridade de risco"
         className="eds-card overflow-hidden"
       >
         <div className="p-5 border-b border-[var(--eds-border-subtle-divider)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="eds-h4 font-bold text-[var(--eds-text-icon-default)]">
-              Camas Virtuais UHD
+              Internados UHD
             </h2>
             <p className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
               Ordenadas por prioridade clínica e previsão de alta.

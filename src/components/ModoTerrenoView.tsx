@@ -713,7 +713,7 @@ export function ModoTerrenoView({
             action={
               (ultimaSincronizacaoAuto.totalConflitos > 0 || conflitosAbertosCount > 0) && (
                 <EdsButton variant="danger" size="sm" onClick={onAbrirConflitosCamas}>
-                  Rever em Camas Virtuais
+                  Rever em Internados UHD
                 </EdsButton>
               )
             }

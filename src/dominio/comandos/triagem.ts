@@ -119,7 +119,7 @@ export const simularRegressoSU: DefinicaoComando<Record<string, never>> = {
             : e,
         ),
       },
-      mensagem: `Evento ADT^A04 processado: ${alvo.nome} sinalizado em Camas Virtuais para cancelamento automático da visita.`,
+      mensagem: `Evento ADT^A04 processado: ${alvo.nome} sinalizado em Internados UHD para cancelamento automático da visita.`,
     };
   },
 };

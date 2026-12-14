@@ -898,7 +898,7 @@ export function MonitorizacaoVisitaForm({
               >
                 <span className="text-xs">
                   Ao gravar com <strong>{rascunho.telefonica.nivelPrevencao}</strong>, será criado
-                  automaticamente um alerta operacional em <strong>Camas Virtuais</strong> com
+                  automaticamente um alerta operacional em <strong>Internados UHD</strong> com
                   sugestão de inserção de{' '}
                   <strong>
                     visita não programada (

@@ -1,3 +1,4 @@
+import { DESTINOS_ALTA, type TipoFecho } from '../../shared/alta';
 import type { Tx } from '../db/cliente';
 import {
   avaliacoesUhd,
@@ -64,6 +65,12 @@ const GEO: Record<Concelho, { lat: number; lon: number; cp: string }> = {
 const PRIMEIROS = ['Albertina', 'Bernardo', 'Carlota', 'Délio', 'Eugénia', 'Fausto', 'Gracinda', 'Horácio', 'Isaura', 'Jaime', 'Leonor', 'Mário', 'Noémia', 'Olegário', 'Palmira', 'Quitério', 'Rosalina', 'Sérgio', 'Teresa', 'Ulisses'];
 const MEIOS = ['Augusta', 'Carlos', 'Conceição', 'Eduardo', 'Filomena', 'Gabriel', 'Ivone', 'Jorge', 'Lurdes', 'Miguel', 'Nazaré', 'Octávio', 'Piedade', 'Rui', 'Sofia', 'Tiago', 'Vitória'];
 const APELIDOS = ['Albuquerque', 'Barbosa', 'Calado', 'Dias', 'Espírito Santo', 'Fontes', 'Garcia', 'Henriques', 'Inácio', 'Lacerda', 'Matos', 'Nogueira', 'Oliveira', 'Paiva', 'Queirós', 'Rebelo', 'Sampaio', 'Teixeira', 'Valente'];
+
+/** Um em cada dez fica sem tipo, como as altas anteriores ao registo do fim do internamento. */
+const FECHOS: (TipoFecho | null)[] = [
+  null, 'alta_clinica', 'alta_clinica', 'transferencia_hospitalar', 'alta_clinica',
+  'alta_clinica', 'transferencia_outra', 'alta_clinica', 'obito', 'alta_clinica',
+];
 
 const TOTAL_ADMITIDOS = N_ADMITIDOS_POR_MES.reduce((a, b) => a + b, 0);
 const TOTAL_RECUSAS = N_RECUSAS_POR_MES.reduce((a, b) => a + b, 0);
@@ -243,6 +250,17 @@ export async function seedHistoricoMetricas(tx: Tx, agora: Date): Promise<void> 
 
   // ------------------------------------------------------------ episódios com alta
   const epId = (p: Pessoa) => `hist-ep-${pad(p.i, 3)}`;
+  const registoAlta = (p: Pessoa & { alta: string }) => {
+    const tipoFecho = FECHOS[p.i % FECHOS.length]!;
+    if (tipoFecho === null) return {};
+    return {
+      tipoFecho,
+      destinoAlta: tipoFecho === 'alta_clinica' ? DESTINOS_ALTA[(p.i * 3) % DESTINOS_ALTA.length]! : null,
+      origemAlta: 'manual' as const,
+      altaRegistadaPor: 'Equipa de demonstração',
+      altaRegistadaEm: instante(p.alta, '12:00'),
+    };
+  };
   await tx.insert(episodiosUhd).values(
     admitidos.map((p) => ({
       id: epId(p),
@@ -255,6 +273,7 @@ export async function seedHistoricoMetricas(tx: Tx, agora: Date): Promise<void> 
       dataAdmissao: p.dia,
       dataAltaPrevista: p.alta,
       dataAlta: p.alta,
+      ...registoAlta(p),
       estado: 'alta_concluida' as const,
       riscoPrioridade: 1 + (p.i % 4),
       competenciaNecessaria: p.competencia,

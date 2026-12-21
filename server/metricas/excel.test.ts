@@ -80,6 +80,26 @@ describe('excelDasMetricas', () => {
   });
 });
 
+describe('altas por tipo de fecho e destino no Excel', () => {
+  let s: ServidorTeste;
+  before(async () => {
+    s = await iniciarServidorTeste();
+  });
+  after(async () => {
+    await s.terminar();
+  });
+
+  it('a folha «Mês» tem as linhas novas e a nota nova', async () => {
+    const m = await calcularMetricas(s.base.db as never, 2026, 4, AGORA_TESTE);
+    const todo = [...lerZip(await excelDasMetricas(m, 'T'))].map(([, v]) => v).join('\n');
+    for (const r of ['Altas – Alta clínica', 'Altas – Óbito', 'Altas – Sem tipo de fecho', 'Destino – ECCI', 'Destino – Sem destino']) {
+      assert.ok(todo.includes(r), r);
+    }
+    assert.equal(NOTA_PRODUCAO, 'Altas registadas na app pela equipa (a alta oficial é a do SClínico).');
+    assert.ok(todo.includes(NOTA_PRODUCAO));
+  });
+});
+
 describe('formatos e notas', () => {
   const r: ResultadoMetricas = {
     ano: 2026,

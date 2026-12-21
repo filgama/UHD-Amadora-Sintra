@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import { DESTINOS_ALTA, LABELS_DESTINO_ALTA, LABELS_TIPO_FECHO, TIPOS_FECHO } from '../../shared/alta';
 import { CAPACIDADE_MAX_CAMAS } from '../../shared/constantes';
 import type { LinhaIndicador, SeccaoMetricas, Unidade } from '../../shared/metricas';
 import type { Tx } from '../db/cliente';
@@ -92,6 +93,11 @@ async function brutoProducao(tx: Tx, i: string, f: string): Promise<Bruto> {
         join moradas_internamento mo on mo.id = e.morada_id
         where e.data_alta between ${i}::date and ${f}::date group by mo.concelho`
   );
+  const fechos = await linhas(
+    tx,
+    sql`select tipo_fecho::text as chave, destino_alta::text as destino, count(*)::int as n from episodios_uhd
+        where data_alta between ${i}::date and ${f}::date group by tipo_fecho, destino_alta`
+  );
   const diasInt = Number(c.dias_internamento);
   const b: Bruto = {
     altas: Number(c.altas),
@@ -107,6 +113,18 @@ async function brutoProducao(tx: Tx, i: string, f: string): Promise<Bruto> {
   }
   for (const l of adm) b[`admitidos_concelho:${l.chave}`] = Number(l.n);
   for (const l of alt) b[`altas_concelho:${l.chave}`] = Number(l.n);
+  for (const t of [...TIPOS_FECHO, 'sem_tipo']) b[`altas_fecho:${t}`] = 0;
+  for (const d of [...DESTINOS_ALTA, 'sem_destino']) b[`altas_destino:${d}`] = 0;
+  for (const l of fechos) {
+    const n = Number(l.n);
+    const fecho = `altas_fecho:${l.chave ?? 'sem_tipo'}`;
+    b[fecho] = Number(b[fecho]) + n;
+    // O destino só existe na alta clínica: a soma das linhas de destino é a das altas clínicas.
+    if (l.chave === 'alta_clinica') {
+      const destino = `altas_destino:${l.destino ?? 'sem_destino'}`;
+      b[destino] = Number(b[destino]) + n;
+    }
+  }
   return b;
 }
 
@@ -215,6 +233,10 @@ export async function calcularSeccoes(tx: Tx, ano: number, mes: number, agora: D
   ];
   const producao: Def[] = [
     def('altas', 'Altas'),
+    ...TIPOS_FECHO.map((t) => sub(`altas_fecho:${t}`, `Altas – ${LABELS_TIPO_FECHO[t]}`)),
+    sub('altas_fecho:sem_tipo', 'Altas – Sem tipo de fecho'),
+    ...DESTINOS_ALTA.map((d) => sub(`altas_destino:${d}`, `Destino – ${LABELS_DESTINO_ALTA[d]}`)),
+    sub('altas_destino:sem_destino', 'Destino – Sem destino'),
     def('doentes_tratados', 'Doentes tratados'),
     def('dias_internamento', 'Dias de internamento', 'dias'),
     def('demora_media', 'Demora média', 'dias'),

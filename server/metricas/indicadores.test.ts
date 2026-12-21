@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { DESTINOS_ALTA, LABELS_DESTINO_ALTA, LABELS_TIPO_FECHO, TIPOS_FECHO, type DestinoAlta, type TipoFecho } from '../../shared/alta';
 import { CAPACIDADE_MAX_CAMAS } from '../../shared/constantes';
 import type { LinhaIndicador, SeccaoMetricas } from '../../shared/metricas';
 import { criarBaseTeste, type BaseTeste } from '../test/bdTeste';
@@ -46,6 +47,9 @@ interface OpcoesEp {
   concelho?: 'Amadora' | 'Sintra' | 'Outro';
   competencia?: 'medico' | 'enfermeiro_especialista' | 'assistente_social';
   doenteId?: string;
+  tipoFecho?: TipoFecho;
+  destino?: DestinoAlta;
+  registadaEm?: Date;
 }
 
 async function criarEpisodio(bd: BaseTeste, equipaId: string, o: OpcoesEp): Promise<{ id: string; doenteId: string }> {
@@ -69,7 +73,10 @@ async function criarEpisodio(bd: BaseTeste, equipaId: string, o: OpcoesEp): Prom
     .insert(episodiosUhd)
     .values({
       doenteId, moradaId: m.id, equipaId, diagnostico: 'd', dataAdmissao: o.admissao, dataAltaPrevista: o.alta ?? o.admissao,
-      dataAlta: o.alta ?? null, estado: o.alta ? 'alta_concluida' : 'ativo', riscoPrioridade: 1,
+      dataAlta: o.alta ?? null,
+      tipoFecho: o.tipoFecho,
+      destinoAlta: o.destino,
+      altaRegistadaEm: o.registadaEm, estado: o.alta ? 'alta_concluida' : 'ativo', riscoPrioridade: 1,
       competenciaNecessaria: o.competencia ?? 'enfermeiro_especialista', duracaoVisitaMin: 30,
     })
     .returning({ id: episodiosUhd.id });
@@ -344,6 +351,85 @@ test('concelho, visitas, não programadas, monitorizações e km', async () => {
     assert.equal(linha(s, 'km_poupados').unidade, 'km');
     assert.equal(linha(s, 'km_poupados').valor.serie[4], 99);
     assert.equal(linha(s, 'doentes_tratados').valor.mes, 2);
+  } finally {
+    await bd.terminar();
+  }
+});
+
+const chavesFecho = [...TIPOS_FECHO.map((t) => `altas_fecho:${t}`), 'altas_fecho:sem_tipo'];
+const chavesDestino = [...DESTINOS_ALTA.map((d) => `altas_destino:${d}`), 'altas_destino:sem_destino'];
+
+test('altas por tipo de fecho e destino somam às altas no mês, no acumulado e na série', async () => {
+  const bd = await baseVazia();
+  try {
+    const eq = await criarEquipa(bd);
+    const ep = (alta: string, o: Partial<OpcoesEp> = {}) => criarEpisodio(bd, eq, { admissao: '2026-02-01', alta, ...o });
+    await ep('2026-04-02', { tipoFecho: 'alta_clinica', destino: 'csp' });
+    await ep('2026-04-03', { tipoFecho: 'alta_clinica' }); // clínica sem destino
+    await ep('2026-04-04', { tipoFecho: 'transferencia_hospitalar' });
+    await ep('2026-04-05', { tipoFecho: 'transferencia_outra' });
+    await ep('2026-04-06', { tipoFecho: 'obito' });
+    await ep('2026-04-07'); // anterior ao registo: sem tipo
+    // registada em abril com data de março: conta em março
+    await ep('2026-03-31', { tipoFecho: 'alta_clinica', destino: 'ecci', registadaEm: new Date('2026-04-01T10:00:00Z') });
+    await criarEpisodio(bd, eq, { admissao: '2026-04-01' }); // ainda internado
+
+    const s = await calcularSeccoes(bd.db, 2026, 4, AGORA);
+    const mes = (c: string) => linha(s, c).valor.mes;
+    assert.equal(mes('altas'), 6);
+    assert.equal(mes('altas_fecho:alta_clinica'), 2);
+    assert.equal(mes('altas_fecho:transferencia_hospitalar'), 1);
+    assert.equal(mes('altas_fecho:transferencia_outra'), 1);
+    assert.equal(mes('altas_fecho:obito'), 1);
+    assert.equal(mes('altas_fecho:sem_tipo'), 1);
+    assert.equal(mes('altas_destino:csp'), 1);
+    assert.equal(mes('altas_destino:ecci'), 0);
+    assert.equal(mes('altas_destino:sem_destino'), 1);
+    assert.equal(linha(s, 'altas_fecho:alta_clinica').valor.serie[2], 1);
+    assert.equal(linha(s, 'altas_destino:ecci').valor.serie[2], 1);
+    assert.equal(linha(s, 'altas_destino:ecci').valor.acumulado, 1);
+
+    const valores = (c: string) => {
+      const v = linha(s, c).valor;
+      return [v.mes, v.acumulado, ...v.serie];
+    };
+    const somar = (chaves: string[]) =>
+      chaves.map(valores).reduce((a, b) => a.map((x, i) => (x === null ? null : x + Number(b[i]))));
+    assert.deepEqual(somar(chavesFecho), valores('altas'));
+    assert.deepEqual(somar(chavesDestino), valores('altas_fecho:alta_clinica'));
+
+    const producao = s.find((x) => x.chave === 'producao')!.linhas;
+    const i = producao.findIndex((l) => l.chave === 'altas');
+    const novas = producao.slice(i + 1, i + 1 + chavesFecho.length + chavesDestino.length);
+    assert.deepEqual(novas.map((l) => l.chave), [...chavesFecho, ...chavesDestino]);
+    assert.ok(novas.every((l) => l.nivel === 1 && l.unidade === 'n'));
+    assert.deepEqual(novas.map((l) => l.rotulo), [
+      ...TIPOS_FECHO.map((t) => `Altas – ${LABELS_TIPO_FECHO[t]}`),
+      'Altas – Sem tipo de fecho',
+      ...DESTINOS_ALTA.map((d) => `Destino – ${LABELS_DESTINO_ALTA[d]}`),
+      'Destino – Sem destino',
+    ]);
+  } finally {
+    await bd.terminar();
+  }
+});
+
+test('seed demo: as altas históricas têm registo completo, com todos os tipos e algumas sem tipo', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await prepararBase(bd.db, AGORA, { seedDemo: true });
+    const { rows } = await bd.pool.query(`select tipo_fecho, destino_alta, origem_alta, alta_registada_por, alta_registada_em
+      from episodios_uhd where id like 'hist-%'`);
+    const com = rows.filter((r) => r.tipo_fecho !== null);
+    assert.ok(rows.length - com.length >= 1, 'pelo menos uma sem tipo');
+    assert.deepEqual([...new Set(com.map((r) => r.tipo_fecho))].sort(), [...TIPOS_FECHO].sort());
+    for (const r of com) {
+      assert.equal(r.origem_alta, 'manual');
+      assert.ok(r.alta_registada_por);
+      assert.ok(r.alta_registada_em);
+      assert.equal(r.destino_alta !== null, r.tipo_fecho === 'alta_clinica');
+    }
+    for (const r of rows.filter((x) => x.tipo_fecho === null)) assert.equal(r.destino_alta, null);
   } finally {
     await bd.terminar();
   }

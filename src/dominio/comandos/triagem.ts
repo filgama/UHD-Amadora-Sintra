@@ -104,7 +104,7 @@ export const simularRegressoSU: DefinicaoComando<Record<string, never>> = {
   executar(estado, _entrada, ctx) {
     const alvo = estado.episodios.find((e) => e.estado !== 'alta_concluida' && e.estado !== 'alerta_su');
     if (!alvo) {
-      return { estado, mensagem: 'Não há doentes UHD elegíveis para simular regresso ao SU.' };
+      return { estado, mensagem: 'Não há doentes UHD elegíveis para simular um doente a caminho do hospital.' };
     }
     return {
       estado: {
@@ -120,7 +120,7 @@ export const simularRegressoSU: DefinicaoComando<Record<string, never>> = {
             : e,
         ),
       },
-      mensagem: `Evento ADT^A04 processado: ${alvo.nome} sinalizado em Internados UHD para cancelamento automático da visita.`,
+      mensagem: `Evento ADT^A04 processado: ${alvo.nome} a caminho do hospital — sinalizado em Internados UHD.`,
     };
   },
 };
@@ -351,23 +351,6 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
   },
 };
 
-// --- cancelarVisitaDoenteSU ---
-export const cancelarVisitaDoenteSU: DefinicaoComando<{ episodioId: string }> = {
-  nome: 'cancelarVisitaDoenteSU',
-  entrada: z.object({ episodioId: z.string() }),
-  tipo: 'intencao',
-  permitido: (perfil) => permitirClinico(perfil),
-  executar(estado, { episodioId }) {
-    return {
-      estado: {
-        ...estado,
-        episodios: estado.episodios.map((e) => (e.id === episodioId ? { ...e, estado: 'alta_concluida' } : e)),
-      },
-      mensagem: 'Visita removida da rota de hoje — equipa avisada.',
-    };
-  },
-};
-
 // --- confirmarPinCandidato ---
 export const confirmarPinCandidato: DefinicaoComando<{ candidatoId: string; coords: Coordenadas }> = {
   nome: 'confirmarPinCandidato',
@@ -394,6 +377,5 @@ export const comandosTriagem = [
   simularRegressoSU,
   atualizarCandidato,
   submeterAvaliacaoUHD,
-  cancelarVisitaDoenteSU,
   confirmarPinCandidato,
 ] as const;

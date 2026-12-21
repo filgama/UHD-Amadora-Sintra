@@ -1,3 +1,5 @@
+import type { RegistoAlta } from '../../shared/alta';
+
 export type SemaforoDGS = 'verde' | 'amarelo' | 'vermelho';
 
 export type CompetenciaClinica =
@@ -337,6 +339,8 @@ export interface EpisodioUHD {
   loneWorkerOverdue?: boolean;
   reavaliacaoAte?: string;
   alertaSuDetalhe?: string;
+  /** Registo do fim do internamento; ausente nas altas anteriores a este registo. */
+  alta?: RegistoAlta;
   notasEvolucao: NotaEvolucao[];
   candidatoOrigemId?: string;
   dataTransferenciaPrevista?: string;

@@ -350,3 +350,64 @@ test('episodios: não altera data_alta numa gravação que não muda o estado', 
 function dataLisboaTeste() {
   return dataLisboa(AGORA_TESTE);
 }
+
+const COLUNAS_ALTA =
+  'data_alta::text data_alta, tipo_fecho, destino_alta, origem_alta, alta_registada_por_id, alta_registada_por, alta_registada_em, observacao_alta';
+
+async function linhaAlta(bd: { pool: { query: (q: string) => Promise<{ rows: Record<string, unknown>[] }> } }, id: string) {
+  return (await bd.pool.query(`select ${COLUNAS_ALTA} from episodios_uhd where id = '${id}'`)).rows[0];
+}
+
+const altaTeste = {
+  data: '2000-01-02',
+  tipoFecho: 'alta_clinica',
+  destino: 'ecci',
+  observacao: 'Entregue à ECCI.',
+  origem: 'manual',
+  registadaPor: 'Enf. Teste',
+  registadaEm: '2000-01-03T10:15:30.000Z',
+} as const;
+
+test('episodios: grava e relê a alta; data_alta é a data indicada; anular limpa tudo', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await prepararEquipas(bd.db);
+    await gravarEpisodio(bd.db, undefined, SEED_EPISODIOS_UHD[0], ctx);
+    const v1 = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    await gravarEpisodio(bd.db, v1, { ...v1, estado: 'alta_concluida', alta: altaTeste }, ctx);
+    const v2 = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    assert.deepEqual(v2.alta, altaTeste);
+    assert.equal(await dataAlta(bd, v1.id), '2000-01-02');
+
+    // outra alteração mais tarde não mexe no registo
+    const outroDia = new Date('2026-05-10T10:00:00Z');
+    await gravarEpisodio(bd.db, v2, { ...v2, diagnostico: 'Outro' }, { utilizadorId: null, agora: outroDia });
+    const v3 = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    assert.deepEqual(v3.alta, altaTeste);
+    assert.equal(await dataAlta(bd, v1.id), '2000-01-02');
+
+    const { alta: _alta, ...semAlta } = v3;
+    await gravarEpisodio(bd.db, v3, { ...semAlta, estado: 'ativo' }, ctx);
+    assert.ok(Object.values(await linhaAlta(bd, v1.id)).every((v) => v === null));
+    assert.equal('alta' in (await carregarEpisodios(bd.db, AGORA_TESTE))[0], false);
+  } finally {
+    await bd.terminar();
+  }
+});
+
+test('episodios: alta antiga sem registo carrega sem `alta` e mantém data_alta ao gravar', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await prepararEquipas(bd.db);
+    await gravarEpisodio(bd.db, undefined, SEED_EPISODIOS_UHD[0], ctx);
+    await bd.pool.query("update episodios_uhd set estado = 'alta_concluida', data_alta = '2000-01-02'");
+    const v1 = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    assert.equal(v1.estado, 'alta_concluida');
+    assert.equal('alta' in v1, false);
+    await gravarEpisodio(bd.db, v1, { ...v1, diagnostico: 'Outro' }, ctx);
+    assert.equal(await dataAlta(bd, v1.id), '2000-01-02');
+    assert.equal((await linhaAlta(bd, v1.id)).tipo_fecho, null);
+  } finally {
+    await bd.terminar();
+  }
+});

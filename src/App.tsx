@@ -48,6 +48,7 @@ import {
 import { calcularAlteracoes, entradaAtualizarCandidato } from './api/alteracoesRegisto';
 import { versaoBasePrescricaoTerreno } from './api/versaoPrescricaoTerreno';
 import { CAPACIDADE_MAX_CAMAS } from '../shared/constantes';
+import { dataLisboa } from '../shared/datas';
 import type { ResumoSincronizacao } from './dominio/comandos/terreno';
 import type { ResumoOtimizacao } from './dominio/comandos/rotas';
 import { podeAcederBackofficeIT } from './engine/policyPermissions';
@@ -795,7 +796,7 @@ function AreaAutenticada({
     void comando('resolverLoneWorker', { episodioId });
 
   const handleCancelarVisitaDoenteSU = (episodioId: string) =>
-    void comando('cancelarVisitaDoenteSU', { episodioId });
+    void comando('registarAlta', { episodioId, data: dataLisboa(new Date()), tipoFecho: 'transferencia_hospitalar' });
 
   const handleAlterarPrescricaoServidor = (episodioId: string) =>
     void comando('alterarPrescricaoServidor', { episodioId });

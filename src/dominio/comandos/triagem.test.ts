@@ -12,7 +12,6 @@ import { ctxTeste } from './testeUtil';
 import { horaHHMM } from './tempo';
 import {
   atualizarCandidato,
-  cancelarVisitaDoenteSU,
   confirmarPinCandidato,
   gerarHL7,
   simularRegressoSU,
@@ -58,8 +57,8 @@ function pendente(estado: EstadoDominio): CandidatoSU {
   return c;
 }
 
-test('registo: 6 comandos em COMANDOS', () => {
-  for (const n of ['gerarHL7', 'simularRegressoSU', 'atualizarCandidato', 'submeterAvaliacaoUHD', 'cancelarVisitaDoenteSU', 'confirmarPinCandidato'])
+test('registo: 5 comandos em COMANDOS', () => {
+  for (const n of ['gerarHL7', 'simularRegressoSU', 'atualizarCandidato', 'submeterAvaliacaoUHD', 'confirmarPinCandidato'])
     assert.equal(COMANDOS[n]?.nome, n);
   assert.equal(COMANDOS.atualizarCandidato.tipo, 'edicao_registo');
 });
@@ -89,6 +88,8 @@ test('simularRegressoSU: primeiro episodio ativo -> alerta_su; sem alvo -> mensa
   assert.equal(ep.riscoPrioridade, 1);
   assert.equal(ep.alertaSuDetalhe, `Entrada registada às ${hora} no SU HFF — visita cancelada automaticamente.`);
   assert.match(r.mensagem!, /ADT\^A04/);
+  assert.match(r.mensagem!, /a caminho do hospital/);
+  assert.doesNotMatch(r.mensagem!, /regresso ao SU/);
   const vazio = { ...e, episodios: e.episodios.map((x) => ({ ...x, estado: 'alta_concluida' as const })) };
   const r2 = simularRegressoSU.executar(vazio, {}, ctx);
   assert.equal(r2.estado, vazio);
@@ -136,14 +137,6 @@ test('confirmarPinCandidato: igual ao handler do App', () => {
   };
   assert.deepEqual(r.estado, esperado);
   assert.equal(r.mensagem, 'Pin ajustado manualmente no mapa. Morada desbloqueada para admissão e rota.');
-});
-
-test('cancelarVisitaDoenteSU: episodio -> alta_concluida', () => {
-  const e = construirEstadoSeed();
-  const id = e.episodios[0].id;
-  const r = cancelarVisitaDoenteSU.executar(e, { episodioId: id }, ctxTeste('enfermeiro_uhd'));
-  assert.equal(r.estado.episodios[0].estado, 'alta_concluida');
-  assert.equal(r.mensagem, 'Visita removida da rota de hoje — equipa avisada.');
 });
 
 test('submeterAvaliacaoUHD: admissão cria episódio (replay das transições do App)', () => {
@@ -264,7 +257,7 @@ test('submeterAvaliacaoUHD: rascunho inválido -> ErroComando invalido', () => {
 });
 
 test('permissões: clínicos sim, informática não (exceto demo)', () => {
-  for (const cmd of [atualizarCandidato, submeterAvaliacaoUHD, cancelarVisitaDoenteSU, confirmarPinCandidato]) {
+  for (const cmd of [atualizarCandidato, submeterAvaliacaoUHD, confirmarPinCandidato]) {
     assert.equal(cmd.permitido(ctxTeste('enfermeiro_uhd').perfil, ctxTeste('enfermeiro_uhd')), true, cmd.nome);
     assert.equal(cmd.permitido(ctxTeste('informatica_it').perfil, ctxTeste('informatica_it')), false, cmd.nome);
   }

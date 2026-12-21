@@ -56,11 +56,13 @@ const conflito = (s: EstadoDominio, id = 'conf-1'): ConflitoSync => {
 test('COMANDOS contém todos os handlers que alteram estado persistido do App', () => {
   const esperados = [
     // triagem
-    'gerarHL7', 'simularRegressoSU', 'atualizarCandidato', 'submeterAvaliacaoUHD', 'cancelarVisitaDoenteSU',
+    'gerarHL7', 'simularRegressoSU', 'atualizarCandidato', 'submeterAvaliacaoUHD',
     'confirmarPinCandidato', 'agendarVisitaNaoProgramada', 'resolverPedidoNaoProgramado',
     // terreno
     'registarCheckIn', 'registarSinaisVitais', 'registarAdministracao', 'registarColheitaSangue',
     'registarAtrasoCascata', 'registarCheckOut', 'registarMonitorizacaoVisita', 'sincronizarEventosTerreno',
+    // alta
+    'registarAlta', 'anularAlta',
     // rotas
     'toggleEquipaAtiva', 'otimizarRotas', 'reordenarParagem', 'transferirDoenteEquipa', 'resolverLoneWorker',
     'toggleItemMala', 'entregarAmostraLab', 'avancarEstadoEquipamento',

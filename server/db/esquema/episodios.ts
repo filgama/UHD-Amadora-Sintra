@@ -25,6 +25,7 @@ export const tipoTransporteAdmissao = pgEnum('tipo_transporte_admissao', [
 ]);
 export const estacionamentoFicha = pgEnum('estacionamento_ficha', ['Facil', 'Moderado', 'Critico']);
 export const modoCheckIn = pgEnum('modo_check_in', ['gps_geofence', 'manual_override']);
+export const perfilNota = pgEnum('perfil_nota', ['medico', 'enfermeiro', 'outro']);
 
 /**
  * Nome, idade, sexo, processo e morada fiscal vêm de `doentes` (o processo pode ser substituído por
@@ -135,6 +136,10 @@ export const notasEvolucao = pgTable(
       .references(() => episodiosUhd.id, { onDelete: 'cascade' }),
     ordem: integer('ordem').notNull(),
     texto: text('texto').notNull(),
+    /** Autor nulo nas notas antigas e do seed; o nome fica guardado mesmo que o utilizador desapareça. */
+    autorId: text('autor_id').references(() => utilizadores.id, { onDelete: 'set null' }),
+    autorNome: text('autor_nome'),
+    perfil: perfilNota('perfil'),
     criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('notas_evolucao_episodio').on(t.episodioId, t.ordem)]

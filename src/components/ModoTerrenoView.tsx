@@ -459,9 +459,16 @@ export function ModoTerrenoView({
             <ul className="mt-2 space-y-2">
               {recusadosOffline.map((r) => (
                 <li key={r.idComando} className="flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    <strong>{r.acao}</strong> — {r.doente} — {r.registadoEm}. Motivo: {r.motivo}
-                  </span>
+                  <div className="min-w-0">
+                    <span>
+                      <strong>{r.acao}</strong> — {r.doente} — {r.registadoEm}. Motivo: {r.motivo}
+                    </span>
+                    {r.texto && (
+                      <p className="mt-1 select-text whitespace-pre-wrap break-words">
+                        <span className="font-semibold">Texto escrito:</span> {r.texto}
+                      </p>
+                    )}
+                  </div>
                   <EdsButton variant="neutral" size="md" onClick={() => onDispensarRecusado(r.idComando)}>
                     Tomei conhecimento
                   </EdsButton>

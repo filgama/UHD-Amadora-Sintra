@@ -71,3 +71,22 @@ describe('descreverRecusado', () => {
     assert.equal(d.motivo, 'registadoEm demasiado antigo (mais de 72 h).');
   });
 });
+
+describe('descreverRecusado: texto escrito', () => {
+  const recusar = (nome: string, entrada: unknown) =>
+    descreverRecusado({ ...p('9', nome, entrada), estado: 409, codigo: 'conflito' }, []);
+
+  it('check-out devolve a nota final para copiar', () => {
+    assert.equal(recusar('registarCheckOut', { notaFinal: 'Penso trocado' }).texto, 'Penso trocado');
+  });
+
+  it('monitorização devolve as observações', () => {
+    assert.equal(recusar('registarMonitorizacaoVisita', { dados: { observacoes: 'Doente com dor' } }).texto, 'Doente com dor');
+  });
+
+  it('sem texto, o campo não existe', () => {
+    assert.ok(!('texto' in recusar('registarCheckOut', { notaFinal: '  ' })));
+    assert.ok(!('texto' in recusar('registarMonitorizacaoVisita', { dados: {} })));
+    assert.ok(!('texto' in recusar('registarSinaisVitais', {})));
+  });
+});

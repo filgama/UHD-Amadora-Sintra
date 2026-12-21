@@ -166,7 +166,8 @@ test('submeterAvaliacaoUHD: admissão cria episódio (replay das transições do
   assert.equal(ep.prescricao.atualizadoPor, ctx.perfil.nome);
   assert.equal(ep.fichaSobrevivencia.andarElevador, '12 2º Esq');
   assert.equal(ep.moradaInternamento.texto, 'Rua Teste 12 2º Esq');
-  assert.match(ep.notasEvolucao[0], new RegExp(`^Admitido em UHD às ${hora} `));
+  assert.match(ep.notasEvolucao[0].texto, /^Admitido em UHD \(/);
+  assert.equal(ep.notasEvolucao[0].autorNome, ctx.perfil.nome);
   const cand = r.estado.candidatos.find((x) => x.id === c.id)!;
   assert.equal(cand.estadoTriagem, 'admitido');
   assert.equal(cand.motivoRecusa, undefined);
@@ -189,7 +190,8 @@ test('submeterAvaliacaoUHD: reavaliação de episódio existente atualiza-o', ()
   assert.equal(r.estado.episodios.length, e.episodios.length);
   const ep = r.estado.episodios.find((x) => x.id === ep0.id)!;
   assert.equal(ep.notasEvolucao.length, ep0.notasEvolucao.length + 1);
-  assert.match(ep.notasEvolucao[0], /atualizada por/);
+  assert.match(ep.notasEvolucao[0].texto, /^(?!\d\d:\d\d).*atualizada por/);
+  assert.equal(ep.notasEvolucao[0].perfil, 'medico');
   assert.equal(r.estado.avaliacoesUHD[0].episodioId, ep0.id);
   assert.equal(ep.dataTransferenciaPrevista, '2026-12-12');
   assert.equal(ep.tipoTransporteAdmissao, 'ambulancia_sentado');

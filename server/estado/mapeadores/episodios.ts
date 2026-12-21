@@ -11,7 +11,7 @@ import {
   prescricoes,
   visitas,
 } from '../../db/esquema';
-import type { EpisodioUHD, PrescricaoAtiva, TipoProcedimento } from '../../../src/types/uhd';
+import type { EpisodioUHD, NotaEvolucao, PrescricaoAtiva, TipoProcedimento } from '../../../src/types/uhd';
 import { dataLisboa, diasEntre, somarDias } from '../datas';
 import { ConflitoVersaoError, type ContextoGravacao } from '../erros';
 import { garantirDoente, idadeEm } from './doentes';
@@ -96,6 +96,18 @@ function linhaPrescricao(episodioId: string, p: PrescricaoAtiva) {
     atualizadoEmRotulo: p.atualizadoEm,
   };
 }
+
+/** `criadaEm` só em notas com autor: nas antigas, `criado_em` não é a hora em que a nota foi escrita. */
+function notaDeLinha(n: typeof notasEvolucao.$inferSelect): NotaEvolucao {
+  return {
+    texto: n.texto,
+    ...(n.autorId !== null && { autorId: n.autorId }),
+    ...(n.autorNome !== null && { autorNome: n.autorNome, criadaEm: n.criadoEm.toISOString() }),
+    ...(n.perfil !== null && { perfil: n.perfil }),
+  };
+}
+
+const chaveNota = (n: NotaEvolucao) => JSON.stringify([n.texto, n.autorId ?? null, n.criadaEm ?? null]);
 
 export async function carregarEpisodios(tx: Tx, agora: Date): Promise<EpisodioUHD[]> {
   const hoje = dataLisboa(agora);
@@ -183,7 +195,7 @@ export async function carregarEpisodios(tx: Tx, agora: Date): Promise<EpisodioUH
       ...(v?.loneWorkerOverdue != null && { loneWorkerOverdue: v.loneWorkerOverdue }),
       ...(e.reavaliacaoAte !== null && { reavaliacaoAte: hhmm(e.reavaliacaoAte) }),
       ...(e.alertaSuDetalhe !== null && { alertaSuDetalhe: e.alertaSuDetalhe }),
-      notasEvolucao: notas.filter((n) => n.episodioId === e.id).map((n) => n.texto),
+      notasEvolucao: notas.filter((n) => n.episodioId === e.id).map(notaDeLinha),
       ...(e.candidatoOrigemId !== null && { candidatoOrigemId: e.candidatoOrigemId }),
       ...(e.dataTransferenciaPrevista !== null && { dataTransferenciaPrevista: e.dataTransferenciaPrevista }),
       ...(e.tipoTransporteAdmissao !== null && { tipoTransporteAdmissao: e.tipoTransporteAdmissao }),
@@ -213,22 +225,32 @@ async function gravarVisitaDeHoje(tx: Tx, e: EpisodioUHD, agora: Date) {
 }
 
 /**
- * As notas são só de acrescentar (o texto nunca muda); `ordem` acompanha a posição na lista do domínio,
- * pelo que as notas existentes podem mudar de posição quando uma nova entra à frente.
+ * As notas são só de acrescentar (nunca mudam); a identidade é texto + autor + hora. `ordem` acompanha a posição
+ * na lista do domínio, pelo que as notas existentes podem mudar de posição quando uma nova entra à frente.
  */
-async function sincronizarNotas(tx: Tx, antes: string[], depois: string[], episodioId: string, agora: Date) {
-  const contagem = (xs: string[]) => xs.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map<string, number>());
+async function sincronizarNotas(tx: Tx, antes: NotaEvolucao[], depois: NotaEvolucao[], episodioId: string, agora: Date) {
+  const contagem = (xs: NotaEvolucao[]) =>
+    xs.reduce((m, x) => m.set(chaveNota(x), (m.get(chaveNota(x)) ?? 0) + 1), new Map<string, number>());
   const c = contagem(depois);
-  for (const [texto, n] of contagem(antes)) {
-    if ((c.get(texto) ?? 0) < n) throw new Error('notasEvolucao é só de acrescentar: não se removem nem editam notas.');
+  for (const [chave, n] of contagem(antes)) {
+    if ((c.get(chave) ?? 0) < n) throw new Error('notasEvolucao é só de acrescentar: não se removem nem editam notas.');
   }
   const existentes = await tx.select().from(notasEvolucao).where(eq(notasEvolucao.episodioId, episodioId)).orderBy(asc(notasEvolucao.ordem));
   const usadas = new Set<string>();
-  for (const [i, texto] of depois.entries()) {
+  for (const [i, nota] of depois.entries()) {
     const ordem = i + 1;
-    const linha = existentes.find((n) => n.texto === texto && !usadas.has(n.id));
+    const chave = chaveNota(nota);
+    const linha = existentes.find((n) => !usadas.has(n.id) && chaveNota(notaDeLinha(n)) === chave);
     if (!linha) {
-      await tx.insert(notasEvolucao).values({ episodioId, ordem, texto, criadoEm: agora });
+      await tx.insert(notasEvolucao).values({
+        episodioId,
+        ordem,
+        texto: nota.texto,
+        autorId: nota.autorId ?? null,
+        autorNome: nota.autorNome ?? null,
+        perfil: nota.perfil ?? null,
+        criadoEm: nota.criadaEm !== undefined ? new Date(nota.criadaEm) : agora,
+      });
       continue;
     }
     usadas.add(linha.id);

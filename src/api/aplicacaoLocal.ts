@@ -54,6 +54,8 @@ export interface DescricaoRecusado {
   doente: string;
   registadoEm: string;
   motivo: string;
+  /** Texto livre que o utilizador escreveu, para o poder copiar. */
+  texto?: string;
 }
 
 /** Texto legível de um pedido recusado: ação em português, doente/processo, hora (Lisboa) e motivo do servidor. */
@@ -61,7 +63,13 @@ export function descreverRecusado(
   pedido: PedidoFila & { estado: number; codigo: string; mensagem?: string },
   episodios: { id: string; nome: string; processo: string }[],
 ): DescricaoRecusado {
-  const entrada = (pedido.entrada ?? {}) as { episodioId?: unknown; registadoEm?: unknown };
+  const entrada = (pedido.entrada ?? {}) as {
+    episodioId?: unknown;
+    registadoEm?: unknown;
+    notaFinal?: unknown;
+    dados?: { observacoes?: unknown };
+  };
+  const texto = entrada.notaFinal ?? entrada.dados?.observacoes;
   const ep = episodios.find((e) => e.id === entrada.episodioId);
   const quando = new Date(typeof entrada.registadoEm === 'string' ? entrada.registadoEm : pedido.criadoEm);
   return {
@@ -72,5 +80,6 @@ export function descreverRecusado(
       ? '—'
       : quando.toLocaleString('pt-PT', { timeZone: 'Europe/Lisbon', dateStyle: 'short', timeStyle: 'short' }),
     motivo: pedido.mensagem ?? pedido.codigo,
+    ...(typeof texto === 'string' && texto.trim() !== '' && { texto }),
   };
 }

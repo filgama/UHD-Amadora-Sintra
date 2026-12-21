@@ -106,7 +106,13 @@ test('registarCheckOut: conclui visita e recolhe equipamento', () => {
   const r = registarCheckOut.executar(s, parse(registarCheckOut, { ...base, episodioId: 'ep-2', notaFinal: 'Tudo bem', basePrescricaoVersao: 1, acaoEquipamento: 'recolhido_viatura' }), ctx);
   assert.equal(ep(r.estado, 'ep-2').visitaConcluidaHoje, true);
   assert.equal(ep(r.estado, 'ep-2').checkOutAt, HORA_REG);
-  assert.equal(ep(r.estado, 'ep-2').notasEvolucao[0], `${HORA_REG} · Tudo bem`);
+  assert.deepEqual(ep(r.estado, 'ep-2').notasEvolucao[0], {
+    texto: 'Tudo bem',
+    autorId: ctx.perfil.id,
+    autorNome: ctx.perfil.nome,
+    perfil: 'enfermeiro',
+    criadaEm: new Date(REG).toISOString(), // hora do clique, mesmo com envio posterior
+  });
   assert.equal(r.estado.equipamentos.find((e) => e.id === 'eqp-1')!.estado, 'recolhido');
   assert.equal(r.estado.equipamentos.find((e) => e.id === 'eqp-3')!.estado, 'em_domicilio');
 });
@@ -174,7 +180,10 @@ test('agendar e resolver pedido não programado', () => {
   const ag = agendarVisitaNaoProgramada.executar(s, { pedidoId: pedido.id }, ctx);
   assert.equal(ag.estado.pedidosNaoProgramados[0].estado, 'agendada_rota');
   assert.equal(ep(ag.estado, 'ep-3').equipaId, pedido.equipaSugeridaId);
-  assert.match(ep(ag.estado, 'ep-3').notasEvolucao[0], new RegExp(`^${horaHHMM(ctx.agora)} · Visita não programada`));
+  const nota = ep(ag.estado, 'ep-3').notasEvolucao[0];
+  assert.match(nota.texto, /^Visita não programada/);
+  assert.equal(nota.autorNome, ctx.perfil.nome);
+  assert.equal(nota.criadaEm, ctx.agora.toISOString());
   const rs = resolverPedidoNaoProgramado.executar(ag.estado, { pedidoId: pedido.id }, ctx);
   assert.equal(rs.estado.pedidosNaoProgramados[0].estado, 'resolvida');
   assert.equal(ep(rs.estado, 'ep-3').visitaNaoProgramadaPendente, false);

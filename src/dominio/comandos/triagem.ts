@@ -26,6 +26,7 @@ import { permitirClinico, permitirDemo } from './permissoes';
 import { CAPACIDADE_MAX_CAMAS } from '../../../shared/constantes';
 import { horaHHMM } from './tempo';
 import { novoId } from '../id';
+import { criarNota } from '../notas';
 
 
 /**
@@ -228,7 +229,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
               pontoReferencia: pontoRefLimpo ?? episodioExistente.fichaSobrevivencia.pontoReferencia,
             },
             notasEvolucao: [
-              `${hora} · ${rotuloTipo} UHD atualizada por ${perfilAtivo.nome}.`,
+              criarNota(`${rotuloTipo} UHD atualizada por ${perfilAtivo.nome}.`, ctx),
               ...episodioExistente.notasEvolucao,
             ],
           }
@@ -283,7 +284,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
             outroTipoTransporte:
               rascunho.tipoTransporte === 'outro' ? rascunho.outroTipoTransporte.trim() || undefined : undefined,
             notasEvolucao: [
-              `Admitido em UHD às ${hora} (${rotuloTipo} · ${candidato.moradaInternamento.freguesia}).`,
+              criarNota(`Admitido em UHD (${rotuloTipo} · ${candidato.moradaInternamento.freguesia}).`, ctx),
             ],
           };
 

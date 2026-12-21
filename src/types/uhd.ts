@@ -291,6 +291,18 @@ export interface PrescricaoAtiva {
   atualizadoEm: string;
 }
 
+export type PerfilNota = 'medico' | 'enfermeiro' | 'outro';
+
+/** As notas antigas (e as do seed) só têm `texto`. */
+export interface NotaEvolucao {
+  texto: string;
+  autorId?: string;
+  autorNome?: string;
+  perfil?: PerfilNota;
+  /** Instante ISO. */
+  criadaEm?: string;
+}
+
 export interface EpisodioUHD {
   versao?: number;
   id: string;
@@ -325,7 +337,7 @@ export interface EpisodioUHD {
   loneWorkerOverdue?: boolean;
   reavaliacaoAte?: string;
   alertaSuDetalhe?: string;
-  notasEvolucao: string[];
+  notasEvolucao: NotaEvolucao[];
   candidatoOrigemId?: string;
   dataTransferenciaPrevista?: string;
   tipoTransporteAdmissao?: TipoTransporteUHD;

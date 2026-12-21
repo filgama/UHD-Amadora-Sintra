@@ -9,6 +9,7 @@ import { rotasComandos } from './http/comandos';
 import { rotasEstado } from './http/estado';
 import { rotasMetricas } from './http/metricas';
 import { rotasSessao } from './http/sessao';
+import { rotasSinaisVitais } from './http/sinaisVitais';
 
 export interface DepsApp {
   db: Db;
@@ -41,6 +42,7 @@ export function criarApp({ db, pool, config, agora = () => new Date(), registo =
   api.use(rotasEstado(db, agora));
   api.use(rotasComandos(db, agora, config.modoDemo, registo));
   api.use(rotasMetricas(db, agora));
+  api.use(rotasSinaisVitais(db));
   api.use((_req, res) => {
     res.status(404).json({ erro: 'nao_encontrado' });
   });

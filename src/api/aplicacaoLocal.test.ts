@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { ErroComando, type DefinicaoComando, type EstadoDominio } from '../../shared/estado';
 import { aplicarPedidoLocal, descreverRecusado, reaplicarFila } from './aplicacaoLocal';
 import type { PedidoFila } from './filaOffline';
+import { NOTA_CHECKOUT_DEFEITO } from '../dominio/notas';
 import type { PerfilUtilizador } from '../types/uhd';
 
 const perfil = { id: 'u1', role: 'enfermeiro_uhd' } as unknown as PerfilUtilizador;
@@ -82,6 +83,11 @@ describe('descreverRecusado: texto escrito', () => {
 
   it('monitorização devolve as observações', () => {
     assert.equal(recusar('registarMonitorizacaoVisita', { dados: { observacoes: 'Doente com dor' } }).texto, 'Doente com dor');
+  });
+
+  it('a nota preenchida pela app não conta como texto escrito', () => {
+    assert.equal(NOTA_CHECKOUT_DEFEITO, 'Visita concluída conforme plano de cuidados.');
+    assert.ok(!('texto' in recusar('registarCheckOut', { notaFinal: NOTA_CHECKOUT_DEFEITO })));
   });
 
   it('sem texto, o campo não existe', () => {

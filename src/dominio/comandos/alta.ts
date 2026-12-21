@@ -82,6 +82,9 @@ export const anularAlta: DefinicaoComando<{ episodioId: string }> = {
   executar(estado, { episodioId }, ctx) {
     const ep = episodio(estado, episodioId);
     if (ep.estado !== 'alta_concluida') throw new ErroComando('conflito', 'Este episódio não tem alta para anular.');
+    if (!ep.alta) {
+      throw new ErroComando('conflito', 'Esta alta é anterior ao registo de altas e não pode ser anulada na app.');
+    }
     if (!podeAnularAlta(ep.alta, ctx.agora)) {
       throw new ErroComando('conflito', 'Esta alta já não pode ser anulada (só no próprio dia ou no dia seguinte ao registo).');
     }

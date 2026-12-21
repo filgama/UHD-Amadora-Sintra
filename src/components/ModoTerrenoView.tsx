@@ -43,6 +43,7 @@ import {
 import { avaliarDecisaoSincronizacaoHibrida } from '../engine/hospitalSync';
 import { classificarSinaisVitais, LABELS_PROCEDIMENTO } from '../engine/clinicalOps';
 import type { DescricaoRecusado } from '../api/aplicacaoLocal';
+import { NOTA_CHECKOUT_DEFEITO } from '../dominio/notas';
 import { MonitorizacaoVisitaForm } from './MonitorizacaoVisitaForm';
 import { HistoricoMonitorizacaoList } from './HistoricoMonitorizacaoList';
 import {
@@ -1253,7 +1254,7 @@ export function ModoTerrenoView({
                       () =>
                         onRegistarCheckOut(
                           episodioAtivo.id,
-                          notaEvolucao || 'Visita concluída conforme plano de cuidados.',
+                          notaEvolucao || NOTA_CHECKOUT_DEFEITO,
                           decisaoEquipAlta || undefined
                         ),
                       modoAviao ? 'Visita concluída (guardada para sincronizar).' : 'Visita concluída.'

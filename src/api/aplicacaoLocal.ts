@@ -1,6 +1,7 @@
 import { ErroComando, type DefinicaoComando, type EstadoDominio } from '../../shared/estado';
 import type { PerfilUtilizador } from '../types/uhd';
 import { COMANDOS } from '../dominio/comandos';
+import { NOTA_CHECKOUT_DEFEITO } from '../dominio/notas';
 import type { PedidoFila } from './filaOffline';
 
 type MapaComandos = Record<string, DefinicaoComando<any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -80,6 +81,6 @@ export function descreverRecusado(
       ? '—'
       : quando.toLocaleString('pt-PT', { timeZone: 'Europe/Lisbon', dateStyle: 'short', timeStyle: 'short' }),
     motivo: pedido.mensagem ?? pedido.codigo,
-    ...(typeof texto === 'string' && texto.trim() !== '' && { texto }),
+    ...(typeof texto === 'string' && texto.trim() !== '' && texto !== NOTA_CHECKOUT_DEFEITO && { texto }),
   };
 }

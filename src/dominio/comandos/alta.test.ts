@@ -4,6 +4,7 @@ import { ErroComando, type ContextoComando, type EstadoDominio } from '../../../
 import { dataLisboa, somarDias } from '../../../shared/datas';
 import type { EpisodioUHD, PedidoVisitaNaoProgramada } from '../../types/uhd';
 import { construirEstadoSeed } from '../estadoInicial';
+import { podeAnularAlta, type RegistoAlta } from '../../../shared/alta';
 import { anularAlta, registarAlta } from './alta';
 import { COMANDOS } from './index';
 import { AGORA_COMANDOS_TESTE, ctxTeste } from './testeUtil';
@@ -158,7 +159,10 @@ test('anularAlta: recusas', () => {
   });
   assert.equal(anular(estado, depois(0), 'nope'), 'nao_encontrado');
   assert.equal(anular(estado, depois(2)), 'conflito');
-  assert.equal(anular(trocar({ alta: undefined })), 'conflito', 'alta antiga sem registo');
+  assert.deepEqual(
+    erro(() => anularAlta.executar(trocar({ alta: undefined }), { episodioId: ep.id }, depois(0))),
+    { codigo: 'conflito', mensagem: 'Esta alta é anterior ao registo de altas e não pode ser anulada na app.' },
+  );
   assert.equal(anular(trocar({ alta: { ...estado.episodios[0].alta!, origem: 'hospital' } })), 'conflito');
   assert.equal(anular(base().estado), 'conflito', 'episódio ativo');
   const outroAtivo: EstadoDominio = {
@@ -166,6 +170,29 @@ test('anularAlta: recusas', () => {
     episodios: [...estado.episodios, { ...ep, id: 'ep-novo', estado: 'ativo' }],
   };
   assert.equal(anular(outroAtivo), 'conflito', 'mesmo doente já internado');
+});
+
+// 23:30 UTC no verão: em Lisboa já é o dia seguinte.
+const QUASE_MEIA_NOITE_UTC = new Date('2026-07-10T23:30:00.000Z');
+
+test('registarAlta: «hoje» é o dia de Lisboa, mesmo quando em UTC ainda é ontem', () => {
+  const { estado, ep } = base();
+  const ctx = ctxTeste('enfermeiro_uhd', { agora: QUASE_MEIA_NOITE_UTC });
+  const r = registar(estado, ep.id, { data: '2026-07-11' }, ctx);
+  assert.equal(r.estado.episodios[0].alta!.data, '2026-07-11');
+  assert.equal(erro(() => registar(estado, ep.id, { data: '2026-07-12' }, ctx)).codigo, 'invalido');
+});
+
+test('podeAnularAlta: os dias contam-se em Lisboa', () => {
+  const alta: RegistoAlta = {
+    data: '2026-07-11',
+    tipoFecho: 'obito',
+    origem: 'manual',
+    registadaPor: enf.perfil.nome,
+    registadaEm: QUASE_MEIA_NOITE_UTC.toISOString(), // 11 de julho em Lisboa
+  };
+  assert.equal(podeAnularAlta(alta, new Date('2026-07-12T22:30:00.000Z')), true); // ainda 12 de julho
+  assert.equal(podeAnularAlta(alta, new Date('2026-07-12T23:30:00.000Z')), false); // já 13 de julho
 });
 
 test('COMANDOS: registarAlta e anularAlta substituem cancelarVisitaDoenteSU', () => {

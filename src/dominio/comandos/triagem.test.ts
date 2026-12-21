@@ -86,7 +86,7 @@ test('simularRegressoSU: primeiro episodio ativo -> alerta_su; sem alvo -> mensa
   const ep = r.estado.episodios.find((x) => x.id === alvo.id)!;
   assert.equal(ep.estado, 'alerta_su');
   assert.equal(ep.riscoPrioridade, 1);
-  assert.equal(ep.alertaSuDetalhe, `Entrada registada às ${hora} no SU HFF — visita cancelada automaticamente.`);
+  assert.equal(ep.alertaSuDetalhe, `Registado às ${hora} — visita cancelada automaticamente.`);
   assert.match(r.mensagem!, /ADT\^A04/);
   assert.match(r.mensagem!, /a caminho do hospital/);
   assert.doesNotMatch(r.mensagem!, /regresso ao SU/);

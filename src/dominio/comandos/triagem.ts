@@ -115,7 +115,7 @@ export const simularRegressoSU: DefinicaoComando<Record<string, never>> = {
                 ...e,
                 estado: 'alerta_su',
                 riscoPrioridade: 1,
-                alertaSuDetalhe: `Entrada registada às ${horaHHMM(ctx.agora)} no SU HFF — visita cancelada automaticamente.`,
+                alertaSuDetalhe: `Registado às ${horaHHMM(ctx.agora)} — visita cancelada automaticamente.`,
               }
             : e,
         ),

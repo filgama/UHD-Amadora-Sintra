@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -19,11 +19,17 @@ import type {
   RegistoMonitorizacaoVisita,
   ResultadoEnvio,
 } from '../types/uhd';
+import { LABELS_TIPO_FECHO, type TipoFecho } from '../../shared/alta';
+import { altasAnulaveis, formatarDataAlta } from '../dominio/altaUi';
+import type { EntradaRegistarAlta } from '../dominio/comandos/alta';
 import { LABELS_PROCEDIMENTO } from '../engine/clinicalOps';
 import { LABELS_TIPO_TRANSPORTE_UHD } from '../engine/uhdAssessment';
 import { MonitorizacaoVisitaForm } from './MonitorizacaoVisitaForm';
 import { HistoricoMonitorizacaoList } from './HistoricoMonitorizacaoList';
 import { HistoricoAvaliacoesList } from './HistoricoAvaliacoesList';
+import { HistoricoSinaisVitais } from './HistoricoSinaisVitais';
+import { ListaNotas } from './ListaNotas';
+import { RegistarAltaDialogo } from './RegistarAltaDialogo';
 import {
   EdsBadge,
   EdsButton,
@@ -46,7 +52,11 @@ interface CamasCapacidadeViewProps {
   onToggleEquipaAtiva: (equipaId: string) => void;
   onReotimizarEquipasAtivas: () => void;
   onResolverLoneWorker: (episodioId: string) => void;
-  onCancelarVisitaDoenteSU: (episodioId: string) => void;
+  /** `null` se o servidor aceitou; senão o motivo da recusa. */
+  onRegistarAlta: (entrada: EntradaRegistarAlta) => Promise<string | null>;
+  onAnularAlta: (episodioId: string) => Promise<string | null>;
+  onSessaoExpirada: () => void;
+  sessaoExpirada: boolean;
   onAlterarPrescricaoServidor: (episodioId: string) => void;
   onResolverConflito: (
     conflitoId: string,
@@ -71,7 +81,10 @@ export function CamasCapacidadeView({
   onToggleEquipaAtiva,
   onReotimizarEquipasAtivas,
   onResolverLoneWorker,
-  onCancelarVisitaDoenteSU,
+  onRegistarAlta,
+  onAnularAlta,
+  onSessaoExpirada,
+  sessaoExpirada,
   onAlterarPrescricaoServidor,
   onResolverConflito,
   onRegistarMonitorizacaoVisita,
@@ -81,7 +94,9 @@ export function CamasCapacidadeView({
 }: CamasCapacidadeViewProps) {
   const [filtroRisco, setFiltroRisco] = useState<'todos' | 'alertas' | 'alta'>('todos');
   const [episodioModalId, setEpisodioModalId] = useState<string | null>(null);
-  const [abaModal, setAbaModal] = useState<'novo' | 'historico' | 'avaliacao'>('novo');
+  const [abaModal, setAbaModal] = useState<'novo' | 'historico' | 'avaliacao' | 'sinais' | 'notas'>('novo');
+  const [altaPedida, setAltaPedida] = useState<{ episodioId: string; tipo?: TipoFecho } | null>(null);
+  const [anulacao, setAnulacao] = useState<{ episodioId: string; aEnviar: boolean; erro?: string } | null>(null);
 
   const episodiosAtivos = useMemo(
     () =>
@@ -115,10 +130,25 @@ export function CamasCapacidadeView({
   const pedidosPendentes = pedidosNaoProgramados.filter((p) => p.estado === 'pendente');
   const equipasAtivas = equipas.filter((e) => e.ativa);
 
+  // Um doente com alta sai da lista, e a sua janela fecha-se.
   const episodioModal = useMemo(
-    () => (episodioModalId ? episodios.find((e) => e.id === episodioModalId) ?? null : null),
-    [episodioModalId, episodios]
+    () => (episodioModalId ? episodiosAtivos.find((e) => e.id === episodioModalId) ?? null : null),
+    [episodioModalId, episodiosAtivos]
   );
+  useEffect(() => {
+    // Limpa a escolha, para a janela não reaparecer se a alta for anulada.
+    if (episodioModalId && !episodioModal) setEpisodioModalId(null);
+  }, [episodioModalId, episodioModal]);
+
+  // A janela de alta usa todos os episódios: se outro profissional der a alta, o texto escrito não se perde.
+  const episodioAlta = altaPedida ? episodios.find((e) => e.id === altaPedida.episodioId) ?? null : null;
+  const altasRecentes = altasAnulaveis(episodios, new Date());
+
+  const confirmarAnulacao = async (episodioId: string) => {
+    setAnulacao({ episodioId, aEnviar: true });
+    const recusa = await onAnularAlta(episodioId);
+    setAnulacao(recusa === null ? null : { episodioId, aEnviar: false, erro: recusa });
+  };
 
   const monitorizacoesPorEpisodio = useMemo(() => {
     const mapa = new Map<string, RegistoMonitorizacaoVisita[]>();
@@ -203,21 +233,20 @@ export function CamasCapacidadeView({
             <EdsSystemNotification
               key={ep.id}
               severity="error"
-              title="Cancelar Visita · Doente regressou ao Serviço de Urgência"
+              title="Doente a caminho do hospital"
               action={
                 <EdsButton
                   variant="danger"
                   size="sm"
-                  onClick={() => onCancelarVisitaDoenteSU(ep.id)}
+                  onClick={() => setAltaPedida({ episodioId: ep.id, tipo: 'transferencia_hospitalar' })}
                 >
-                  Remover da Rota de Hoje
+                  Transferido para o hospital
                 </EdsButton>
               }
             >
               <span className="text-xs">
-                {ep.nome} ({ep.processo}) deu entrada no SU HFF.{' '}
-                {ep.alertaSuDetalhe ??
-                  'Entrada registada no Serviço de Urgência — evitar deslocação em vão.'}
+                {ep.nome} ({ep.processo}) vai a caminho do hospital.{' '}
+                {ep.alertaSuDetalhe ?? 'Evitar deslocação em vão.'}
               </span>
             </EdsSystemNotification>
           ))}
@@ -480,7 +509,7 @@ export function CamasCapacidadeView({
                     ? {
                         icon: AlertTriangle,
                         severity: 'high',
-                        label: ep.estado === 'alerta_su' ? 'No SU (Cancelar)' : 'Alerta Clínico',
+                        label: ep.estado === 'alerta_su' ? 'A caminho do hospital' : 'Alerta Clínico',
                       }
                     : ep.estado === 'reavaliacao_60m'
                       ? {
@@ -599,6 +628,14 @@ export function CamasCapacidadeView({
                         </button>
                         <button
                           type="button"
+                          onClick={() => setAltaPedida({ episodioId: ep.id })}
+                          aria-label={`Teve alta — ${ep.nome}`}
+                          className="text-xs font-semibold text-[var(--eds-button-text-icon)] hover:underline whitespace-nowrap cursor-pointer"
+                        >
+                          Teve alta
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => onAlterarPrescricaoServidor(ep.id)}
                           className="text-[11px] font-medium text-[var(--eds-text-icon-label)] hover:text-[var(--eds-text-icon-default)] whitespace-nowrap cursor-pointer"
                         >
@@ -613,6 +650,86 @@ export function CamasCapacidadeView({
           </table>
         </div>
       </section>
+
+      {altasRecentes.length > 0 && (
+        <section aria-labelledby="titulo-altas-recentes" className="eds-card p-5 space-y-3">
+          <div>
+            <h2 id="titulo-altas-recentes" className="eds-h4 font-bold text-[var(--eds-text-icon-default)]">
+              Altas recentes
+            </h2>
+            <p className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
+              Registadas hoje ou ontem. Anule apenas se o registo foi um engano.
+            </p>
+          </div>
+          <ul className="divide-y divide-[var(--eds-border-subtle-divider)]">
+            {altasRecentes.map((ep) => {
+              const alta = ep.alta!;
+              const emAnulacao = anulacao?.episodioId === ep.id ? anulacao : null;
+              return (
+                <li key={ep.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="min-w-0 break-words">
+                    <div className="text-sm font-bold text-[var(--eds-text-icon-default)]">{ep.nome}</div>
+                    <div className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
+                      {LABELS_TIPO_FECHO[alta.tipoFecho]} ·{' '}
+                      <span className="font-mono-tabular">{formatarDataAlta(alta.data)}</span> · Registada por{' '}
+                      {alta.registadaPor}
+                    </div>
+                    {emAnulacao?.erro && (
+                      <div role="alert" className="text-xs font-semibold text-[var(--eds-text-icon-red)] mt-1">
+                        {emAnulacao.erro}
+                      </div>
+                    )}
+                  </div>
+                  {emAnulacao && !emAnulacao.erro ? (
+                    <div role="group" aria-label={`Confirmar a anulação da alta de ${ep.nome}`} className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs text-[var(--eds-text-icon-default)]">
+                        O doente volta aos internados.
+                      </span>
+                      <EdsButton
+                        variant="neutral"
+                        size="sm"
+                        disabled={emAnulacao.aEnviar}
+                        onClick={() => setAnulacao(null)}
+                      >
+                        Manter alta
+                      </EdsButton>
+                      <EdsButton
+                        variant="danger"
+                        size="sm"
+                        disabled={emAnulacao.aEnviar}
+                        onClick={() => void confirmarAnulacao(ep.id)}
+                      >
+                        {emAnulacao.aEnviar ? 'A anular…' : 'Confirmar anulação'}
+                      </EdsButton>
+                    </div>
+                  ) : (
+                    <EdsButton
+                      variant="neutral"
+                      size="sm"
+                      className="self-start sm:self-auto shrink-0"
+                      disabled={anulacao?.aEnviar}
+                      aria-label={`Anular alta — ${ep.nome}`}
+                      onClick={() => setAnulacao({ episodioId: ep.id, aEnviar: false })}
+                    >
+                      Anular alta
+                    </EdsButton>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {episodioAlta && altaPedida && (
+        <RegistarAltaDialogo
+          key={episodioAlta.id}
+          episodio={episodioAlta}
+          tipoInicial={altaPedida.tipo}
+          onFechar={() => setAltaPedida(null)}
+          onRegistar={onRegistarAlta}
+        />
+      )}
 
       {/* EDS Modal Dialog: Monitorização de Visita & Avaliação UHD */}
       {episodioModal && (
@@ -656,7 +773,7 @@ export function CamasCapacidadeView({
                 ariaLabel="Secções do episódio UHD"
                 activeId={abaModal}
                 onChange={setAbaModal}
-                className="border-b-0"
+                className="border-b-0 min-w-0 max-w-full"
                 tabs={[
                   { id: 'novo', label: 'Novo Registo' },
                   {
@@ -669,6 +786,8 @@ export function CamasCapacidadeView({
                     label: 'Avaliação UHD',
                     count: (avaliacoesPorEpisodio.get(episodioModal.id) ?? []).length,
                   },
+                  { id: 'sinais', label: 'Sinais vitais' },
+                  { id: 'notas', label: 'Notas', count: episodioModal.notasEvolucao.length },
                 ]}
               />
 
@@ -706,10 +825,20 @@ export function CamasCapacidadeView({
                   registos={monitorizacoesPorEpisodio.get(episodioModal.id) ?? []}
                   onCriarNovo={() => setAbaModal('novo')}
                 />
-              ) : (
+              ) : abaModal === 'avaliacao' ? (
                 <HistoricoAvaliacoesList
                   registos={avaliacoesPorEpisodio.get(episodioModal.id) ?? []}
                 />
+              ) : abaModal === 'sinais' ? (
+                <HistoricoSinaisVitais
+                  key={episodioModal.id}
+                  episodioId={episodioModal.id}
+                  versaoSinais={JSON.stringify(episodioModal.sinaisVitaisAtuais)}
+                  onSessaoExpirada={onSessaoExpirada}
+                  sessaoExpirada={sessaoExpirada}
+                />
+              ) : (
+                <ListaNotas notas={episodioModal.notasEvolucao} />
               )}
             </div>
           </div>

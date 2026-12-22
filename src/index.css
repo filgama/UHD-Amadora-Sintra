@@ -669,7 +669,7 @@ html[data-eds-theme-mode="dark"] {
   gap: 0.375rem;
 }
 
-@container (max-width: 55.9rem) {
+@container (max-width: 47.9rem) {
   .eds-table-empilhavel,
   .eds-table-empilhavel tbody,
   .eds-table-empilhavel td {

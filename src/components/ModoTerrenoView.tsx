@@ -48,10 +48,15 @@ import {
   rascunhoVisita,
   visitaAtiva,
   visitasDaEquipa,
+  escreverVital,
+  vitaisEscritosHaMuito,
+  VITAIS_VAZIOS,
+  type CampoVital,
   type RascunhosVisita,
   type RascunhoVisita,
 } from '../dominio/visitaAtiva';
 import { lerVitais, quandoMedido, vitaisPorPreencher } from '../dominio/vitaisUi';
+import { dataHoraLisboa } from '../dominio/comandos/tempo';
 import { AtosVisita } from './AtosVisita';
 import { MonitorizacaoVisitaForm } from './MonitorizacaoVisitaForm';
 import { HistoricoMonitorizacaoList } from './HistoricoMonitorizacaoList';
@@ -71,7 +76,6 @@ interface ModoTerrenoViewProps {
   episodios: EpisodioUHD[];
   equipamentos: EquipamentoHospitalar[];
   monitorizacoes: RegistoMonitorizacaoVisita[];
-  eventosOfflinePendentes: EventoClinicoLog[];
   /** Ações feitas sem rede, guardadas no dispositivo e ainda por enviar ao servidor. */
   filaOfflineCount: number;
   /** Registos feitos sem rede que o servidor não aceitou no reenvio, até o utilizador tomar conhecimento. */
@@ -109,7 +113,7 @@ interface ModoTerrenoViewProps {
     distanciaMetros?: number
   ) => Promise<ResultadoEnvio>;
   onRegistarSinaisVitais: (episodioId: string, vitais: SinaisVitais) => Promise<ResultadoEnvio>;
-  onRegistarAdministracao: (episodioId: string, nota: string) => Promise<ResultadoEnvio>;
+  onRegistarAdministracao: (episodioId: string, nota: string, versaoPrescricao: number) => Promise<ResultadoEnvio>;
   onRegistarColheitaSangue: (
     episodioId: string,
     tipoAnalise: string,
@@ -138,7 +142,6 @@ export function ModoTerrenoView({
   episodios,
   equipamentos,
   monitorizacoes,
-  eventosOfflinePendentes,
   filaOfflineCount,
   recusadosOffline,
   onDispensarRecusado,
@@ -233,11 +236,11 @@ export function ModoTerrenoView({
       avaliarDecisaoSincronizacaoHibrida({
         estadoRede: estadoRedeTerreno,
         coordsDispositivo,
-        pendentesCount: eventosOfflinePendentes.length,
+        pendentesCount: filaOfflineCount,
         sessaoBloqueada: false,
         config: configuracaoIT,
       }),
-    [estadoRedeTerreno, coordsDispositivo, eventosOfflinePendentes.length, configuracaoIT]
+    [estadoRedeTerreno, coordsDispositivo, filaOfflineCount, configuracaoIT]
   );
 
   const handleLerGpsReal = () => {
@@ -290,10 +293,8 @@ export function ModoTerrenoView({
     [equipamentos, episodioAtivo]
   );
 
-  const bloqueioAltaEquipamento =
-    Boolean(episodioAtivo?.altaHoje) &&
-    equipamentosDoDoente.length > 0 &&
-    decisaoEquipAlta === '';
+  const pedeDestinoEquipamento = Boolean(episodioAtivo?.altaHoje) && equipamentosDoDoente.length > 0;
+  const bloqueioAltaEquipamento = pedeDestinoEquipamento && decisaoEquipAlta === '';
 
   /** Posição do dispositivo; `null` sem GPS, sem autorização ou sem resposta. Na demonstração, a do simulador. */
   const obterPosicao = (): Promise<Coordenadas | null> => {
@@ -302,13 +303,15 @@ export function ModoTerrenoView({
       return Promise.resolve({ lat: lat + gpsDriftMetros / 111111, lon });
     }
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) return Promise.resolve(null);
-    return new Promise((resolver) =>
+    return new Promise((resolver) => {
+      // O `timeout` do browser não conta enquanto o pedido de autorização está aberto; este conta sempre.
+      window.setTimeout(() => resolver(null), 10_000);
       navigator.geolocation.getCurrentPosition(
         (pos) => resolver({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
         () => resolver(null),
         { enableHighAccuracy: true, timeout: 8000, maximumAge: 30_000 }
-      )
-    );
+      );
+    });
   };
 
   const registarChegada = () => {
@@ -369,16 +372,18 @@ export function ModoTerrenoView({
     if (resultado !== 'falhou') {
       alterarRascunho(episodioAtivo.id, (r) =>
         (Object.keys(enviados) as (keyof typeof enviados)[]).every((c) => r[c] === enviados[c])
-          ? { pas: '', pad: '', fc: '', spo2: '', temp: '' }
+          ? VITAIS_VAZIOS
           : {}
       );
     }
   };
 
+  const agoraRender = new Date();
   /** O dia faz parte da chave: a data da visita vem preenchida e a de ontem já não serve. */
   const chaveMonitorizacao = `${episodioAtivo?.id}|${dataLisboa(new Date())}`;
+  const vitaisAntigos = vitaisEscritosHaMuito(rascunho, agoraRender);
   const semLigacao = modoAviao || (typeof navigator !== 'undefined' && navigator.onLine === false);
-  const agora = new Date();
+  const agora = agoraRender;
 
   return (
     <div className="space-y-5">
@@ -400,14 +405,13 @@ export function ModoTerrenoView({
                   Hospital a {avaliacaoSyncHFF.proximidade.distanciaFormatada} (simulado)
                 </span>
               )}
-              <span className="tabular-nums font-semibold text-[var(--eds-text-icon-default)]">
-                {eventosOfflinePendentes.length} por sincronizar
+              <span
+                className={`tabular-nums font-semibold ${
+                  filaOfflineCount > 0 ? 'text-[var(--eds-text-icon-orange)]' : 'text-[var(--eds-text-icon-default)]'
+                }`}
+              >
+                {filaOfflineCount > 0 ? `${filaOfflineCount} por enviar` : 'Tudo enviado'}
               </span>
-              {filaOfflineCount > 0 && (
-                <span className="tabular-nums font-semibold text-[var(--eds-text-icon-orange)]">
-                  {filaOfflineCount} guardados no dispositivo
-                </span>
-              )}
             </div>
           </div>
 
@@ -432,12 +436,12 @@ export function ModoTerrenoView({
             <EdsButton
               variant="primary"
               size="md"
-              disabled={modoAviao || (eventosOfflinePendentes.length === 0 && filaOfflineCount === 0)}
+              disabled={modoAviao || filaOfflineCount === 0}
               onClick={onSincronizarLote}
               className="col-span-2 sm:col-span-1 !min-h-[42px] sm:!min-h-9"
             >
               <CloudUpload className="w-4 h-4 shrink-0" aria-hidden="true" />
-              Sincronizar ({eventosOfflinePendentes.length})
+              {filaOfflineCount > 0 ? `Enviar agora (${filaOfflineCount})` : 'Enviar agora'}
             </EdsButton>
           </div>
         </div>
@@ -510,7 +514,7 @@ export function ModoTerrenoView({
               variant="neutral"
               size="md"
               onClick={() => {
-                if (eventosOfflinePendentes.length > 0) {
+                if (filaOfflineCount > 0) {
                   setConfirmarLimpezaComPendentes(true);
                 } else {
                   onLimparCacheRGPD();
@@ -635,10 +639,10 @@ export function ModoTerrenoView({
         )}
 
         {/* Safety Guard when Clearing Shift Data with Pending Events */}
-        {confirmarLimpezaComPendentes && eventosOfflinePendentes.length > 0 && (
+        {confirmarLimpezaComPendentes && filaOfflineCount > 0 && (
           <EdsSystemNotification
             severity="error"
-            title={`Existem ${eventosOfflinePendentes.length} registo(s) por sincronizar`}
+            title={`Existem ${filaOfflineCount} registo(s) por sincronizar`}
             action={
               <div className="flex flex-wrap items-center gap-2">
                 <EdsButton
@@ -674,7 +678,7 @@ export function ModoTerrenoView({
         <div data-testid="hff-geofence-arrival-alert">
           <EdsSystemNotification
             severity="warning"
-            title={`Chegou ao hospital com ${eventosOfflinePendentes.length} registo(s) por sincronizar`}
+            title={`Chegou ao hospital com ${filaOfflineCount} registo(s) por sincronizar`}
             action={
               <div className="flex flex-wrap items-center gap-2">
                 <EdsButton
@@ -1009,18 +1013,44 @@ export function ModoTerrenoView({
                       </span>
                       <input
                         id={field.id}
-                        type="number"
-                        step={field.id === 'sv-temp' ? '0.1' : '1'}
-                        inputMode="decimal"
+                        type="text"
+                        inputMode={field.id === 'sv-temp' ? 'decimal' : 'numeric'}
+                        autoComplete="off"
                         value={field.val}
-                        onChange={(e) => preencher({ [field.campo]: e.target.value })}
+                        onChange={(e) => {
+                          const valor = e.target.value;
+                          alterarRascunho(episodioAtivo.id, (r) => escreverVital(r, field.campo as CampoVital, valor, new Date()));
+                        }}
                         className="eds-input w-full min-h-[48px] px-3 text-lg font-bold font-mono-tabular"
                       />
                     </label>
                   ))}
                 </div>
 
-                {/* Live Erasmus 60-min Evaluation Preview */}
+                {vitaisAntigos && rascunho.vitaisDesde && (
+                  <EdsSystemNotification
+                    severity="warning"
+                    title={`Valores escritos em ${dataHoraLisboa(new Date(rascunho.vitaisDesde))} e não gravados`}
+                    action={
+                      <div className="flex flex-wrap gap-2">
+                        <EdsButton size="touch" onClick={() => preencher(VITAIS_VAZIOS)}>
+                          Apagar valores
+                        </EdsButton>
+                        <EdsButton
+                          variant="neutral"
+                          size="touch"
+                          onClick={() => preencher({ vitaisDesde: new Date().toISOString() })}
+                        >
+                          Medi agora, manter
+                        </EdsButton>
+                      </div>
+                    }
+                  >
+                    Ao gravar, ficam com a hora atual. Se não os mediu agora, apague-os.
+                  </EdsSystemNotification>
+                )}
+
+                {/* Avaliação dos valores escritos */}
                 <EdsSystemNotification
                   severity={
                     !avaliacaoVitaisAtual
@@ -1056,7 +1086,7 @@ export function ModoTerrenoView({
                   variant="primary"
                   size="touch"
                   onClick={() => void handleGravarVitais()}
-                  disabled={aEnviar || teveAlta || !leituraVitais.valores}
+                  disabled={aEnviar || teveAlta || !leituraVitais.valores || vitaisAntigos}
                   className="max-sm:w-full"
                 >
                   Gravar sinais vitais
@@ -1067,12 +1097,15 @@ export function ModoTerrenoView({
                     key={episodioAtivo.id}
                     prescricao={episodioAtivo.prescricao}
                     disabled={aEnviar || teveAlta}
-                    onAdministrar={async () =>
+                    colheita={rascunho.colheita}
+                    onAlterarColheita={(colheita) => preencher({ colheita })}
+                    onAdministrar={async (vista) =>
                       (await enviarRegisto(
                         () =>
                           onRegistarAdministracao(
                             episodioAtivo.id,
-                            `Terapêutica administrada: ${episodioAtivo.prescricao.descricao}`
+                            `Terapêutica administrada: ${vista.descricao}`,
+                            vista.versao
                           ),
                         'Terapêutica registada.'
                       )) !== 'falhou'
@@ -1192,7 +1225,7 @@ export function ModoTerrenoView({
                   />
                 </div>
 
-                {episodioAtivo.altaHoje && equipamentosDoDoente.length > 0 && (
+                {pedeDestinoEquipamento && (
                   <div className="space-y-3">
                     <EdsSystemNotification
                       severity="warning"
@@ -1244,15 +1277,17 @@ export function ModoTerrenoView({
                         onRegistarCheckOut(
                           episodioAtivo.id,
                           notaEnviada.trim(),
-                          decisaoEquipAlta || undefined
+                          // Só o que está à vista: a escolha pode ter ficado de quando a alta era hoje.
+                          (pedeDestinoEquipamento && decisaoEquipAlta) || undefined
                         ),
                       'Visita concluída.'
                     );
                     // Numa falha a nota de evolução fica para nova tentativa.
                     if (resultado !== 'falhou') {
-                      alterarRascunho(episodioAtivo.id, (r) =>
-                        r.notaEvolucao === notaEnviada ? { notaEvolucao: '' } : {}
-                      );
+                      alterarRascunho(episodioAtivo.id, (r) => ({
+                        decisaoEquipAlta: '',
+                        ...(r.notaEvolucao === notaEnviada && { notaEvolucao: '' }),
+                      }));
                     }
                   }}
                   className="w-full"

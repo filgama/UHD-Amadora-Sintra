@@ -163,6 +163,8 @@ export function FichaDoente({
   const envioPrescricao = useEnvio(onAlterarPrescricao);
 
   const previsaoAtual = somarDias(hoje, ep.previsaoAltaDias);
+  /** Com a previsão ultrapassada, o campo abre em hoje. */
+  const previsaoInicial = previsaoAtual < hoje ? hoje : previsaoAtual;
   const [previsao, setPrevisao] = useState<string | null>(null);
   const envioPrevisao = useEnvio(onAlterarPrevisaoAlta);
 
@@ -178,7 +180,7 @@ export function FichaDoente({
         prescricao.janelaInicio !== ep.prescricao.janelaInicio ||
         prescricao.janelaFim !== ep.prescricao.janelaFim) &&
       'prescrição',
-    previsao !== null && previsao !== previsaoAtual && 'previsão de alta',
+    previsao !== null && previsao !== previsaoInicial && 'previsão de alta',
     monitorizacaoAlterada && 'monitorização',
   ].filter((x): x is string => typeof x === 'string');
 
@@ -381,6 +383,8 @@ export function FichaDoente({
                         </label>
                         <textarea
                           id="ficha-prescricao"
+                          autoFocus
+                          disabled={envioPrescricao.aEnviar}
                           rows={3}
                           maxLength={MAX_DESCRICAO_PRESCRICAO_CHARS}
                           value={prescricao.descricao}
@@ -397,6 +401,7 @@ export function FichaDoente({
                             <input
                               id={`ficha-${campo}`}
                               type="time"
+                              disabled={envioPrescricao.aEnviar}
                               value={prescricao[campo]}
                               onChange={(e) => setPrescricao({ ...prescricao, [campo]: e.target.value })}
                               className="eds-input w-full min-h-[44px] px-3 text-sm"
@@ -435,7 +440,7 @@ export function FichaDoente({
                         className={LIGACAO}
                         onClick={() => {
                           envioPrevisao.setErro(null);
-                          setPrevisao(previsaoAtual < hoje ? hoje : previsaoAtual);
+                          setPrevisao(previsaoInicial);
                         }}
                       >
                         Mudar previsão
@@ -471,6 +476,8 @@ export function FichaDoente({
                         <input
                           id="ficha-previsao"
                           type="date"
+                          autoFocus
+                          disabled={envioPrevisao.aEnviar}
                           min={hoje}
                           max={somarDias(hoje, MAX_DIAS_PREVISAO_ALTA)}
                           value={previsao}
@@ -575,9 +582,10 @@ export function FichaDoente({
           )}
           {/* Escondido, e não retirado, ao mudar de separador: o que está escrito mantém-se. */}
           {aMonitorizar && (
-            <div hidden={separador !== 'monitorizacoes'} onChange={() => setMonitorizacaoAlterada(true)}>
+            <div hidden={separador !== 'monitorizacoes'}>
               <MonitorizacaoVisitaForm
                 key={chaveMonitorizacao}
+                onRascunho={(r) => setMonitorizacaoAlterada(r !== null)}
                 bloqueado={teveAlta}
                 contexto="camas_virtuais"
                 episodio={ep}
@@ -630,7 +638,16 @@ export function FichaDoente({
                   <EdsButton variant="neutral" size="touch" onClick={() => sair(onAbrirModoTerreno)}>
                     Abrir visita
                   </EdsButton>
-                  <EdsButton variant="neutral" size="touch" onClick={onTeveAlta}>
+                  <EdsButton
+                    variant="neutral"
+                    size="touch"
+                    onClick={() =>
+                      sair(() => {
+                        setSaida(null);
+                        onTeveAlta();
+                      })
+                    }
+                  >
                     Teve alta
                   </EdsButton>
                 </>

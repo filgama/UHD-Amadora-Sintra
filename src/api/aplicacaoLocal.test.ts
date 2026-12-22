@@ -85,6 +85,13 @@ describe('descreverRecusado: texto escrito', () => {
     assert.equal(recusar('registarMonitorizacaoVisita', { dados: { observacoes: 'Doente com dor' } }).texto, 'Doente com dor');
   });
 
+  it('sinais vitais, colheita e terapêutica devolvem o que foi registado', () => {
+    const vitais = { pas: 120, pad: 70, fc: 80, spo2: 97, temp: 36.6 };
+    assert.equal(recusar('registarSinaisVitais', { vitais }).texto, 'PA 120/70 · FC 80 · SpO2 97% · 36.6 °C');
+    assert.equal(recusar('registarColheitaSangue', { tipoAnalise: 'PCR' }).texto, 'PCR');
+    assert.equal(recusar('registarAdministracao', { nota: 'Ceftriaxona 2g' }).texto, 'Ceftriaxona 2g');
+  });
+
   it('a nota preenchida pela app não conta como texto escrito', () => {
     assert.equal(NOTA_CHECKOUT_DEFEITO, 'Visita concluída conforme plano de cuidados.');
     assert.ok(!('texto' in recusar('registarCheckOut', { notaFinal: NOTA_CHECKOUT_DEFEITO })));

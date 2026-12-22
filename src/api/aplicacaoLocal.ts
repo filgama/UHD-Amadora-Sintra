@@ -40,12 +40,12 @@ export function reaplicarFila(
 }
 
 const ROTULOS_COMANDO: Record<string, string> = {
-  registarCheckIn: 'Check-in na visita',
+  registarCheckIn: 'Chegada à visita',
   registarSinaisVitais: 'Sinais vitais',
   registarAdministracao: 'Administração de medicação',
   registarColheitaSangue: 'Colheita de sangue',
   registarAtrasoCascata: 'Atraso na rota',
-  registarCheckOut: 'Check-out da visita',
+  registarCheckOut: 'Conclusão da visita',
   registarMonitorizacaoVisita: 'Monitorização da visita',
 };
 
@@ -55,7 +55,7 @@ export interface DescricaoRecusado {
   doente: string;
   registadoEm: string;
   motivo: string;
-  /** Texto livre que o utilizador escreveu, para o poder copiar. */
+  /** O que o utilizador escreveu ou mediu, para o poder registar de novo. */
   texto?: string;
 }
 
@@ -69,8 +69,14 @@ export function descreverRecusado(
     registadoEm?: unknown;
     notaFinal?: unknown;
     dados?: { observacoes?: unknown };
+    nota?: unknown;
+    tipoAnalise?: unknown;
+    vitais?: Record<string, unknown>;
   };
-  const texto = entrada.notaFinal ?? entrada.dados?.observacoes;
+  const v = entrada.vitais;
+  const texto = v
+    ? `PA ${v.pas}/${v.pad} · FC ${v.fc} · SpO2 ${v.spo2}% · ${v.temp} °C`
+    : entrada.notaFinal ?? entrada.dados?.observacoes ?? entrada.nota ?? entrada.tipoAnalise;
   const ep = episodios.find((e) => e.id === entrada.episodioId);
   const quando = new Date(typeof entrada.registadoEm === 'string' ? entrada.registadoEm : pedido.criadoEm);
   return {

@@ -105,82 +105,82 @@ O aspeto é coerente e o circuito da alta está sólido. O maior problema não �
 
 **Ficheiros:** `src/dominio/vitaisUi.ts`, `src/dominio/visitaAtiva.ts`, `src/dominio/comandos/terreno.ts`, `src/types/uhd.ts`, `server/estado/mapeadores/{episodios,sinaisVitais}.ts`, `src/components/ModoTerrenoView.tsx`.
 
-- [ ] Limites iguais aos da base de dados: PAS 40–300, PAD 20–200, FC 20–250, SpO2 50–100, Temp 30–45. A mensagem indica o intervalo.
-- [ ] `rascunhoVisita` abre os cinco campos vazios; a última leitura aparece por cima, com a hora.
-- [ ] `EpisodioUHD.leiturasTardias?: SinaisVitais[]`: leituras a gravar só no histórico. Nunca vem do servidor.
-- [ ] Leitura com `medidoEm` anterior à atual: não muda valores, estado, risco nem reavaliação; fica em `leiturasTardias` e no registo de eventos.
-- [ ] A leitura atual lê-se por `medido_em desc nulls last, registado_em desc, ordem_insercao desc`.
-- [ ] `alerta_su` mantém-se com sinais vitais novos.
-- [ ] De um desvio para o normal, sem visita não programada pendente: risco 1 → 3.
-- [ ] Chegada, atraso e conclusão de um dia anterior (Lisboa): ficam o evento e a nota; a visita de hoje não muda.
+- [x] Limites iguais aos da base de dados: PAS 40–300, PAD 20–200, FC 20–250, SpO2 50–100, Temp 30–45. A mensagem indica o intervalo.
+- [x] `rascunhoVisita` abre os cinco campos vazios; a última leitura aparece por cima, com a hora.
+- [x] `EpisodioUHD.leiturasTardias?: SinaisVitais[]`: leituras a gravar só no histórico. Nunca vem do servidor.
+- [x] Leitura com `medidoEm` anterior à atual: não muda valores, estado, risco nem reavaliação; fica em `leiturasTardias` e no registo de eventos.
+- [x] A leitura atual lê-se por `medido_em desc nulls last, registado_em desc, ordem_insercao desc`.
+- [x] `alerta_su` mantém-se com sinais vitais novos.
+- [x] De um desvio para o normal, sem visita não programada pendente: risco 1 → 3.
+- [x] Chegada, atraso e conclusão de um dia anterior (Lisboa): ficam o evento e a nota; a visita de hoje não muda.
 
 ### T2. Prescrição com formulário
 
 **Ficheiros:** `src/dominio/comandos/gestao.ts`, `src/App.tsx`, ficha (T6).
 
-- [ ] Entrada: `{ episodioId, versaoBase, descricao, janelaInicio, janelaFim }`.
-- [ ] Recusar: texto vazio, nada alterado, início igual ou posterior ao fim, doente com alta, versão diferente da atual («A prescrição foi alterada por outra pessoa. Reveja-a antes de gravar.»).
+- [x] Entrada: `{ episodioId, versaoBase, descricao, janelaInicio, janelaFim }`.
+- [x] Recusar: texto vazio, nada alterado, início igual ou posterior ao fim, doente com alta, versão diferente da atual («A prescrição foi alterada por outra pessoa. Reveja-a antes de gravar.»).
 
 ### T3. Modo Terreno sem registos inventados
 
 **Ficheiros:** `src/components/ModoTerrenoView.tsx`, `src/dominio/visitaAtiva.ts`, `src/dominio/comandos/terreno.ts`, `src/App.tsx`.
 
-- [ ] Concluir visita exige nota, no ecrã e no servidor.
-- [ ] Colheita: escolher análises (hemograma, PCR, ionograma, função renal, hemoculturas, outra) e se vai refrigerada.
-- [ ] Terapêutica: mostrar a prescrição e pedir confirmação.
-- [ ] Chegada fora da demonstração: ler o GPS; dentro do raio fica por GPS, fora ou sem GPS fica manual. `distanciaMetros` passa a opcional.
-- [ ] Simulador e distância ao hospital simulada só em modo de demonstração.
-- [ ] Retirar «Guardar Rota».
-- [ ] O rascunho de cada doente mantém-se ao mudar de doente ou de ecrã, até sair da sessão.
+- [x] Concluir visita exige nota, no ecrã e no servidor.
+- [x] Colheita: escolher análises (hemograma, PCR, ionograma, função renal, hemoculturas, outra) e se vai refrigerada.
+- [x] Terapêutica: mostrar a prescrição e pedir confirmação.
+- [x] Chegada fora da demonstração: ler o GPS; dentro do raio fica por GPS, fora ou sem GPS fica manual. `distanciaMetros` passa a opcional.
+- [x] Simulador e distância ao hospital simulada só em modo de demonstração.
+- [x] Retirar «Guardar Rota».
+- [x] O rascunho de cada doente mantém-se ao mudar de doente ou de ecrã, até sair da sessão.
 
 ### T4. Números verdadeiros e mapa seguro
 
 **Ficheiros:** `src/engine/clinicalOps.ts`, `src/components/GestaoImpactoView.tsx`, `src/dominio/html.ts` (novo), `src/components/MapaRotasView.tsx`.
 
-- [ ] Gestão mostra: internados e lotação, dias de internamento dos doentes atuais, percentagem de avaliados que foram admitidos, km poupados hoje. Sai a poupança em euros.
-- [ ] `escaparHtml(texto)` em todos os textos dos balões do mapa.
+- [x] Gestão mostra: internados e lotação, dias de internamento dos doentes atuais, percentagem de avaliados que foram admitidos, km poupados hoje. Sai a poupança em euros.
+- [x] `escaparHtml(texto)` em todos os textos dos balões do mapa.
 
 ### T5. Ordem e alertas dos internados
 
 **Ficheiros:** `src/dominio/internados.ts` (novo) e testes.
 
-- [ ] `ordenarInternados`: a caminho do hospital, alerta clínico, reavaliação em atraso, reavaliação marcada, visita não programada, restantes; depois risco, previsão de alta e nome.
-- [ ] `reavaliacaoEmAtraso(ep, agora)`: 60 min depois da medição; sem `medidoEm`, pela hora de hoje.
-- [ ] `equipaPorContactar(ep, agora)`: visita em curso há mais do dobro do previsto. Chegada limpa a marca; «Confirmar Equipa Segura» grava `false` e cala o aviso nessa visita.
-- [ ] `textoPrevisaoAlta`: «Alta hoje», «Alta amanhã», «Alta em N dias», «Previsão ultrapassada há N dias».
+- [x] `ordenarInternados`: a caminho do hospital, alerta clínico, reavaliação em atraso, reavaliação marcada, visita não programada, restantes; depois risco, previsão de alta e nome.
+- [x] `reavaliacaoEmAtraso(ep, agora)`: 60 min depois da medição; sem `medidoEm`, pela hora de hoje.
+- [x] `equipaPorContactar(ep, agora)`: visita em curso há mais do dobro do previsto. Chegada limpa a marca; «Confirmar Equipa Segura» grava `false` e cala o aviso nessa visita.
+- [x] `textoPrevisaoAlta`: «Alta hoje», «Alta amanhã», «Alta em N dias», «Previsão ultrapassada há N dias».
 
 ### T6. Ficha do doente
 
 **Ficheiros:** `src/dominio/comandos/ficha.ts` (novo: `adicionarNota`, `alterarPrevisaoAlta`), `src/components/FichaDoente.tsx` (novo), `src/components/useJanelaModal.ts` (novo), `src/components/CamasCapacidadeView.tsx`.
 
-- [ ] `adicionarNota { episodioId, texto }`: 1 a 2000 caracteres, com autor e hora.
-- [ ] `alterarPrevisaoAlta { episodioId, data }`: de hoje a 90 dias.
-- [ ] A ficha abre no «Resumo»: estado, últimos sinais com hora, prescrição, previsão de alta, casa e cuidador, última nota.
-- [ ] Separadores: Resumo, Notas, Sinais vitais, Monitorizações, Avaliação UHD. O que está escrito mantém-se ao mudar de separador.
-- [ ] Fechar com texto por gravar pede confirmação. Esc fecha, Tab fica dentro, o foco volta ao botão que abriu.
+- [x] `adicionarNota { episodioId, texto }`: 1 a 2000 caracteres, com autor e hora.
+- [x] `alterarPrevisaoAlta { episodioId, data }`: de hoje a 90 dias.
+- [x] A ficha abre no «Resumo»: estado, últimos sinais com hora, prescrição, previsão de alta, casa e cuidador, última nota.
+- [x] Separadores: Resumo, Notas, Sinais vitais, Monitorizações, Avaliação UHD. O que está escrito mantém-se ao mudar de separador.
+- [x] Fechar com texto por gravar pede confirmação. Esc fecha, Tab fica dentro, o foco volta ao botão que abriu.
 
 ### T7. Internados UHD: doentes primeiro
 
-- [ ] Ordem: alertas, lista, altas recentes, equipas.
-- [ ] Nome clicável; por doente, «Abrir ficha» e «Teve alta».
-- [ ] «Reotimizar rotas» deixa de ser o botão principal.
-- [ ] Tornar indisponível uma equipa com visitas pede confirmação.
+- [x] Ordem: alertas, lista, altas recentes, equipas.
+- [x] Nome clicável; por doente, «Abrir ficha» e «Teve alta».
+- [x] «Reotimizar rotas» deixa de ser o botão principal.
+- [x] Tornar indisponível uma equipa com visitas pede confirmação.
 
 ### T8. Navegação e avisos
 
-- [ ] Perfis clínicos abrem em «Internados UHD», que passa a primeiro no menu. Sair do Modo Terreno volta ao ecrã anterior.
-- [ ] Avisos fixos, com tipo; sucesso e informação saem ao fim de 6 s, erros ficam.
-- [ ] No telemóvel: quatro ecrãs e «Mais».
-- [ ] Tema no fundo do menu; «Bloquear Ecrã» só no topo.
+- [x] Perfis clínicos abrem em «Internados UHD», que passa a primeiro no menu. Sair do Modo Terreno volta ao ecrã anterior.
+- [x] Avisos fixos, com tipo; sucesso e informação saem ao fim de 6 s, erros ficam.
+- [x] No telemóvel: quatro ecrãs e «Mais».
+- [x] Tema no fundo do menu; «Bloquear Ecrã» só no topo.
 
 ### T9. Leitura, linguagem e pormenores
 
-- [ ] Aviso em `#7a5f00` no tema claro (contraste mínimo 4,5:1).
-- [ ] Texto pequeno passa de 12 para 13 px; o de 11 px desaparece, exceto na barra do telemóvel.
-- [ ] Botões de ícone com 24 px no mínimo; Critérios sem deslocação horizontal a 375 px; filtros do Radar em duas colunas no telemóvel.
-- [ ] Data em vez de «Hoje» nos registos novos.
-- [ ] Rotas recusam doentes com alta; confirmar a localização de um candidato que não existe dá erro.
-- [ ] Trocar o jargão nos ecrãs clínicos.
+- [x] Aviso em `#7a5f00` no tema claro (contraste mínimo 4,5:1).
+- [x] Texto pequeno passa de 12 para 13 px; o de 11 px desaparece, exceto na barra do telemóvel.
+- [x] Botões de ícone com 24 px no mínimo; Critérios sem deslocação horizontal a 375 px; filtros do Radar em duas colunas no telemóvel.
+- [x] Data em vez de «Hoje» nos registos novos.
+- [x] Rotas recusam doentes com alta; confirmar a localização de um candidato que não existe dá erro.
+- [x] Trocar o jargão nos ecrãs clínicos.
 
 ## 4. Verificação
 
@@ -193,3 +193,16 @@ O aspeto é coerente e o circuito da alta está sólido. O maior problema não �
 - Reunião da manhã, «O meu dia» e trabalho no terreno sem rede desde o arranque (Fases 3 a 5).
 - Integração com o Mirth, adiada por decisão do utilizador.
 - Por decidir com a equipa clínica: quem pode alterar a prescrição e registar a alta, unidade e limites da PCR, valores oficiais para calcular a poupança.
+
+## Resultado (22/12/2026)
+
+Feito, com estas diferenças face ao plano, vindas da revisão e do teste no browser:
+
+- A confirmação da terapêutica fica presa à prescrição que se abriu; se mudar entretanto, avisa.
+- Sinais vitais escritos há mais de uma hora e não gravados têm de ser confirmados.
+- «Por enviar» conta só o que está no dispositivo; o que já chegou ao servidor deixa de aparecer como pendente.
+- A temperatura aceita vírgula.
+- Sair ou limpar o dispositivo avisa se houver texto ou valores por gravar.
+
+Por resolver: recarregar a página retira o bloqueio de ecrã (é só do lado do browser); uma leitura tardia não é
+assinalada no ecrã; com a ficha aberta, o botão de fechar dos avisos não se alcança por teclado.

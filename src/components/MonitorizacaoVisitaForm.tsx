@@ -75,16 +75,22 @@ export function MonitorizacaoVisitaForm({
   rascunhoInicial,
   onRascunho,
 }: MonitorizacaoVisitaFormProps) {
-  const [rascunho, setRascunho] = useState<RascunhoMonitorizacaoVisita>(() =>
-    rascunhoInicial ?? gerarRascunhoMonitorizacao({
+  const gerarNovo = () =>
+    gerarRascunhoMonitorizacao({
       contexto,
       episodio,
       perfilAtivo,
       equipaTurno,
       fatorTransito,
       notaInicial: notaSugerida,
-    })
-  );
+    });
+  const [rascunho, preencherRascunho] = useState<RascunhoMonitorizacaoVisita>(() => rascunhoInicial ?? gerarNovo());
+  /** Só conta como rascunho o que o utilizador mudou, não o que a app preencheu. */
+  const editadoRef = useRef(rascunhoInicial !== undefined);
+  const setRascunho: typeof preencherRascunho = (valor) => {
+    editadoRef.current = true;
+    preencherRascunho(valor);
+  };
 
   const [tipoEquipaPresManual, setTipoEquipaPresManual] = useState(false);
   const [tipoEquipaTelManual, setTipoEquipaTelManual] = useState(false);
@@ -107,9 +113,12 @@ export function MonitorizacaoVisitaForm({
     });
   };
 
+  // O rascunho já abre com a chegada e a visita não programada: estes efeitos servem só para o que mudar depois.
+  const chegadaVistaRef = useRef(episodio.checkInAt);
   useEffect(() => {
-    if (!episodio.checkInAt) return;
-    setRascunho((prev) => ({
+    if (!episodio.checkInAt || episodio.checkInAt === chegadaVistaRef.current) return;
+    chegadaVistaRef.current = episodio.checkInAt;
+    preencherRascunho((prev) => ({
       ...prev,
       presencial: {
         ...prev.presencial,
@@ -122,9 +131,12 @@ export function MonitorizacaoVisitaForm({
     }));
   }, [episodio.checkInAt, episodio.checkInModo]);
 
+  const naoProgramadaVistaRef = useRef(episodio.visitaNaoProgramadaPendente);
   useEffect(() => {
+    if (episodio.visitaNaoProgramadaPendente === naoProgramadaVistaRef.current) return;
+    naoProgramadaVistaRef.current = episodio.visitaNaoProgramadaPendente;
     if (!episodio.visitaNaoProgramadaPendente) return;
-    setRascunho((prev) => ({
+    preencherRascunho((prev) => ({
       ...prev,
       presencial: {
         ...prev.presencial,
@@ -133,9 +145,8 @@ export function MonitorizacaoVisitaForm({
     }));
   }, [episodio.visitaNaoProgramadaPendente]);
 
-  const primeiroRascunhoRef = useRef(rascunho);
   useEffect(() => {
-    if (rascunho !== primeiroRascunhoRef.current) onRascunho?.(rascunho);
+    if (editadoRef.current) onRascunho?.(rascunho);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rascunho]);
 
@@ -303,6 +314,11 @@ export function MonitorizacaoVisitaForm({
       setASubmeter(false);
     }
     if (resultado === 'falhou') return;
+    // Formulário novo: o registo gravado não pode voltar como rascunho nem ser enviado duas vezes.
+    editadoRef.current = false;
+    preencherRascunho(gerarNovo());
+    setTipoEquipaPresManual(false);
+    setTipoEquipaTelManual(false);
     onRascunho?.(null);
     setUltimoGuardado(
       modoAviao || resultado === 'em_fila'
@@ -598,7 +614,7 @@ export function MonitorizacaoVisitaForm({
                       },
                     }))
                   }
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--eds-button-text-icon)] hover:underline cursor-pointer"
+                  className="min-h-6 max-sm:min-h-[44px] inline-flex items-center gap-1 text-xs font-semibold text-[var(--eds-button-text-icon)] hover:underline cursor-pointer"
                 >
                   <Clock className="w-3 h-3" aria-hidden="true" />
                   Atualizar agora

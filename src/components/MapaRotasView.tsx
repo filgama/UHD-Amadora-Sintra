@@ -436,7 +436,7 @@ export function MapaRotasView({
                             type="button"
                             disabled={idx === 0}
                             onClick={() => onReordenarParagem(paragem.episodioId, 'up')}
-                            aria-label={`Subir ordem de ${escaparHtml(paragem.nomeDoente)}`}
+                            aria-label={`Subir ordem de ${paragem.nomeDoente}`}
                             className="p-1.5 text-[var(--eds-text-icon-default)] hover:bg-[var(--eds-state-hovered-alt-neutral)] disabled:opacity-30 rounded-[var(--eds-shape-small)] border border-[var(--eds-border-default)] cursor-pointer disabled:cursor-not-allowed"
                           >
                             <ArrowUp className="w-3.5 h-3.5" />
@@ -445,14 +445,14 @@ export function MapaRotasView({
                             type="button"
                             disabled={idx === rota.paragens.length - 1}
                             onClick={() => onReordenarParagem(paragem.episodioId, 'down')}
-                            aria-label={`Descer ordem de ${escaparHtml(paragem.nomeDoente)}`}
+                            aria-label={`Descer ordem de ${paragem.nomeDoente}`}
                             className="p-1.5 text-[var(--eds-text-icon-default)] hover:bg-[var(--eds-state-hovered-alt-neutral)] disabled:opacity-30 rounded-[var(--eds-shape-small)] border border-[var(--eds-border-default)] cursor-pointer disabled:cursor-not-allowed"
                           >
                             <ArrowDown className="w-3.5 h-3.5" />
                           </button>
                           {equipasAtivas.length > 1 && (
                             <select
-                              aria-label={`Transferir ${escaparHtml(paragem.nomeDoente)} para outra equipa`}
+                              aria-label={`Transferir ${paragem.nomeDoente} para outra equipa`}
                               value={rota.equipaId}
                               onChange={(e) =>
                                 onTransferirDoenteEquipa(paragem.episodioId, e.target.value)

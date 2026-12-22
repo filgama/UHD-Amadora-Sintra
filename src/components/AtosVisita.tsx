@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { FlaskConical, Syringe } from 'lucide-react';
+import { COLHEITA_VAZIA, colheitaPreenchida, type RascunhoColheita } from '../dominio/visitaAtiva';
 import type { PrescricaoAtiva } from '../types/uhd';
-import { EdsButton } from './eds/EdsPrimitives';
+import { EdsButton, EdsSystemNotification } from './eds/EdsPrimitives';
 
 const ANALISES = ['Hemograma', 'PCR', 'Ionograma', 'Função renal', 'Função hepática', 'Hemoculturas'];
 /** O servidor aceita 200 caracteres no total. */
@@ -11,20 +12,26 @@ interface AtosVisitaProps {
   prescricao: PrescricaoAtiva;
   disabled: boolean;
   /** Resolvem `true` quando o registo ficou gravado (ou guardado no dispositivo). */
-  onAdministrar: () => Promise<boolean>;
+  /** Recebe a prescrição que estava à vista quando se confirmou. */
+  onAdministrar: (prescricao: PrescricaoAtiva) => Promise<boolean>;
+  colheita: RascunhoColheita;
+  onAlterarColheita: (colheita: RascunhoColheita) => void;
   onColher: (tipoAnalise: string, refrigerada: boolean) => Promise<boolean>;
 }
 
 /** Terapêutica e colheita: só se regista depois de se ver, ou escolher, o que vai ficar escrito. */
-export function AtosVisita({ prescricao, disabled, onAdministrar, onColher }: AtosVisitaProps) {
-  const [aberto, setAberto] = useState<'terapeutica' | 'colheita' | null>(null);
-  const [analises, setAnalises] = useState<string[]>([]);
-  const [outra, setOutra] = useState('');
-  const [refrigerada, setRefrigerada] = useState<boolean | null>(null);
+export function AtosVisita({ prescricao, disabled, onAdministrar, colheita, onAlterarColheita, onColher }: AtosVisitaProps) {
+  const [aberto, setAberto] = useState<'terapeutica' | 'colheita' | null>(
+    colheitaPreenchida(colheita) ? 'colheita' : null
+  );
+  /** A prescrição fica parada enquanto se confirma: uma alteração do médico não troca o texto debaixo do dedo. */
+  const [vista, setVista] = useState(prescricao);
+  const { analises, outra, refrigerada } = colheita;
   const [erro, setErro] = useState<string | null>(null);
 
   const abrir = (painel: 'terapeutica' | 'colheita') => {
     setErro(null);
+    setVista(prescricao);
     setAberto((a) => (a === painel ? null : painel));
   };
 
@@ -35,9 +42,7 @@ export function AtosVisita({ prescricao, disabled, onAdministrar, onColher }: At
     if (refrigerada === null) return setErro('Indique se a amostra vai refrigerada.');
     setErro(null);
     if (!(await onColher(pedidas.join(' + '), refrigerada))) return;
-    setAnalises([]);
-    setOutra('');
-    setRefrigerada(null);
+    onAlterarColheita(COLHEITA_VAZIA);
     setAberto(null);
   };
 
@@ -73,11 +78,20 @@ export function AtosVisita({ prescricao, disabled, onAdministrar, onColher }: At
         <div className={caixa} role="group" aria-label="Confirmar terapêutica">
           <p className="text-sm text-[var(--eds-text-icon-default)]">Foi administrado o que está prescrito?</p>
           <p className="text-sm font-bold text-[var(--eds-text-icon-default)] whitespace-pre-wrap break-words">
-            {prescricao.descricao}
+            {vista.descricao}
           </p>
           <p className="text-xs text-[var(--eds-text-icon-label)]">
-            Janela {prescricao.janelaInicio}–{prescricao.janelaFim} · {prescricao.atualizadoPor}, {prescricao.atualizadoEm}
+            Janela {vista.janelaInicio}–{vista.janelaFim} · {vista.atualizadoPor}, {vista.atualizadoEm}
           </p>
+          {vista.versao !== prescricao.versao && (
+            <EdsSystemNotification severity="warning" title="A prescrição mudou entretanto">
+              <p className="whitespace-pre-wrap break-words">Agora é: {prescricao.descricao}</p>
+              <p>Se já administrou a de cima, confirme; a equipa médica é avisada da diferença.</p>
+              <EdsButton variant="neutral" size="touch" className="mt-2" onClick={() => setVista(prescricao)}>
+                Usar a prescrição nova
+              </EdsButton>
+            </EdsSystemNotification>
+          )}
           <div className="flex flex-wrap justify-end gap-2">
             <EdsButton variant="neutral" size="touch" onClick={() => setAberto(null)}>
               Cancelar
@@ -86,7 +100,7 @@ export function AtosVisita({ prescricao, disabled, onAdministrar, onColher }: At
               size="touch"
               disabled={disabled}
               onClick={async () => {
-                if (await onAdministrar()) setAberto(null);
+                if (await onAdministrar(vista)) setAberto(null);
               }}
             >
               Sim, foi administrado
@@ -106,7 +120,12 @@ export function AtosVisita({ prescricao, disabled, onAdministrar, onColher }: At
                     type="checkbox"
                     className="w-5 h-5 accent-[var(--eds-button-primary)]"
                     checked={analises.includes(a)}
-                    onChange={(e) => setAnalises((l) => (e.target.checked ? [...l, a] : l.filter((x) => x !== a)))}
+                    onChange={(e) =>
+                      onAlterarColheita({
+                        ...colheita,
+                        analises: e.target.checked ? [...analises, a] : analises.filter((x) => x !== a),
+                      })
+                    }
                   />
                   {a}
                 </label>
@@ -118,7 +137,7 @@ export function AtosVisita({ prescricao, disabled, onAdministrar, onColher }: At
                 type="text"
                 maxLength={MAX_OUTRA_CHARS}
                 value={outra}
-                onChange={(e) => setOutra(e.target.value)}
+                onChange={(e) => onAlterarColheita({ ...colheita, outra: e.target.value })}
                 className="eds-input w-full min-h-[44px] px-3 mt-1 text-sm font-normal"
               />
             </label>
@@ -133,7 +152,7 @@ export function AtosVisita({ prescricao, disabled, onAdministrar, onColher }: At
                     name="refrigerada"
                     className="w-5 h-5 accent-[var(--eds-button-primary)]"
                     checked={refrigerada === v}
-                    onChange={() => setRefrigerada(v)}
+                    onChange={() => onAlterarColheita({ ...colheita, refrigerada: v })}
                   />
                   {v ? 'Refrigerada (180 min)' : 'À temperatura ambiente (120 min)'}
                 </label>
@@ -146,7 +165,10 @@ export function AtosVisita({ prescricao, disabled, onAdministrar, onColher }: At
             </p>
           )}
           <div className="flex flex-wrap justify-end gap-2">
-            <EdsButton variant="neutral" size="touch" onClick={() => setAberto(null)}>
+            <EdsButton variant="neutral" size="touch" onClick={() => {
+                onAlterarColheita(COLHEITA_VAZIA);
+                setAberto(null);
+              }}>
               Cancelar
             </EdsButton>
             <EdsButton type="submit" size="touch" disabled={disabled}>

@@ -61,7 +61,8 @@ function instante(entrada: BaseTerreno, ctx: ContextoComando): Date {
   if (d.getTime() < ctx.agora.getTime() - LIMITE_PASSADO_MS) {
     throw new ErroComando('invalido', 'registadoEm demasiado antigo (mais de 72 h).');
   }
-  return d;
+  // Um dispositivo adiantado não pode gravar horas futuras: escondiam a leitura seguinte, feita à hora certa.
+  return d.getTime() > ctx.agora.getTime() ? ctx.agora : d;
 }
 
 /** Um registo de outro dia (enviado tarde) fica no histórico, mas não altera a visita de hoje. */
@@ -75,19 +76,14 @@ function validarBase(ep: EpisodioUHD, entrada: BaseTerreno): number {
   return base;
 }
 
-function sincronizadoImediato(estado: EstadoDominio, entrada: BaseTerreno): boolean {
-  return entrada.estadoRede === 'rede_hospital_hff' && estado.configuracaoIT.sincronizacaoAutomaticaRedeHFF;
-}
-
+/** O comando corre no servidor, por isso o registo fica logo sincronizado: por enviar, só o que está no dispositivo. */
 function novoEvento(
-  estado: EstadoDominio,
   ep: EpisodioUHD,
   entrada: BaseTerreno,
   d: Date,
   tipo: EventoClinicoLog['tipo'],
   resumo: string,
   payload: Record<string, unknown>,
-  sincronizadoOverride?: boolean,
 ): EventoClinicoLog {
   return {
     id: `ev-${novoId()}`,
@@ -96,7 +92,7 @@ function novoEvento(
     tipo,
     timestamp: horaHHMM(d),
     criadoOffline: entrada.modoAviao,
-    sincronizado: sincronizadoOverride ?? sincronizadoImediato(estado, entrada),
+    sincronizado: true,
     basePrescricaoVersao: validarBase(ep, entrada),
     payload,
     resumo,
@@ -114,7 +110,7 @@ function eventoComConflito(
   resumo: string,
   payload: Record<string, unknown>,
 ): { evento: EventoClinicoLog; conflitos: EstadoDominio['conflitos'] } {
-  const evento = novoEvento(estado, ep, entrada, d, tipo, resumo, payload, true);
+  const evento = novoEvento(ep, entrada, d, tipo, resumo, payload);
   const desatualizado = evento.basePrescricaoVersao < ep.prescricao.versao;
   return {
     evento,
@@ -163,7 +159,6 @@ export const registarCheckIn: DefinicaoComando<EntradaCheckIn> = {
     const ep = episodioInternado(estado, entrada.episodioId);
     const { modo, distanciaMetros } = entrada;
     const ev = novoEvento(
-      estado,
       ep,
       entrada,
       d,
@@ -220,7 +215,6 @@ export const registarSinaisVitais: DefinicaoComando<EntradaSinaisVitais> = {
     const tardia = medidaAtual !== undefined && new Date(medidaAtual).getTime() > d.getTime();
     const reavHora = horaHHMM(new Date(d.getTime() + 60 * 60_000));
     const ev = novoEvento(
-      estado,
       ep,
       entrada,
       d,
@@ -315,7 +309,6 @@ export const registarColheitaSangue: DefinicaoComando<EntradaColheita> = {
       estado: 'em_transporte',
     };
     const ev = novoEvento(
-      estado,
       ep,
       entrada,
       d,
@@ -353,7 +346,6 @@ export const registarAtrasoCascata: DefinicaoComando<EntradaAtraso> = {
     const d = instante(entrada, ctx);
     const ep = episodioInternado(estado, entrada.episodioId);
     const ev = novoEvento(
-      estado,
       ep,
       entrada,
       d,
@@ -458,7 +450,6 @@ export const registarMonitorizacaoVisita: DefinicaoComando<EntradaMonitorizacao,
       throw new ErroComando('invalido', 'Selecione pelo menos um Tipo de Avaliação (Presencial e/ou Telefónica).');
     }
     const emTerreno = entrada.contextoOrigem === 'terreno';
-    const sincronizado = emTerreno ? sincronizadoImediato(estado, entrada) : true;
     const registo = {
       id: `mon-${novoId()}`,
       episodioId: ep.id,
@@ -468,7 +459,7 @@ export const registarMonitorizacaoVisita: DefinicaoComando<EntradaMonitorizacao,
       autorNome: ctx.perfil.nome,
       autorNumeroMecanografico: ctx.perfil.numeroMecanografico,
       criadoOffline: emTerreno ? entrada.modoAviao : false,
-      sincronizado,
+      sincronizado: true,
       incluiPresencial,
       incluiTelefonica,
       presencial: dados.presencial,
@@ -494,7 +485,6 @@ export const registarMonitorizacaoVisita: DefinicaoComando<EntradaMonitorizacao,
     if (incluiTelefonica) modalidades.push(nivelTel ? `Telefónica (${nivelTel})` : 'Telefónica');
 
     const ev = novoEvento(
-      estado,
       ep,
       entrada,
       d,
@@ -506,14 +496,11 @@ export const registarMonitorizacaoVisita: DefinicaoComando<EntradaMonitorizacao,
         incluiTelefonica,
         nivelPrevencao: nivelTel ?? null,
       },
-      sincronizado,
     );
 
     const mensagem = pedido
       ? `Alerta ${pedido.nivelPrevencao} criado para ${ep.nome}: sugerida visita não programada com ${pedido.equipaSugeridaNome} (~${pedido.tempoDeslocacaoEstMin} min).`
-      : !sincronizado
-        ? `Monitorização de ${ep.nome} guardada; falta sincronizar com o hospital.`
-        : `Monitorização de visita registada para ${ep.nome} (${modalidades.join(' + ')}).`;
+      : `Monitorização de visita registada para ${ep.nome} (${modalidades.join(' + ')}).`;
 
     return {
       estado: {

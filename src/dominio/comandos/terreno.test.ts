@@ -41,14 +41,8 @@ test('registarCheckIn: atualiza episódio com hora de registadoEm e prepende eve
   const ev = r.estado.eventosLog[0];
   assert.equal(ev.tipo, 'check_in');
   assert.equal(ev.timestamp, HORA_REG);
-  assert.equal(ev.sincronizado, false);
+  assert.equal(ev.sincronizado, true);
   assert.equal(r.estado.eventosLog.length, s.eventosLog.length + 1);
-});
-
-test('evento sincronizado imediato só na rede HFF com sync automática', () => {
-  const s = construirEstadoSeed();
-  const r = registarCheckIn.executar(s, parse(registarCheckIn, { ...base, estadoRede: 'rede_hospital_hff', episodioId: 'ep-1', modo: 'manual_override', distanciaMetros: 90 }), ctx);
-  assert.equal(r.estado.eventosLog[0].sincronizado, true);
 });
 
 test('registarSinaisVitais: crítico gera alerta clínico', () => {
@@ -311,9 +305,12 @@ test('ids longos rejeitados e não ecoados em mensagens', () => {
 test('sincronizar só passa eventos não sincronizados e marca monitorizações', () => {
   let s = construirEstadoSeed();
   s = registarMonitorizacaoVisita.executar(s, parse(registarMonitorizacaoVisita, { ...base, modoAviao: true, episodioId: 'ep-3', contextoOrigem: 'terreno', dados: dadosTel('P1') }), ctx).estado;
-  assert.equal(s.monitorizacoes[0].sincronizado, false);
+  assert.equal(s.monitorizacoes[0].sincronizado, true);
+  // Registos gravados por uma versão anterior, que os deixava por sincronizar.
+  s = { ...s, monitorizacoes: s.monitorizacoes.map((m) => ({ ...m, sincronizado: false })), eventosLog: s.eventosLog.map((e) => ({ ...e, sincronizado: false })) };
   const r = sincronizarEventosTerreno.executar(s, {}, ctx);
   assert.equal(r.estado.monitorizacoes[0].sincronizado, true);
+  assert.ok(r.estado.eventosLog.every((e) => e.sincronizado));
   assert.equal(r.estado.eventosLog.length, s.eventosLog.length);
 });
 
@@ -373,4 +370,11 @@ test('concluir a visita exige uma nota escrita', () => {
   for (const notaFinal of ['', '   ']) {
     assert.throws(() => registarCheckOut.entrada.parse({ ...base, episodioId: 'ep-3', notaFinal, basePrescricaoVersao: 1 }));
   }
+});
+
+test('relógio adiantado: a hora fica a do servidor e não esconde a leitura crítica seguinte', () => {
+  const adiantado = new Date(AGORA_COMANDOS_TESTE.getTime() + 4 * 60_000).toISOString();
+  const s = medir(construirEstadoSeed(), adiantado);
+  assert.equal(ep(s, 'ep-3').sinaisVitaisAtuais.medidoEm, AGORA_COMANDOS_TESTE.toISOString());
+  assert.equal(ep(medir(s, AGORA_COMANDOS_TESTE.toISOString(), { pas: 80 }), 'ep-3').estado, 'alerta_clinico');
 });

@@ -673,7 +673,7 @@ export function CamasCapacidadeView({
 
       {episodioFicha && (
         <FichaDoente
-          key={episodioFicha.id}
+          key={`ficha-${episodioFicha.id}`}
           episodio={episodioFicha}
           equipa={equipas.find((eq) => eq.id === episodioFicha.equipaId)}
           perfilAtivo={perfilAtivo}
@@ -694,7 +694,7 @@ export function CamasCapacidadeView({
 
       {episodioAlta && altaPedida && (
         <RegistarAltaDialogo
-          key={episodioAlta.id}
+          key={`alta-${episodioAlta.id}`}
           episodio={episodioAlta}
           tipoInicial={altaPedida.tipo}
           onFechar={() => setAltaPedida(null)}

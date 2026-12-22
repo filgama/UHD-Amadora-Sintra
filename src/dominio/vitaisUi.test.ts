@@ -44,3 +44,10 @@ test('quandoMedido: hora de Lisboa, com a data quando não é de hoje', () => {
   assert.equal(quandoMedido({ ...sv, medidoEm: '2026-07-09T08:05:00Z' }, agora), '09/07 às 09:05');
   assert.equal(quandoMedido(sv, agora), '08:12');
 });
+
+test('a temperatura aceita vírgula ou ponto; outros formatos são recusados', () => {
+  const base = { pas: '120', pad: '70', fc: '80', spo2: '97' };
+  assert.equal(lerVitais({ ...base, temp: '36,6' }).valores?.temp, 36.6);
+  assert.equal(lerVitais({ ...base, temp: '36.6' }).valores?.temp, 36.6);
+  for (const temp of ['3.6e1', '36,6,1', '0x25', '36 6']) assert.equal(lerVitais({ ...base, temp }).valores, null, temp);
+});

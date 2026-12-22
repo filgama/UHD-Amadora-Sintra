@@ -763,7 +763,7 @@ export function CriteriosPoliticaView({
               ))}
             </ul>
 
-            <form onSubmit={handleAdicionarDiagnostico} className="flex items-center gap-2 pt-1">
+            <form onSubmit={handleAdicionarDiagnostico} className="flex flex-wrap items-center gap-2 pt-1">
               <input
                 type="text"
                 disabled={!podeEditar}
@@ -780,7 +780,7 @@ export function CriteriosPoliticaView({
                 onChange={(e) => setNovoNomeICD(e.target.value)}
                 placeholder="Nome do diagnóstico"
                 aria-label="Nome do diagnóstico"
-                className="eds-input flex-1 px-2.5 py-2 text-xs"
+                className="eds-input flex-1 min-w-0 max-sm:basis-40 px-2.5 py-2 text-xs"
               />
               <EdsButton type="submit" variant="secondary" size="sm" disabled={!podeEditar}>
                 Adicionar

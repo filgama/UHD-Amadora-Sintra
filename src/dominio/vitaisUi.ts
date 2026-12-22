@@ -24,8 +24,9 @@ export function lerVitais(campos: CamposVitais): LeituraVitais {
   const errados: string[] = [];
   for (const campo of CAMPOS) {
     const { nome, min, max } = LIMITES_VITAIS[campo];
-    const texto = String(campos[campo]).trim();
-    const valor = Number(texto);
+    // Em português escreve-se «36,6»; o ponto também serve.
+    const texto = String(campos[campo]).trim().replace(',', '.');
+    const valor = /^\d+(\.\d+)?$/.test(texto) ? Number(texto) : NaN;
     if (texto === '') vazios.push(nome);
     else if (!(valor >= min && valor <= max)) errados.push(`${nome} (${min} a ${max})`);
     // Só a temperatura tem casas decimais na base de dados.

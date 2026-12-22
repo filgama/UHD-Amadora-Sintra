@@ -52,7 +52,8 @@ import { CAPACIDADE_MAX_CAMAS } from '../shared/constantes';
 import type { EntradaRegistarAlta } from './dominio/comandos/alta';
 import type { ResumoSincronizacao } from './dominio/comandos/terreno';
 import type { ResumoOtimizacao } from './dominio/comandos/rotas';
-import { alterarRascunhos, type RascunhosVisita } from './dominio/visitaAtiva';
+import { equipaPorContactar } from './dominio/internados';
+import { alterarRascunhos, doentesPorGravar, type RascunhosVisita } from './dominio/visitaAtiva';
 import { podeAcederBackofficeIT } from './engine/policyPermissions';
 import {
   avaliarDecisaoSincronizacaoHibrida,
@@ -303,6 +304,8 @@ function AreaAutenticada({
   /** Por gravar no Modo Terreno: mantêm-se ao mudar de doente ou de ecrã, até ao fim da sessão. */
   const [rascunhosVisita, setRascunhosVisita] = useState<RascunhosVisita>({});
   const rascunhosMonitorizacaoRef = useRef(new Map<string, RascunhoMonitorizacaoVisita>());
+  /** Muda a cada limpeza do dispositivo, para os formulários abertos começarem de novo. */
+  const [limpezas, setLimpezas] = useState(0);
   /** Ecrã a que se volta ao sair do Modo Terreno. */
   const ecraAnteriorRef = useRef<ActiveTab>('camas');
   if (activeTab !== 'terreno') ecraAnteriorRef.current = activeTab;
@@ -589,11 +592,6 @@ function AreaAutenticada({
     [recusadosOffline, state.episodios]
   );
 
-  const eventosOfflinePendentes = useMemo(
-    () => state.eventosLog.filter((e) => !e.sincronizado),
-    [state.eventosLog]
-  );
-
   const conflitosAbertosCount = useMemo(
     () => state.conflitos.filter((c) => !c.resolvido).length,
     [state.conflitos]
@@ -715,6 +713,13 @@ function AreaAutenticada({
   };
 
   const handleTerminarSessao = async () => {
+    const porGravar = doentesPorGravar(rascunhosVisita, rascunhosMonitorizacaoRef.current);
+    if (
+      porGravar > 0 &&
+      !window.confirm(`Há texto ou valores por gravar no Modo Terreno (${porGravar} doente(s)). Se sair, perdem-se. Sair?`)
+    ) {
+      return;
+    }
     const pendentes = pendentesRef.current;
     pendentesRef.current = [];
     pendentes.forEach((p) => p.concluir(null));
@@ -930,12 +935,13 @@ function AreaAutenticada({
 
   const handleRegistarAdministracao = async (
     episodioId: string,
-    nota: string
+    nota: string,
+    versaoPrescricao: number
   ): Promise<ResultadoEnvio> => {
     const ep = episodioPorId(episodioId);
     if (!ep) return 'falhou';
     // Só com MODO_DEMO: fora da rede HFF simula a versão em cache da prescrição (demonstração de conflitos).
-    const versaoBase = versaoBasePrescricaoTerreno(ep.prescricao.versao, estadoRedeTerreno, sessaoAD.modoDemo === true);
+    const versaoBase = versaoBasePrescricaoTerreno(versaoPrescricao, estadoRedeTerreno, sessaoAD.modoDemo === true);
     return comandoTerreno('registarAdministracao', { ...contextoTerreno(ep, versaoBase), episodioId, nota });
   };
 
@@ -1020,14 +1026,14 @@ function AreaAutenticada({
       avaliarDecisaoSincronizacaoHibrida({
         estadoRede: estadoRedeTerreno,
         coordsDispositivo,
-        pendentesCount: eventosOfflinePendentes.length,
+        pendentesCount: filaOfflineCount,
         sessaoBloqueada: estadoBloqueio === 'bloqueada',
         config: state.configuracaoIT,
       }),
     [
       estadoRedeTerreno,
       coordsDispositivo,
-      eventosOfflinePendentes.length,
+      filaOfflineCount,
       estadoBloqueio,
       state.configuracaoIT,
     ]
@@ -1068,9 +1074,10 @@ function AreaAutenticada({
     // A limpeza RGPD esvazia também a fila offline e os recusados; o ecrã volta ao estado do servidor.
     const naFila = filaOffline?.tamanho() ?? 0;
     const recusados = filaOffline?.recusados().length ?? 0;
-    if (naFila + recusados > 0) {
+    const porGravar = doentesPorGravar(rascunhosVisita, rascunhosMonitorizacaoRef.current);
+    if (naFila + recusados + porGravar > 0) {
       const ok = window.confirm(
-        `Existem ${naFila} registo(s) por enviar e ${recusados} não aceite(s) pelo servidor neste dispositivo. A limpeza descarta-os definitivamente. Continuar?`
+        `Neste dispositivo há ${naFila} registo(s) por enviar, ${recusados} não aceite(s) pelo servidor e ${porGravar} doente(s) com texto ou valores por gravar. A limpeza apaga tudo definitivamente. Continuar?`
       );
       if (!ok) return;
     }
@@ -1080,11 +1087,18 @@ function AreaAutenticada({
     const concluidos = state.episodios.filter((e) => e.visitaConcluidaHoje).length;
     setRascunhosVisita({});
     rascunhosMonitorizacaoRef.current.clear();
+    setLimpezas((n) => n + 1);
     showToast(
       `Dados do turno limpos no dispositivo (${concluidos} visita(s) já concluídas)` +
         (naFila + recusados > 0 ? `; ${naFila} registo(s) por enviar e ${recusados} não aceite(s) descartados.` : '.')
     );
   };
+
+  /** Os mesmos avisos que abrem o ecrã Internados UHD. */
+  const avisosInternados =
+    conflitosAbertosCount +
+    pedidosNaoProgramadosPendentesCount +
+    state.episodios.filter((e) => e.estado !== 'alta_concluida' && equipaPorContactar(e, new Date())).length;
 
   const navClinica: {
     id: ActiveTab;
@@ -1098,10 +1112,7 @@ function AreaAutenticada({
       label: 'Internados UHD',
       shortLabel: 'Internados',
       icon: BedDouble,
-      count:
-        conflitosAbertosCount + pedidosNaoProgramadosPendentesCount > 0
-          ? conflitosAbertosCount + pedidosNaoProgramadosPendentesCount
-          : undefined,
+      count: avisosInternados > 0 ? avisosInternados : undefined,
     },
     { id: 'radar', label: 'Radar SU', shortLabel: 'Radar', icon: Activity, count: pendentesSUCount },
     { id: 'mapa', label: 'Mapa & Rotas', shortLabel: 'Mapa', icon: MapIcon },
@@ -1111,7 +1122,7 @@ function AreaAutenticada({
       label: 'Modo Terreno',
       shortLabel: 'Terreno',
       icon: Smartphone,
-      count: eventosOfflinePendentes.length > 0 ? eventosOfflinePendentes.length : undefined,
+      count: filaOfflineCount > 0 ? filaOfflineCount : undefined,
     },
   ];
 
@@ -1479,7 +1490,7 @@ function AreaAutenticada({
           {/* Main Workspace Canvas */}
           <div className="flex-1 min-w-0 flex flex-col pb-20 lg:pb-0">
             {/* Avisos: sempre à vista, também por cima da ficha do doente. */}
-            {notificacao && (
+            {notificacao && !isSessaoBloqueada && (
               <div className="fixed z-[60] top-14 inset-x-3 sm:left-auto sm:right-6 sm:w-[26rem] shadow-[var(--eds-level-04)] rounded-[var(--eds-shape-large)]">
                 <EdsSystemNotification severity={notificacao.tipo} onDismiss={() => setNotificacao(null)}>
                   {notificacao.texto}
@@ -1573,13 +1584,13 @@ function AreaAutenticada({
 
           {activeTab === 'terreno' && (
             <ModoTerrenoView
+              key={limpezas}
               perfilAtivo={perfilAtivo}
               fatorTransito={fatorTransito}
               equipas={state.equipas}
               episodios={state.episodios}
               equipamentos={state.equipamentos}
               monitorizacoes={state.monitorizacoes}
-              eventosOfflinePendentes={eventosOfflinePendentes}
               filaOfflineCount={filaOfflineCount}
               recusadosOffline={recusadosDescritos}
               onDispensarRecusado={(id) => {

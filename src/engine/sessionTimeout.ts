@@ -65,7 +65,7 @@ export function resolverPoliticaTimeoutAtiva(
     avisoSegundos,
     metodoDesbloqueio: 'ad_reauth',
     motivoInatividade: 'inatividade_clinica',
-    contextoLabel: 'Command Center Clínico',
+    contextoLabel: 'Aplicação clínica',
   };
 }
 
@@ -128,7 +128,7 @@ export function validarPoliticaTimeoutIT(
     config.timeoutClinicoMinutos < clinicoMin.min ||
     config.timeoutClinicoMinutos > clinicoMin.max
   ) {
-    return `O timeout do Command Center Clínico deve situar-se entre ${clinicoMin.min} e ${clinicoMin.max} minutos.`;
+    return `O tempo de inatividade da aplicação clínica deve situar-se entre ${clinicoMin.min} e ${clinicoMin.max} minutos.`;
   }
 
   if (

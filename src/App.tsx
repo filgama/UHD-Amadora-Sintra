@@ -806,7 +806,9 @@ function AreaAutenticada({
   const comandoComRecusa = async (
     nome: string,
     entrada: unknown,
-    idComando = gerarIdComando()
+    idComando = gerarIdComando(),
+    /** Confirma no estado devolvido que o efeito existe (um reenvio pode receber a resposta antiga). */
+    verificar?: (estado: ResultadoComando<unknown>['estado']) => string | null
   ): Promise<string | null> => {
     let motivo = 'O registo não foi aceite.';
     const r = await enviarComando({
@@ -817,11 +819,15 @@ function AreaAutenticada({
         motivo = mensagem;
       },
     });
-    return r ? null : motivo;
+    return r ? (verificar?.(r.estado) ?? null) : motivo;
   };
 
   const handleRegistarAlta = (entrada: EntradaRegistarAlta, idComando: string) =>
-    comandoComRecusa('registarAlta', entrada, idComando);
+    comandoComRecusa('registarAlta', entrada, idComando, (estado) =>
+      estado.episodios.find((e) => e.id === entrada.episodioId)?.estado === 'alta_concluida'
+        ? null
+        : 'Esta alta foi entretanto anulada. Feche a janela e, se for o caso, registe-a de novo.'
+    );
   const handleAnularAlta = (episodioId: string) => comandoComRecusa('anularAlta', { episodioId });
 
   const handleAlterarPrescricaoServidor = (episodioId: string) =>

@@ -79,6 +79,8 @@ export function RegistarAltaDialogo({ episodio, tipoInicial, onFechar, onRegista
       const ativo = document.activeElement;
       // Foco noutra camada (ex.: ecrã de sessão bloqueada): não é connosco.
       if (!janela || (ativo !== document.body && !janela.contains(ativo))) return;
+      // Sessão bloqueada (a app fica `inert`) ou aviso de inatividade por cima: o teclado é dessa camada.
+      if (janela.closest('[inert]') || document.querySelector('[role="alertdialog"]')) return;
       if (e.key === 'Escape') {
         fecharRef.current();
         return;

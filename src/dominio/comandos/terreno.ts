@@ -205,7 +205,8 @@ export const registarSinaisVitais: DefinicaoComando<EntradaSinaisVitais> = {
   executar(estado, entrada, ctx) {
     const d = instante(entrada, ctx);
     const ep = episodioDe(estado, entrada.episodioId);
-    const { vitais } = entrada;
+    // A hora da medição é a do clique, mesmo que o registo só chegue mais tarde (fila offline).
+    const vitais = { ...entrada.vitais, medidoEm: d.toISOString() };
     const cls = classificarSinaisVitais(vitais);
     const reavHora = horaHHMM(new Date(d.getTime() + 60 * 60_000));
     const ev = novoEvento(

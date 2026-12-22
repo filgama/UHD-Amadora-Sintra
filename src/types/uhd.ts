@@ -62,6 +62,8 @@ export interface SinaisVitais {
   lactato?: number; // mmol/L
   pcr?: number; // mg/dL
   registadoEm: string;
+  /** Instante ISO da medição; só existe nas leituras registadas na app com hora própria. */
+  medidoEm?: string;
 }
 
 export interface RegraAvaliada {

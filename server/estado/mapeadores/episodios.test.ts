@@ -216,6 +216,27 @@ test('episodios: campos de rota vêm da visita do dia; outro dia não vê a visi
   }
 });
 
+test('episodios: medidoEm grava em medido_em, só é carregado quando existe e conta como nova leitura', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await prepararEquipas(bd.db);
+    await gravarEpisodio(bd.db, undefined, SEED_EPISODIOS_UHD[0], ctx);
+    const v1 = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    assert.ok(!('medidoEm' in v1.sinaisVitaisAtuais));
+    const medidos = { ...v1.sinaisVitaisAtuais, medidoEm: '2026-12-11T00:00:00.000Z' };
+    await gravarEpisodio(bd.db, v1, { ...v1, sinaisVitaisAtuais: medidos }, ctx);
+    const v2 = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    assert.deepEqual(v2.sinaisVitaisAtuais, medidos);
+    const r = await bd.pool.query('select medido_em, registado_em from sinais_vitais order by ordem_insercao');
+    assert.equal(r.rows.length, 2);
+    assert.equal(r.rows[0].medido_em, null);
+    assert.equal(r.rows[1].medido_em.toISOString(), '2026-12-11T00:00:00.000Z');
+    assert.equal(r.rows[1].registado_em.toISOString(), AGORA_TESTE.toISOString());
+  } finally {
+    await bd.terminar();
+  }
+});
+
 test('episodios: sinais vitais são histórico por episódio', async () => {
   const bd = await criarBaseTeste();
   try {

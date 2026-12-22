@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import type { RegistoSinais } from '../../shared/sinaisVitais';
 import { auditoriaAcessos, episodiosUhd, sinaisVitais } from '../db/esquema';
 import { iniciarServidorTeste, type ServidorTeste } from './testeApp';
@@ -38,7 +39,7 @@ describe('GET /api/episodios/:id/sinais-vitais', () => {
 
   before(async () => {
     s = await iniciarServidorTeste();
-    const eps = await s.base.db.select({ id: episodiosUhd.id, doenteId: episodiosUhd.doenteId }).from(episodiosUhd).limit(3);
+    const eps = await s.base.db.select({ id: episodiosUhd.id, doenteId: episodiosUhd.doenteId }).from(episodiosUhd).where(ne(episodiosUhd.estado, 'alta_concluida')).limit(3);
     [episodio, outro, vazio] = eps as [typeof episodio, typeof episodio, typeof episodio];
     for (const e of eps) await s.base.db.delete(sinaisVitais).where(eq(sinaisVitais.episodioId, e.id));
   });
@@ -107,5 +108,59 @@ describe('GET /api/episodios/:id/sinais-vitais', () => {
     assert.equal(registos.length, 200);
     assert.equal(registos[0]!.registadoEm, new Date(INICIO + 5 * MINUTO).toISOString());
     assert.equal(registos[199]!.registadoEm, new Date(INICIO + 204 * MINUTO).toISOString());
+  });
+
+  it('medições feitas sem rede aparecem com a hora da medição, pela ordem em que foram feitas', async () => {
+    await s.base.db.delete(sinaisVitais).where(eq(sinaisVitais.episodioId, episodio.id));
+    const agora = Date.now();
+    const haHoras = (h: number) => new Date(agora - h * 60 * MINUTO).toISOString();
+    // O estado exige sinais vitais em todos os episódios (as linhas foram apagadas no `before`).
+    await s.base.db.insert(sinaisVitais).values([linha(outro, 0, 99), linha(vazio, 0, 99)]);
+    // Linha antiga, sem medido_em: usa registado_em.
+    await s.base.db.insert(sinaisVitais).values({ ...linha(episodio, 0, 70), registadoEm: new Date(haHoras(10)) });
+    await entrar('30914');
+    const enviar = async (registadoEm: string, fc: number) => {
+      const r = await s.pedir('/api/comandos/registarSinaisVitais', {
+        method: 'POST',
+        json: {
+          idComando: randomUUID(),
+          entrada: {
+            registadoEm,
+            estadoRede: 'offline',
+            modoAviao: true,
+            episodioId: episodio.id,
+            vitais: { pas: 120, pad: 70, fc, spo2: 97, temp: 36.5, registadoEm: 'x' },
+          },
+        },
+      });
+      assert.equal(r.status, 200, await r.clone().text());
+    };
+    await enviar(haHoras(9), 80);
+    await enviar(haHoras(8), 81);
+    // Chega por último, mas foi medida antes das outras duas e depois da linha antiga.
+    await enviar(haHoras(9.5), 79);
+    const r = await s.pedir(caminho(episodio.id));
+    const { registos } = (await r.json()) as { registos: RegistoSinais[] };
+    assert.deepEqual(
+      registos.map((x) => [x.fc, x.registadoEm]),
+      [
+        [70, haHoras(10)],
+        [79, haHoras(9.5)],
+        [80, haHoras(9)],
+        [81, haHoras(8)],
+      ],
+    );
+  });
+
+  it('o corte dos 200 é feito pela hora da medição', async () => {
+    await s.base.db.delete(sinaisVitais).where(eq(sinaisVitais.episodioId, episodio.id));
+    // Gravada por último (registado_em mais recente), mas é a medição mais antiga.
+    await s.base.db.insert(sinaisVitais).values(Array.from({ length: 200 }, (_, i) => linha(episodio, i + 1, 80)));
+    await s.base.db.insert(sinaisVitais).values({ ...linha(episodio, 500, 60), medidoEm: new Date(INICIO) });
+    await entrar('41820');
+    const r = await s.pedir(caminho(episodio.id));
+    const { registos } = (await r.json()) as { registos: RegistoSinais[] };
+    assert.equal(registos.length, 200);
+    assert.ok(registos.every((x) => x.fc === 80));
   });
 });

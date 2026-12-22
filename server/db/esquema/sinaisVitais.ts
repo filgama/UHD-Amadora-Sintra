@@ -7,8 +7,9 @@ import { episodiosUhd } from './episodios';
 
 /**
  * Histórico (só acrescenta). `registado_em_rotulo` é o texto do domínio (ex. "08:12", "Hoje 09:30");
- * `registado_em` é o instante de gravação, usado para ordenar. Os sinais atuais são a última linha
- * (por `registado_em`, `ordem_insercao`) do candidato ou do episódio.
+ * `registado_em` é o instante de gravação e `medido_em` o da medição, quando é conhecido (o histórico
+ * mostra `coalesce(medido_em, registado_em)`). Os sinais atuais são a última linha gravada (por
+ * `registado_em`, `ordem_insercao`) do candidato ou do episódio.
  */
 export const sinaisVitais = pgTable(
   'sinais_vitais',
@@ -29,6 +30,7 @@ export const sinaisVitais = pgTable(
     pcr: doublePrecision('pcr'),
     registadoEmRotulo: text('registado_em_rotulo').notNull(),
     registadoEm: timestamp('registado_em', { withTimezone: true }).notNull().defaultNow(),
+    medidoEm: timestamp('medido_em', { withTimezone: true }),
   },
   (t) => [
     check('sinais_vitais_pas', sql`${t.pas} between 40 and 300`),

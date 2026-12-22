@@ -1,4 +1,4 @@
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { RegistoSinais } from '../../shared/sinaisVitais';
@@ -30,12 +30,15 @@ export function rotasSinaisVitais(db: Db): Router {
               .select()
               .from(sinaisVitais)
               .where(eq(sinaisVitais.episodioId, id.data))
-              .orderBy(desc(sinaisVitais.registadoEm), desc(sinaisVitais.ordemInsercao))
+              .orderBy(
+                desc(sql`coalesce(${sinaisVitais.medidoEm}, ${sinaisVitais.registadoEm})`),
+                desc(sinaisVitais.ordemInsercao),
+              )
               .limit(LIMITE);
             await registarAcesso(tx, { utilizadorId: req.perfil!.id, acao: 'leitura_sinais_vitais', entidade: 'episodio', entidadeId: id.data, ip: req.ip });
             return linhas.reverse().map(
               (l): RegistoSinais => ({
-                registadoEm: l.registadoEm.toISOString(),
+                registadoEm: (l.medidoEm ?? l.registadoEm).toISOString(),
                 pas: l.pas,
                 pad: l.pad,
                 fc: l.fc,

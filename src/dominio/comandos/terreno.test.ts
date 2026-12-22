@@ -60,6 +60,13 @@ test('registarSinaisVitais: crítico gera alerta clínico', () => {
   assert.equal(r.estado.eventosLog[0].tipo, 'sinais_vitais');
 });
 
+test('registarSinaisVitais: medidoEm é o instante da medição (não o do envio nem o do cliente)', () => {
+  const s = construirEstadoSeed();
+  const vitais = { pas: 120, pad: 70, fc: 80, spo2: 97, temp: 36.8, registadoEm: '00:00', medidoEm: '2000-01-01T00:00:00.000Z' };
+  const r = registarSinaisVitais.executar(s, parse(registarSinaisVitais, { ...base, registadoEm: '2026-12-11T00:00:00+00:00', episodioId: 'ep-3', vitais }), ctx);
+  assert.equal(ep(r.estado, 'ep-3').sinaisVitaisAtuais.medidoEm, '2026-12-11T00:00:00.000Z');
+});
+
 test('comandos de terreno recusam um episódio com alta concluída', () => {
   const s = construirEstadoSeed();
   s.episodios = s.episodios.map((e) => (e.id === 'ep-3' ? { ...e, estado: 'alta_concluida' as const } : e));

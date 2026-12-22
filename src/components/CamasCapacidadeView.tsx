@@ -130,19 +130,23 @@ export function CamasCapacidadeView({
   const pedidosPendentes = pedidosNaoProgramados.filter((p) => p.estado === 'pendente');
   const equipasAtivas = equipas.filter((e) => e.ativa);
 
-  // Um doente com alta sai da lista, e a sua janela fecha-se.
+  // Procura em todos os episódios: se um colega registar a alta, a janela fica aberta e o rascunho não se perde.
   const episodioModal = useMemo(
-    () => (episodioModalId ? episodiosAtivos.find((e) => e.id === episodioModalId) ?? null : null),
-    [episodioModalId, episodiosAtivos]
+    () => (episodioModalId ? episodios.find((e) => e.id === episodioModalId) ?? null : null),
+    [episodioModalId, episodios]
   );
-  useEffect(() => {
-    // Limpa a escolha, para a janela não reaparecer se a alta for anulada.
-    if (episodioModalId && !episodioModal) setEpisodioModalId(null);
-  }, [episodioModalId, episodioModal]);
+  const modalTeveAlta = episodioModal?.estado === 'alta_concluida';
 
   // A janela de alta usa todos os episódios: se outro profissional der a alta, o texto escrito não se perde.
   const episodioAlta = altaPedida ? episodios.find((e) => e.id === altaPedida.episodioId) ?? null : null;
   const altasRecentes = altasAnulaveis(episodios, new Date());
+
+  /** A alta registada pelo próprio utilizador fecha a janela do doente. */
+  const registarAlta = async (entrada: EntradaRegistarAlta) => {
+    const recusa = await onRegistarAlta(entrada);
+    if (recusa === null) setEpisodioModalId((id) => (id === entrada.episodioId ? null : id));
+    return recusa;
+  };
 
   const confirmarAnulacao = async (episodioId: string) => {
     setAnulacao({ episodioId, aEnviar: true });
@@ -727,7 +731,7 @@ export function CamasCapacidadeView({
           episodio={episodioAlta}
           tipoInicial={altaPedida.tipo}
           onFechar={() => setAltaPedida(null)}
-          onRegistar={onRegistarAlta}
+          onRegistar={registarAlta}
         />
       )}
 
@@ -794,6 +798,7 @@ export function CamasCapacidadeView({
               <EdsButton
                 variant="ghost"
                 size="sm"
+                disabled={modalTeveAlta}
                 onClick={() => {
                   const targetId = episodioModal.id;
                   setEpisodioModalId(null);
@@ -805,8 +810,18 @@ export function CamasCapacidadeView({
             </div>
 
             <div className="p-5 overflow-y-auto flex-1 bg-[var(--eds-background-fill-01)]">
+              {modalTeveAlta && (
+                <EdsSystemNotification severity="warning" className="mb-4">
+                  <span className="text-xs">
+                    Este doente já teve alta. O que escreveu não pode ser gravado aqui; copie o texto antes de
+                    fechar.
+                  </span>
+                </EdsSystemNotification>
+              )}
               {abaModal === 'novo' ? (
                 <MonitorizacaoVisitaForm
+                  key={episodioModal.id}
+                  bloqueado={modalTeveAlta}
                   contexto="camas_virtuais"
                   episodio={episodioModal}
                   perfilAtivo={perfilAtivo}

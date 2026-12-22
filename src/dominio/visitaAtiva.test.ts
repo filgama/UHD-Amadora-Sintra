@@ -53,15 +53,15 @@ test('abertura sem escolha, ou com um doente que entretanto teve alta: primeira 
   assert.deepEqual(escolhaInicial([], 'eq-a', 'c'), { equipaId: 'eq-a', visitaId: '' });
 });
 
-test('o rascunho de um doente começa com os seus sinais e sem nada escrito', () => {
+test('o rascunho de um doente começa vazio, sem os sinais da última leitura', () => {
   const sinais = { pas: 101, pad: 61, fc: 91, spo2: 93, temp: 37.4, registadoEm: '08:00' };
   assert.deepEqual(rascunhoVisita(ep('a', 'eq-a', 1, { sinaisVitaisAtuais: sinais })), {
     episodioId: 'a',
-    pas: '101',
-    pad: '61',
-    fc: '91',
-    spo2: '93',
-    temp: '37.4',
+    pas: '',
+    pad: '',
+    fc: '',
+    spo2: '',
+    temp: '',
     notaEvolucao: '',
     decisaoEquipAlta: '',
     feedback: null,

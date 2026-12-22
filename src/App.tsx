@@ -1661,12 +1661,12 @@ function AreaAutenticada({
           {activeTab === 'gestao' && (
             <GestaoImpactoView
               episodios={state.episodios}
-              candidatos={state.candidatos}
+              avaliacoes={state.avaliacoesUHD}
               recusas={state.recusas}
               monitorizacoes={state.monitorizacoes}
               pedidosNaoProgramados={state.pedidosNaoProgramados}
               kmPoupadosHoje={state.kmPoupadosHoje}
-              politicaAtiva={state.politicaElegibilidade}
+              capacidade={CAPACIDADE_MAX_CAMAS}
             />
           )}
 

@@ -8,8 +8,8 @@ import { avaliarCandidatoDGS, POLITICA_DGS_BASE } from '../../engine/dgsRules';
 import { PERFIS_PILOTO } from '../../engine/policyPermissions';
 import type { CandidatoSU, RascunhoAvaliacaoUHD } from '../../types/uhd';
 import { COMANDOS } from './index';
-import { ctxTeste } from './testeUtil';
-import { horaHHMM } from './tempo';
+import { AGORA_COMANDOS_TESTE, ctxTeste } from './testeUtil';
+import { dataHoraLisboa, horaHHMM } from './tempo';
 import {
   atualizarCandidato,
   confirmarPinCandidato,
@@ -18,7 +18,6 @@ import {
   submeterAvaliacaoUHD,
 } from './triagem';
 
-const hora = horaHHMM(ctxTeste('medico_uhd').agora);
 
 function rascunhoBase(c: CandidatoSU, over: Partial<RascunhoAvaliacaoUHD> = {}): RascunhoAvaliacaoUHD {
   const base = gerarRascunhoAvaliacaoUHD({
@@ -86,7 +85,7 @@ test('simularRegressoSU: primeiro episodio ativo -> alerta_su; sem alvo -> mensa
   const ep = r.estado.episodios.find((x) => x.id === alvo.id)!;
   assert.equal(ep.estado, 'alerta_su');
   assert.equal(ep.riscoPrioridade, 1);
-  assert.equal(ep.alertaSuDetalhe, `Registado às ${hora} — visita cancelada automaticamente.`);
+  assert.equal(ep.alertaSuDetalhe, `Registado às ${horaHHMM(AGORA_COMANDOS_TESTE)} — visita cancelada automaticamente.`);
   assert.match(r.mensagem!, /ADT\^A04/);
   assert.match(r.mensagem!, /a caminho do hospital/);
   assert.doesNotMatch(r.mensagem!, /regresso ao SU/);
@@ -136,7 +135,7 @@ test('confirmarPinCandidato: igual ao handler do App', () => {
     ),
   };
   assert.deepEqual(r.estado, esperado);
-  assert.equal(r.mensagem, 'Pin ajustado manualmente no mapa. Morada desbloqueada para admissão e rota.');
+  assert.equal(r.mensagem, 'Localização confirmada no mapa.');
 });
 
 test('submeterAvaliacaoUHD: admissão cria episódio (replay das transições do App)', () => {
@@ -155,7 +154,7 @@ test('submeterAvaliacaoUHD: admissão cria episódio (replay das transições do
   assert.equal(ep.riscoPrioridade, 3);
   assert.equal(ep.diaInternamento, 1);
   assert.equal(ep.equipaId, e.equipas.find((q) => q.ativa)!.id);
-  assert.equal(ep.prescricao.atualizadoEm, `Hoje ${hora}`);
+  assert.equal(ep.prescricao.atualizadoEm, dataHoraLisboa(AGORA_COMANDOS_TESTE));
   assert.equal(ep.prescricao.atualizadoPor, ctx.perfil.nome);
   assert.equal(ep.fichaSobrevivencia.andarElevador, '12 2º Esq');
   assert.equal(ep.moradaInternamento.texto, 'Rua Teste 12 2º Esq');
@@ -167,10 +166,10 @@ test('submeterAvaliacaoUHD: admissão cria episódio (replay das transições do
   const av = r.estado.avaliacoesUHD[0];
   assert.equal(r.estado.avaliacoesUHD.length, e.avaliacoesUHD.length + 1);
   assert.equal(av.episodioId, ep.id);
-  assert.equal(av.registadoEm, `Hoje ${hora}`);
+  assert.equal(av.registadoEm, dataHoraLisboa(AGORA_COMANDOS_TESTE));
   assert.equal(av.registadoPorNome, ctx.perfil.nome);
   assert.equal(r.estado.recusas.length, e.recusas.length);
-  assert.match(r.mensagem!, new RegExp(`^${c.nome} admitido em cama virtual UHD \\(${LABELS_TIPO_AVALIACAO_UHD[av.tipoAvaliacao]}`));
+  assert.match(r.mensagem!, new RegExp(`^${c.nome} admitido em Internados UHD \\(${LABELS_TIPO_AVALIACAO_UHD[av.tipoAvaliacao]}`));
   assert.equal(e.episodios.length, construirEstadoSeed().episodios.length); // entrada não mutada
 });
 
@@ -236,7 +235,7 @@ test('submeterAvaliacaoUHD: recusa cria RegistoRecusa', () => {
   assert.equal(rec.motivo, 'sem_vaga_uhd');
   assert.deepEqual(rec.motivos, ['sem_vaga_uhd', 'outros']);
   assert.equal(rec.outroMotivoTexto, 'detalhe');
-  assert.equal(rec.data, `Hoje ${hora}`);
+  assert.equal(rec.data, dataHoraLisboa(AGORA_COMANDOS_TESTE));
   assert.equal(rec.freguesia, c.moradaInternamento.freguesia);
   const cand = r.estado.candidatos.find((x) => x.id === c.id)!;
   assert.equal(cand.estadoTriagem, 'recusado');
@@ -261,4 +260,11 @@ test('permissões: clínicos sim, informática não (exceto demo)', () => {
     assert.equal(cmd.permitido(ctxTeste('enfermeiro_uhd').perfil, ctxTeste('enfermeiro_uhd')), true, cmd.nome);
     assert.equal(cmd.permitido(ctxTeste('informatica_it').perfil, ctxTeste('informatica_it')), false, cmd.nome);
   }
+});
+
+test('confirmarPinCandidato: candidato inexistente é recusado', () => {
+  assert.throws(
+    () => confirmarPinCandidato.executar(construirEstadoSeed(), { candidatoId: 'nope', coords: { lat: 38.7, lon: -9.2 } }, ctxTeste('medico_uhd')),
+    (e) => e instanceof ErroComando && e.codigo === 'nao_encontrado',
+  );
 });

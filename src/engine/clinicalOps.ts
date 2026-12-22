@@ -7,6 +7,7 @@ import type {
   EventoClinicoLog,
   ItemMala,
   MotivoRecusa,
+  RegistoAvaliacaoUHD,
   RegistoRecusa,
   SinaisVitais,
   TipoProcedimento,
@@ -122,7 +123,7 @@ export function classificarSinaisVitais(sv: SinaisVitais): {
     return {
       nivel: 'critico',
       motivos: criticos,
-      acaoRecomendada: 'Escalar imediatamente ao médico UHD no Command Center.',
+      acaoRecomendada: 'Contactar já o médico da UHD.',
     };
   }
   if (ligeiros.length > 0) {
@@ -130,7 +131,7 @@ export function classificarSinaisVitais(sv: SinaisVitais): {
       nivel: 'desvio_ligeiro',
       motivos: ligeiros,
       acaoRecomendada:
-        'Protocolo anti-fadiga de alertas: agendar reavaliação em 60 minutos antes de escalar.',
+        'Reavaliar em 60 minutos antes de contactar o médico.',
     };
   }
   return {
@@ -369,28 +370,16 @@ export function gerarCandidatoHL7(contador: number, agora: Date = new Date()): C
   };
 }
 
-// Executive Board KPIs ("Camas Libertadas no Hospital")
+/** Indicadores do ecrã Impacto & Gestão: só contas sobre registos, sem valores supostos. */
 export function calcularMetricasGestao(
   episodios: EpisodioUHD[],
-  candidatos: CandidatoSU[],
-  recusas: RegistoRecusa[],
-  kmPoupadosHoje: number
+  avaliacoes: Pick<RegistoAvaliacaoUHD, 'candidatoId' | 'admissaoUHD'>[],
+  recusas: RegistoRecusa[]
 ) {
   const episodiosAtivos = episodios.filter((e) => e.estado !== 'alta_concluida');
-  const diasCamaLibertadosMes =
-    episodiosAtivos.reduce((acc, ep) => acc + ep.diaInternamento, 0) + 148; // + histórico mês corrente do piloto
-
-  const totalTriados =
-    candidatos.filter((c) => c.estadoTriagem !== 'pendente').length +
-    episodios.length +
-    recusas.length;
-  const admitidosTotal =
-    candidatos.filter((c) => c.estadoTriagem === 'admitido').length + episodios.length;
-  const taxaConversaoPct =
-    totalTriados > 0 ? Math.round((admitidosTotal / totalTriados) * 100) : 0;
-
-  const custoDiaHospitalarEur = 415;
-  const poupancaEstimadaEur = diasCamaLibertadosMes * (custoDiaHospitalarEur - 168);
+  // Um doente avaliado várias vezes conta uma vez; basta ter sido admitido numa delas.
+  const avaliados = new Set(avaliacoes.map((a) => a.candidatoId));
+  const admitidos = new Set(avaliacoes.filter((a) => a.admissaoUHD === 'sim').map((a) => a.candidatoId));
 
   const motivosContagem = ORDEM_MOTIVOS_INCUMPRIMENTO_HFF.reduce(
     (acc, codigo) => {
@@ -409,12 +398,12 @@ export function calcularMetricasGestao(
   }
 
   return {
-    camasVirtuaisOcupadas: episodiosAtivos.length,
-    diasCamaLibertadosMes,
-    taxaConversaoPct,
-    kmPoupadosMes: Math.round(kmPoupadosHoje * 22 + 312),
-    horasViaturaPoupadasMes: Math.round((kmPoupadosHoje * 22 + 312) / 31),
-    poupancaEstimadaEur,
+    internados: episodiosAtivos.length,
+    diasInternamentoAtuais: episodiosAtivos.reduce((acc, ep) => acc + ep.diaInternamento, 0),
+    avaliados: avaliados.size,
+    admitidos: admitidos.size,
+    /** `null` sem avaliações: 0% diria que ninguém foi admitido. */
+    taxaConversaoPct: avaliados.size > 0 ? Math.round((admitidos.size / avaliados.size) * 100) : null,
     motivosContagem,
   };
 }

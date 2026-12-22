@@ -871,7 +871,7 @@ test('11 official HFF refusal reasons support legacy migration, multi-reason KPI
   assert.equal(normalizarMotivoRecusaLegado('recusa_doente_familia'), 'voluntariedade_nao_comprovada');
   assert.equal(normalizarMotivoRecusaLegado('sem_capacidade_uhd'), 'sem_vaga_uhd');
 
-  const kpis = calcularMetricasGestao(SEED_EPISODIOS_UHD, SEED_CANDIDATOS_SU, SEED_RECUSAS, 14.6);
+  const kpis = calcularMetricasGestao(SEED_EPISODIOS_UHD, [], SEED_RECUSAS);
   // rec-1 (criterios_sociais) + rec-2 (criterios_sociais + incapacidade_fisica_emocional) = 2 criterios_sociais & 1 incapacidade_fisica_emocional
   assert.equal(kpis.motivosContagem.criterios_sociais, 2);
   assert.equal(kpis.motivosContagem.incapacidade_fisica_emocional, 1);
@@ -911,11 +911,18 @@ test('11 official HFF refusal reasons support legacy migration, multi-reason KPI
 
 
 
-test('calcularMetricasGestao: dias de cama só somam episódios ativos (alta_concluida não altera)', () => {
-  const base = calcularMetricasGestao(SEED_EPISODIOS_UHD, SEED_CANDIDATOS_SU, SEED_RECUSAS, 14.6).diasCamaLibertadosMes;
+test('calcularMetricasGestao: só doentes internados, sem valores fixos somados', () => {
   const modelo = SEED_EPISODIOS_UHD[0]!;
-  const comAlta = [...SEED_EPISODIOS_UHD, { ...modelo, id: 'ep-alta-teste', estado: 'alta_concluida' as const, diaInternamento: 200 }];
-  assert.equal(calcularMetricasGestao(comAlta, SEED_CANDIDATOS_SU, SEED_RECUSAS, 14.6).diasCamaLibertadosMes, base);
-  const comAtivo = [...SEED_EPISODIOS_UHD, { ...modelo, id: 'ep-ativo-teste', estado: 'ativo' as const, diaInternamento: 7 }];
-  assert.equal(calcularMetricasGestao(comAtivo, SEED_CANDIDATOS_SU, SEED_RECUSAS, 14.6).diasCamaLibertadosMes, base + 7);
+  const ep = (id: string, diaInternamento: number, estado: 'ativo' | 'alta_concluida' = 'ativo') => ({ ...modelo, id, diaInternamento, estado });
+  const k = calcularMetricasGestao([ep('a', 3), ep('b', 7), ep('c', 200, 'alta_concluida')], [], []);
+  assert.equal(k.internados, 2);
+  assert.equal(k.diasInternamentoAtuais, 10);
+  assert.equal(calcularMetricasGestao([], [], []).diasInternamentoAtuais, 0);
+});
+
+test('calcularMetricasGestao: cada doente avaliado conta uma vez; sem avaliações não há percentagem', () => {
+  const av = (candidatoId: string, admissaoUHD: 'sim' | 'nao') => ({ candidatoId, admissaoUHD });
+  const k = calcularMetricasGestao([], [av('a', 'nao'), av('a', 'sim'), av('b', 'nao'), av('c', 'nao')], []);
+  assert.deepEqual([k.avaliados, k.admitidos, k.taxaConversaoPct], [3, 1, 33]);
+  assert.equal(calcularMetricasGestao([], [], []).taxaConversaoPct, null);
 });

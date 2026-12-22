@@ -6,7 +6,7 @@ import { gerarMalaEquipa } from '../../engine/clinicalOps';
 import { construirEstadoSeed } from '../estadoInicial';
 import { COMANDOS } from './index';
 import { AGORA_COMANDOS_TESTE, ctxTeste } from './testeUtil';
-import { horaHHMM } from './tempo';
+import { dataHoraLisboa, horaHHMM } from './tempo';
 import {
   avancarEstadoEquipamento,
   entregarAmostraLab,
@@ -93,10 +93,10 @@ test('reordenarParagem: fora dos limites -> invalido; episódio inexistente -> n
   assert.throws(() => reordenarParagem.entrada.parse({ episodioId: 'ep-1', direcao: 'left' }));
 });
 
-test('reordenarParagem: paragem já concluída/alerta SU não é reordenável (invalido)', () => {
+test('reordenarParagem: um doente com alta não é reordenável (conflito)', () => {
   const s = construirEstadoSeed();
   const alta: EstadoDominio = { ...s, episodios: s.episodios.map((e) => (e.id === 'ep-1' ? { ...e, estado: 'alta_concluida' } : e)) };
-  assert.equal(codigo(() => reordenarParagem.executar(alta, { episodioId: 'ep-1', direcao: 'up' }, ctx)), 'invalido');
+  assert.equal(codigo(() => reordenarParagem.executar(alta, { episodioId: 'ep-1', direcao: 'up' }, ctx)), 'conflito');
 });
 
 test('transferirDoenteEquipa: muda de equipa para o fim da rota de destino', () => {
@@ -106,7 +106,7 @@ test('transferirDoenteEquipa: muda de equipa para o fim da rota de destino', () 
   assert.equal(ep(r.estado, 'ep-1').equipaId, 'eq-b');
   assert.equal(ep(r.estado, 'ep-1').ordemNaRota, maxB + 1);
   assert.equal(ep(r.estado, 'ep-2').equipaId, 'eq-a');
-  assert.match(r.mensagem!, /^Doente transferido de viatura/);
+  assert.match(r.mensagem!, /^Doente mudado de equipa/);
 });
 
 test('transferirDoenteEquipa: equipa destino inexistente ou inativa, episódio inexistente', () => {
@@ -160,7 +160,7 @@ test('avancarEstadoEquipamento: percorre a máquina de estados e limpa o doente 
   const e1 = r1.estado.equipamentos.find((x) => x.id === 'eqp-1')!;
   assert.equal(e1.estado, 'recolhido');
   assert.equal(e1.episodioId, 'ep-2');
-  assert.equal(e1.ultimaAtualizacao, `Hoje ${HORA}`);
+  assert.equal(e1.ultimaAtualizacao, dataHoraLisboa(AGORA_COMANDOS_TESTE));
   assert.deepEqual(r1.estado.equipamentos.map((x) => x.id), s.equipamentos.map((x) => x.id));
   const r2 = avancarEstadoEquipamento.executar(r1.estado, { equipamentoId: 'eqp-1' }, ctx);
   assert.equal(r2.estado.equipamentos.find((x) => x.id === 'eqp-1')!.estado, 'higienizacao_qa');
@@ -175,4 +175,13 @@ test('avancarEstadoEquipamento: já pronto -> invalido; inexistente -> nao_encon
   const s = construirEstadoSeed();
   assert.equal(codigo(() => avancarEstadoEquipamento.executar(s, { equipamentoId: 'eqp-5' }, ctx)), 'invalido');
   assert.equal(codigo(() => avancarEstadoEquipamento.executar(s, { equipamentoId: 'nope' }, ctx)), 'nao_encontrado');
+});
+
+test('mudar de equipa, reordenar e confirmar segurança recusam um doente com alta', () => {
+  const s = construirEstadoSeed();
+  s.episodios = s.episodios.map((e) => (e.id === 'ep-3' ? { ...e, estado: 'alta_concluida' as const } : e));
+  const conflito = (e: unknown) => e instanceof ErroComando && e.codigo === 'conflito';
+  assert.throws(() => transferirDoenteEquipa.executar(s, { episodioId: 'ep-3', novaEquipaId: 'eq-a' }, ctx), conflito);
+  assert.throws(() => reordenarParagem.executar(s, { episodioId: 'ep-3', direcao: 'up' }, ctx), conflito);
+  assert.throws(() => resolverLoneWorker.executar(s, { episodioId: 'ep-3' }, ctx), conflito);
 });

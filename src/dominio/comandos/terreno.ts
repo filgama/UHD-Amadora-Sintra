@@ -5,6 +5,7 @@ import {
   type DefinicaoComando,
   type EstadoDominio,
 } from '../../../shared/estado';
+import { dataLisboa } from '../../../shared/datas';
 import { esquemaDadosMonitorizacao } from '../../../shared/esquemaFormularios';
 import { classificarSinaisVitais, sincronizarEventosOffline } from '../../engine/clinicalOps';
 import { avaliarEscalonamentoP2P4, MAX_OBSERVACOES_MONITORIZACAO } from '../../engine/visitMonitoring';
@@ -16,13 +17,17 @@ import type {
   RegistoMonitorizacaoVisita,
   SinaisVitais,
 } from '../../types/uhd';
+import { episodioInternado } from './episodio';
 import { permitirClinico } from './permissoes';
-import { horaHHMM } from './tempo';
+import { LIMITES_VITAIS } from '../vitaisUi';
+import { dataHoraLisboa, horaHHMM } from './tempo';
 import { novoId } from '../id';
 import { criarNota } from '../notas';
 
 /** Fator de trânsito por omissão (o mesmo valor inicial do App). */
 const FATOR_TRANSITO = 1.1;
+/** O risco com que um doente é admitido; volta a este valor quando os sinais normalizam. */
+const RISCO_BASE = 3;
 const MARGEM_FUTURO_MS = 5 * 60_000;
 const LIMITE_PASSADO_MS = 72 * 3600_000;
 const id100 = z.string().min(1).max(100);
@@ -59,13 +64,8 @@ function instante(entrada: BaseTerreno, ctx: ContextoComando): Date {
   return d;
 }
 
-function episodioDe(estado: EstadoDominio, id: string): EpisodioUHD {
-  const ep = estado.episodios.find((e) => e.id === id);
-  if (!ep) throw new ErroComando('nao_encontrado', `Episódio ${id.slice(0, 100)} não encontrado.`);
-  // Um episódio fechado não volta a ser alterado: gravá-lo reabria-o e apagava `data_alta`.
-  if (ep.estado === 'alta_concluida') throw new ErroComando('conflito', 'Este episódio já teve alta.');
-  return ep;
-}
+/** Um registo de outro dia (enviado tarde) fica no histórico, mas não altera a visita de hoje. */
+const doProprioDia = (d: Date, ctx: ContextoComando) => dataLisboa(d) === dataLisboa(ctx.agora);
 
 function validarBase(ep: EpisodioUHD, entrada: BaseTerreno): number {
   const base = entrada.basePrescricaoVersao ?? ep.prescricao.versao;
@@ -141,7 +141,8 @@ const schema = <I>(s: z.ZodType) => s as unknown as z.ZodType<I>;
 export interface EntradaCheckIn extends BaseTerreno {
   episodioId: string;
   modo: 'gps_geofence' | 'manual_override';
-  distanciaMetros: number;
+  /** Ausente quando o dispositivo não deu a localização. */
+  distanciaMetros?: number;
 }
 export const registarCheckIn: DefinicaoComando<EntradaCheckIn> = {
   nome: 'registarCheckIn',
@@ -150,14 +151,16 @@ export const registarCheckIn: DefinicaoComando<EntradaCheckIn> = {
       ...baseTerreno,
       episodioId: id100,
       modo: z.enum(['gps_geofence', 'manual_override']),
-      distanciaMetros: z.number().finite().min(0),
+      distanciaMetros: z.number().finite().min(0).optional(),
+    }).refine((v) => v.modo === 'manual_override' || v.distanciaMetros !== undefined, {
+      message: 'A chegada por GPS precisa da distância ao domicílio.',
     }),
   ),
   tipo: 'intencao',
   permitido,
   executar(estado, entrada, ctx) {
     const d = instante(entrada, ctx);
-    const ep = episodioDe(estado, entrada.episodioId);
+    const ep = episodioInternado(estado, entrada.episodioId);
     const { modo, distanciaMetros } = entrada;
     const ev = novoEvento(
       estado,
@@ -166,15 +169,20 @@ export const registarCheckIn: DefinicaoComando<EntradaCheckIn> = {
       d,
       'check_in',
       modo === 'gps_geofence'
-        ? `Check-in EVV por GPS local (${distanciaMetros}m)`
-        : `Check-in manual (deriva GPS ${distanciaMetros}m)`,
-      { modo, distanciaMetros },
+        ? `Chegada confirmada por GPS (a ${distanciaMetros} m do domicílio)`
+        : distanciaMetros === undefined
+          ? 'Chegada registada manualmente (sem GPS)'
+          : `Chegada registada manualmente (GPS a ${distanciaMetros} m do domicílio)`,
+      { modo, ...(distanciaMetros !== undefined && { distanciaMetros }) },
     );
     return {
       estado: {
         ...estado,
         episodios: estado.episodios.map((e) =>
-          e.id === ep.id ? { ...e, checkInAt: horaHHMM(d), checkInModo: modo, loneWorkerOverdue: false } : e,
+          e.id === ep.id && doProprioDia(d, ctx)
+            ? // Sem marca: o alerta de segurança desta visita volta a poder disparar (`equipaPorContactar`).
+              { ...e, checkInAt: horaHHMM(d), checkInModo: modo, loneWorkerOverdue: undefined }
+            : e,
         ),
         eventosLog: [ev, ...estado.eventosLog],
       },
@@ -184,11 +192,11 @@ export const registarCheckIn: DefinicaoComando<EntradaCheckIn> = {
 
 // --- registarSinaisVitais ---
 const vitaisSchema = z.object({
-  pas: z.number().min(0).max(300),
-  pad: z.number().min(0).max(300),
-  fc: z.number().min(0).max(300),
-  spo2: z.number().min(0).max(100),
-  temp: z.number().min(25).max(45),
+  pas: z.number().int().min(LIMITES_VITAIS.pas.min).max(LIMITES_VITAIS.pas.max),
+  pad: z.number().int().min(LIMITES_VITAIS.pad.min).max(LIMITES_VITAIS.pad.max),
+  fc: z.number().int().min(LIMITES_VITAIS.fc.min).max(LIMITES_VITAIS.fc.max),
+  spo2: z.number().int().min(LIMITES_VITAIS.spo2.min).max(LIMITES_VITAIS.spo2.max),
+  temp: z.number().min(LIMITES_VITAIS.temp.min).max(LIMITES_VITAIS.temp.max),
   lactato: z.number().min(0).max(30).optional(),
   pcr: z.number().min(0).max(1000).optional(),
   registadoEm: z.string().max(50),
@@ -204,10 +212,12 @@ export const registarSinaisVitais: DefinicaoComando<EntradaSinaisVitais> = {
   permitido,
   executar(estado, entrada, ctx) {
     const d = instante(entrada, ctx);
-    const ep = episodioDe(estado, entrada.episodioId);
+    const ep = episodioInternado(estado, entrada.episodioId);
     // A hora da medição é a do clique, mesmo que o registo só chegue mais tarde (fila offline).
     const vitais = { ...entrada.vitais, medidoEm: d.toISOString() };
     const cls = classificarSinaisVitais(vitais);
+    const medidaAtual = ep.sinaisVitaisAtuais.medidoEm;
+    const tardia = medidaAtual !== undefined && new Date(medidaAtual).getTime() > d.getTime();
     const reavHora = horaHHMM(new Date(d.getTime() + 60 * 60_000));
     const ev = novoEvento(
       estado,
@@ -218,28 +228,31 @@ export const registarSinaisVitais: DefinicaoComando<EntradaSinaisVitais> = {
       `Sinais vitais: PA ${vitais.pas}/${vitais.pad}, FC ${vitais.fc}, SpO2 ${vitais.spo2}%, Temp ${vitais.temp}°C (${cls.nivel})`,
       { vitais, classificacao: cls.nivel },
     );
+    // «A caminho do hospital» só termina com a alta.
+    const aCaminho = ep.estado === 'alerta_su';
+    const normalizou = ep.riscoPrioridade === 1 && !ep.visitaNaoProgramadaPendente && !aCaminho;
+    const novo: EpisodioUHD = tardia
+      ? // Já há uma medição mais recente: esta só entra no histórico.
+        { ...ep, leiturasTardias: [...(ep.leiturasTardias ?? []), vitais] }
+      : {
+          ...ep,
+          sinaisVitaisAtuais: vitais,
+          estado: aCaminho
+            ? 'alerta_su'
+            : cls.nivel === 'critico'
+              ? 'alerta_clinico'
+              : cls.nivel === 'desvio_ligeiro'
+                ? 'reavaliacao_60m'
+                : ep.altaHoje
+                  ? 'alta_prevista'
+                  : 'ativo',
+          riscoPrioridade: cls.nivel !== 'normal' ? 1 : normalizou ? RISCO_BASE : ep.riscoPrioridade,
+          reavaliacaoAte: cls.nivel === 'desvio_ligeiro' ? reavHora : undefined,
+        };
     return {
       estado: {
         ...estado,
-        episodios: estado.episodios.map((e) =>
-          e.id === ep.id
-            ? {
-                ...e,
-                sinaisVitaisAtuais: vitais,
-                estado:
-                  cls.nivel === 'critico'
-                    ? 'alerta_clinico'
-                    : cls.nivel === 'desvio_ligeiro'
-                      ? 'reavaliacao_60m'
-                      : e.altaHoje
-                        ? 'alta_prevista'
-                        : 'ativo',
-                riscoPrioridade:
-                  cls.nivel === 'critico' ? 1 : cls.nivel === 'desvio_ligeiro' ? 1 : e.riscoPrioridade,
-                reavaliacaoAte: cls.nivel === 'desvio_ligeiro' ? reavHora : undefined,
-              }
-            : e,
-        ),
+        episodios: estado.episodios.map((e) => (e.id === ep.id ? novo : e)),
         eventosLog: [ev, ...estado.eventosLog],
       },
     };
@@ -261,7 +274,7 @@ export const registarAdministracao: DefinicaoComando<EntradaAdministracao> = {
   permitido,
   executar(estado, entrada, ctx) {
     const d = instante(entrada, ctx);
-    const ep = episodioDe(estado, entrada.episodioId);
+    const ep = episodioInternado(estado, entrada.episodioId);
     const { evento, conflitos } = eventoComConflito(estado, ep, entrada, d, ctx, 'administracao_terapeutica', entrada.nota, {
       nota: entrada.nota,
     });
@@ -289,7 +302,7 @@ export const registarColheitaSangue: DefinicaoComando<EntradaColheita> = {
   permitido,
   executar(estado, entrada, ctx) {
     const d = instante(entrada, ctx);
-    const ep = episodioDe(estado, entrada.episodioId);
+    const ep = episodioInternado(estado, entrada.episodioId);
     const amostra: AmostraBiologica = {
       id: `amo-${novoId()}`,
       episodioId: ep.id,
@@ -338,21 +351,21 @@ export const registarAtrasoCascata: DefinicaoComando<EntradaAtraso> = {
   permitido,
   executar(estado, entrada, ctx) {
     const d = instante(entrada, ctx);
-    const ep = episodioDe(estado, entrada.episodioId);
+    const ep = episodioInternado(estado, entrada.episodioId);
     const ev = novoEvento(
       estado,
       ep,
       entrada,
       d,
       'atraso_cascata',
-      `Atraso em cascata (+${entrada.minutos} min) reportado no domicílio`,
+      `Atraso de ${entrada.minutos} min avisado a partir do domicílio`,
       { minutos: entrada.minutos },
     );
     return {
       estado: {
         ...estado,
         episodios: estado.episodios.map((e) =>
-          e.id === ep.id ? { ...e, atrasoAcumuladoMin: e.atrasoAcumuladoMin + entrada.minutos } : e,
+          e.id === ep.id && doProprioDia(d, ctx) ? { ...e, atrasoAcumuladoMin: e.atrasoAcumuladoMin + entrada.minutos } : e,
         ),
         eventosLog: [ev, ...estado.eventosLog],
       },
@@ -373,7 +386,7 @@ export const registarCheckOut: DefinicaoComando<EntradaCheckOut> = {
       ...baseTerreno,
       basePrescricaoVersao: basePrescricaoObrigatoria,
       episodioId: id100,
-      notaFinal: z.string().max(2000),
+      notaFinal: z.string().trim().min(1, 'Escreva a nota da visita.').max(2000),
       acaoEquipamento: z.enum(['recolhido_viatura', 'recolha_posterior']).optional(),
     }),
   ),
@@ -381,9 +394,9 @@ export const registarCheckOut: DefinicaoComando<EntradaCheckOut> = {
   permitido,
   executar(estado, entrada, ctx) {
     const d = instante(entrada, ctx);
-    const ep = episodioDe(estado, entrada.episodioId);
+    const ep = episodioInternado(estado, entrada.episodioId);
     const hora = horaHHMM(d);
-    const { evento: ev, conflitos } = eventoComConflito(estado, ep, entrada, d, ctx, 'check_out', `Check-out concluído: ${entrada.notaFinal}`, {
+    const { evento: ev, conflitos } = eventoComConflito(estado, ep, entrada, d, ctx, 'check_out', `Visita concluída: ${entrada.notaFinal}`, {
       notaFinal: entrada.notaFinal,
       acaoEquipamento: entrada.acaoEquipamento,
     });
@@ -394,9 +407,7 @@ export const registarCheckOut: DefinicaoComando<EntradaCheckOut> = {
           e.id === ep.id
             ? {
                 ...e,
-                visitaConcluidaHoje: true,
-                checkOutAt: hora,
-                loneWorkerOverdue: false,
+                ...(doProprioDia(d, ctx) && { visitaConcluidaHoje: true, checkOutAt: hora, loneWorkerOverdue: false }),
                 // hora do clique (não a do envio), para não a perder num reenvio offline
                 notasEvolucao: [criarNota(entrada.notaFinal, { ...ctx, agora: d }), ...e.notasEvolucao],
               }
@@ -406,7 +417,7 @@ export const registarCheckOut: DefinicaoComando<EntradaCheckOut> = {
           entrada.acaoEquipamento === 'recolhido_viatura'
             ? estado.equipamentos.map((eqp) =>
                 eqp.episodioId === ep.id && eqp.estado === 'em_domicilio'
-                  ? { ...eqp, estado: 'recolhido', ultimaAtualizacao: `Hoje ${hora}` }
+                  ? { ...eqp, estado: 'recolhido', ultimaAtualizacao: dataHoraLisboa(d) }
                   : eqp,
               )
             : estado.equipamentos,
@@ -439,7 +450,7 @@ export const registarMonitorizacaoVisita: DefinicaoComando<EntradaMonitorizacao,
   permitido,
   executar(estado, entrada, ctx) {
     const d = instante(entrada, ctx);
-    const ep = episodioDe(estado, entrada.episodioId);
+    const ep = episodioInternado(estado, entrada.episodioId);
     const { dados } = entrada;
     const incluiPresencial = dados.presencial !== undefined;
     const incluiTelefonica = dados.telefonica !== undefined;
@@ -452,7 +463,7 @@ export const registarMonitorizacaoVisita: DefinicaoComando<EntradaMonitorizacao,
       id: `mon-${novoId()}`,
       episodioId: ep.id,
       nomeDoente: ep.nome,
-      registadoEm: `Hoje ${horaHHMM(d)}`,
+      registadoEm: dataHoraLisboa(d),
       contextoOrigem: entrada.contextoOrigem,
       autorNome: ctx.perfil.nome,
       autorNumeroMecanografico: ctx.perfil.numeroMecanografico,
@@ -488,7 +499,7 @@ export const registarMonitorizacaoVisita: DefinicaoComando<EntradaMonitorizacao,
       entrada,
       d,
       'monitorizacao_visita',
-      `Monitorização HFF registada: ${modalidades.join(' + ')}`,
+      `Monitorização registada: ${modalidades.join(' + ')}`,
       {
         monitorizacaoId: registo.id,
         incluiPresencial,
@@ -501,7 +512,7 @@ export const registarMonitorizacaoVisita: DefinicaoComando<EntradaMonitorizacao,
     const mensagem = pedido
       ? `Alerta ${pedido.nivelPrevencao} criado para ${ep.nome}: sugerida visita não programada com ${pedido.equipaSugeridaNome} (~${pedido.tempoDeslocacaoEstMin} min).`
       : !sincronizado
-        ? `Monitorização de ${ep.nome} guardada em fila local (será sincronizada automaticamente na rede interna HFF).`
+        ? `Monitorização de ${ep.nome} guardada; falta sincronizar com o hospital.`
         : `Monitorização de visita registada para ${ep.nome} (${modalidades.join(' + ')}).`;
 
     return {
@@ -545,7 +556,7 @@ export const agendarVisitaNaoProgramada: DefinicaoComando<{ pedidoId: string }> 
   executar(estado, { pedidoId }, ctx) {
     const pedido = estado.pedidosNaoProgramados.find((p) => p.id === pedidoId);
     if (!pedido) throw new ErroComando('nao_encontrado', `Pedido ${pedidoId.slice(0, 100)} não encontrado.`);
-    episodioDe(estado, pedido.episodioId);
+    episodioInternado(estado, pedido.episodioId);
     if (!estado.equipas.some((q) => q.id === pedido.equipaSugeridaId)) {
       throw new ErroComando('nao_encontrado', `Equipa ${pedido.equipaSugeridaId.slice(0, 100)} não encontrada.`);
     }
@@ -593,7 +604,7 @@ export const resolverPedidoNaoProgramado: DefinicaoComando<{ pedidoId: string }>
   executar(estado, { pedidoId }) {
     const pedido = estado.pedidosNaoProgramados.find((p) => p.id === pedidoId);
     if (!pedido) throw new ErroComando('nao_encontrado', `Pedido ${pedidoId.slice(0, 100)} não encontrado.`);
-    // Sem `episodioDe`: um pedido de um episódio já com alta (ex.: transferência para o hospital) tem de poder ser fechado.
+    // Sem `episodioInternado`: um pedido de um episódio já com alta (ex.: transferência para o hospital) tem de poder ser fechado.
     // Não muda o estado do episódio, por isso não o reabre nem apaga `data_alta`.
     if (!estado.episodios.some((e) => e.id === pedido.episodioId)) {
       throw new ErroComando('nao_encontrado', `Episódio ${pedido.episodioId.slice(0, 100)} não encontrado.`);

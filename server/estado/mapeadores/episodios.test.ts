@@ -237,6 +237,28 @@ test('episodios: medidoEm grava em medido_em, só é carregado quando existe e c
   }
 });
 
+test('episodios: uma leitura tardia entra no histórico e a atual continua a ser a medida mais recentemente', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await prepararEquipas(bd.db);
+    await gravarEpisodio(bd.db, undefined, SEED_EPISODIOS_UHD[0], ctx);
+    const v1 = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    const recente = { ...v1.sinaisVitaisAtuais, fc: 88, medidoEm: '2026-12-11T08:00:00.000Z' };
+    await gravarEpisodio(bd.db, v1, { ...v1, sinaisVitaisAtuais: recente }, ctx);
+    const v2 = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    const antiga = { ...recente, fc: 120, medidoEm: '2026-12-11T06:00:00.000Z' };
+    const depois = { ...ctx, agora: new Date(AGORA_TESTE.getTime() + 60_000) };
+    await gravarEpisodio(bd.db, v2, { ...v2, leiturasTardias: [antiga] }, depois);
+    const v3 = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    assert.deepEqual(v3.sinaisVitaisAtuais, recente);
+    assert.ok(!('leiturasTardias' in v3));
+    assert.equal(await contar(bd, 'sinais_vitais', 'fc = 120'), 1);
+    assert.equal(await contar(bd, 'sinais_vitais'), 3);
+  } finally {
+    await bd.terminar();
+  }
+});
+
 test('episodios: sinais vitais são histórico por episódio', async () => {
   const bd = await criarBaseTeste();
   try {

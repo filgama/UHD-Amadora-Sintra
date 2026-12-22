@@ -3,8 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { eq } from 'drizzle-orm';
 import { dataLisboa } from '../../shared/datas';
-import type { EstadoDominio } from '../../shared/estado';
+import type { ContextoComando, EstadoDominio } from '../../shared/estado';
 import { COMANDOS } from '../../src/dominio/comandos';
+import { adicionarNota } from '../../src/dominio/comandos/ficha';
 import { avaliarCandidatoDGS, POLITICA_DGS_BASE } from '../../src/engine/dgsRules';
 import { PERFIS_PILOTO } from '../../src/engine/policyPermissions';
 import { gerarRascunhoAvaliacaoUHD } from '../../src/engine/uhdAssessment';
@@ -191,15 +192,32 @@ describe('POST /api/comandos/:nome', () => {
     assert.match(corpo.mensagem, /não encontrado/);
   });
 
-  it('violação de CHECK do PostgreSQL → 400, nada gravado', async () => {
-    // O zod aceita pas ≥ 0; a base exige 40–300 (sinais_vitais_pas).
+  it('sinais vitais fora dos limites da base de dados → 400 antes de chegar lá', async () => {
     const antes = await contar('sinais_vitais');
-    const eventosAntes = await contar('eventos_clinicos');
-    const r = await comando(enf, 'registarSinaisVitais', { ...baseTerreno(), episodioId: 'ep-3', vitais: vitais(70, 30) });
+    const r = await comando(enf, 'registarSinaisVitais', { ...baseTerreno(), episodioId: 'ep-3', vitais: vitais(39, 30) });
     assert.equal(r.status, 400);
-    assert.deepEqual(await r.json(), { erro: 'restricao_violada' });
     assert.equal(await contar('sinais_vitais'), antes);
-    assert.equal(await contar('eventos_clinicos'), eventosAntes);
+  });
+
+  it('violação de CHECK do PostgreSQL → 400, nada gravado', async () => {
+    // Um comando só deste teste, que deixa passar um risco que a base recusa (1–4).
+    COMANDOS.testeRiscoInvalido = {
+      ...COMANDOS.adicionarNota,
+      nome: 'testeRiscoInvalido',
+      executar: (estado: EstadoDominio, entrada: { episodioId: string; texto: string }, ctx: ContextoComando) => {
+        const r = adicionarNota.executar(estado, entrada, ctx);
+        return { estado: { ...r.estado, episodios: r.estado.episodios.map((e) => (e.id === entrada.episodioId ? { ...e, riscoPrioridade: 9 as never } : e)) } };
+      },
+    };
+    try {
+      const antes = await contar('notas_evolucao');
+      const r = await comando(enf, 'testeRiscoInvalido', { episodioId: 'ep-3', texto: 'Não pode ficar gravada' });
+      assert.equal(r.status, 400);
+      assert.deepEqual(await r.json(), { erro: 'restricao_violada' });
+      assert.equal(await contar('notas_evolucao'), antes);
+    } finally {
+      delete COMANDOS.testeRiscoInvalido;
+    }
   });
 
   // O brief pedia "sem data de transferência", mas o domínio trata essa data como opcional (validarRascunhoAvaliacaoUHD

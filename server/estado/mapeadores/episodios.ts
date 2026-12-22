@@ -381,4 +381,7 @@ export async function gravarEpisodio(
   if (sinaisDiferem(antes.sinaisVitaisAtuais, depois.sinaisVitaisAtuais)) {
     await inserirSinais(tx, doenteId, { episodioId: antes.id }, depois.sinaisVitaisAtuais, ctx.agora);
   }
+  for (const leitura of depois.leiturasTardias ?? []) {
+    await inserirSinais(tx, doenteId, { episodioId: antes.id }, leitura, ctx.agora);
+  }
 }

@@ -10,14 +10,15 @@ import {
 import type { ConfiguracaoIntegracaoIT, PoliticaElegibilidade } from '../../types/uhd';
 import { construirEstadoSeed } from '../estadoInicial';
 import { permitirClinico } from './permissoes';
-import { horaHHMM } from './tempo';
+import { episodioInternado } from './episodio';
+import { dataHoraLisboa } from './tempo';
 import { novoId } from '../id';
 
 const id100 = z.string().min(1).max(100);
 const texto = (max: number) => z.string().max(max);
 /** Limite do resumo de alteração da política (alinhado com os 1500 das justificações). */
 export const MAX_RESUMO_POLITICA_CHARS = 1500;
-/** Limite da descrição de uma prescrição ativa (cada ajuste acrescenta um sufixo). */
+/** Limite da descrição de uma prescrição ativa. */
 export const MAX_DESCRICAO_PRESCRICAO_CHARS = 1500;
 
 /** `policyIdBase`: política ativa sobre a qual o rascunho foi feito (deteta publicações concorrentes). */
@@ -25,15 +26,6 @@ export type EntradaPublicarPolitica = { rascunho: PoliticaElegibilidade; resumoA
 export type EntradaConfigIT = ConfiguracaoIntegracaoIT & { versao: number };
 
 type Entrada<T> = z.ZodType<T>;
-
-const dataHoraLisboa = (agora: Date) =>
-  agora.toLocaleString('pt-PT', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Europe/Lisbon',
-  });
 
 // --- publicarPolitica ---
 const criterioSchema = z.object({
@@ -167,39 +159,58 @@ export const guardarConfiguracaoIT: DefinicaoComando<EntradaConfigIT> = {
 };
 
 // --- alterarPrescricaoServidor ---
-const SUFIXO_AJUSTE = ' (dose ajustada)';
-export const alterarPrescricaoServidor: DefinicaoComando<{ episodioId: string }> = {
+export interface EntradaPrescricao {
+  episodioId: string;
+  /** Versão que o utilizador estava a ver: se entretanto mudou, tem de a rever antes de gravar. */
+  versaoBase: number;
+  descricao: string;
+  janelaInicio: string;
+  janelaFim: string;
+}
+const horaSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora inválida.');
+export const alterarPrescricaoServidor: DefinicaoComando<EntradaPrescricao> = {
   nome: 'alterarPrescricaoServidor',
-  entrada: z.object({ episodioId: id100 }),
+  entrada: z.object({
+    episodioId: id100,
+    versaoBase: z.number().int().min(1),
+    descricao: z.string().trim().min(1, 'Escreva a prescrição.').max(MAX_DESCRICAO_PRESCRICAO_CHARS),
+    janelaInicio: horaSchema,
+    janelaFim: horaSchema,
+  }),
   tipo: 'intencao',
   permitido: (perfil) => permitirClinico(perfil),
-  executar(estado, { episodioId }, ctx) {
-    const ep = estado.episodios.find((e) => e.id === episodioId);
-    if (!ep) throw new ErroComando('nao_encontrado', `Episódio ${episodioId.slice(0, 100)} não encontrado.`);
-    const descricao = `${ep.prescricao.descricao}${SUFIXO_AJUSTE}`;
-    if (descricao.length > MAX_DESCRICAO_PRESCRICAO_CHARS) {
-      throw new ErroComando('invalido', `A descrição da prescrição não pode exceder ${MAX_DESCRICAO_PRESCRICAO_CHARS} caracteres.`);
+  executar(estado, { episodioId, versaoBase, descricao, janelaInicio, janelaFim }, ctx) {
+    const ep = episodioInternado(estado, episodioId);
+    const atual = ep.prescricao;
+    if (versaoBase !== atual.versao) {
+      throw new ErroComando('conflito', 'A prescrição foi alterada por outra pessoa. Reveja-a antes de gravar.');
     }
-    const hora = horaHHMM(ctx.agora);
+    if (janelaInicio >= janelaFim) {
+      throw new ErroComando('invalido', 'A janela tem de começar antes de acabar.');
+    }
+    if (descricao === atual.descricao && janelaInicio === atual.janelaInicio && janelaFim === atual.janelaFim) {
+      throw new ErroComando('invalido', 'Não alterou nada na prescrição.');
+    }
     return {
       estado: {
         ...estado,
         episodios: estado.episodios.map((e) =>
-          e.id === episodioId
+          e.id === ep.id
             ? {
                 ...e,
                 prescricao: {
-                  ...e.prescricao,
-                  versao: e.prescricao.versao + 1,
+                  versao: atual.versao + 1,
                   descricao,
+                  janelaInicio,
+                  janelaFim,
                   atualizadoPor: ctx.perfil.nome,
-                  atualizadoEm: `Hoje ${hora}`,
+                  atualizadoEm: dataHoraLisboa(ctx.agora),
                 },
               }
             : e,
         ),
       },
-      mensagem: 'Prescrição atualizada. A equipa será alertada se houver divergência.',
+      mensagem: `Prescrição de ${ep.nome} atualizada.`,
     };
   },
 };

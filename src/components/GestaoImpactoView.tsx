@@ -1,11 +1,10 @@
 import { useMemo } from 'react';
 import type {
-  CandidatoSU,
   EpisodioUHD,
   MotivoRecusa,
   NivelPrevencaoHFF,
   PedidoVisitaNaoProgramada,
-  PoliticaElegibilidade,
+  RegistoAvaliacaoUHD,
   RegistoMonitorizacaoVisita,
   RegistoRecusa,
 } from '../types/uhd';
@@ -26,25 +25,26 @@ import { EdsBadge } from './eds/EdsPrimitives';
 
 interface GestaoImpactoViewProps {
   episodios: EpisodioUHD[];
-  candidatos: CandidatoSU[];
+  avaliacoes: RegistoAvaliacaoUHD[];
   recusas: RegistoRecusa[];
   monitorizacoes: RegistoMonitorizacaoVisita[];
   pedidosNaoProgramados: PedidoVisitaNaoProgramada[];
   kmPoupadosHoje: number;
-  politicaAtiva: PoliticaElegibilidade;
+  capacidade: number;
 }
 
 export function GestaoImpactoView({
   episodios,
-  candidatos,
+  avaliacoes,
   recusas,
   monitorizacoes,
   pedidosNaoProgramados,
   kmPoupadosHoje,
+  capacidade,
 }: GestaoImpactoViewProps) {
   const kpis = useMemo(
-    () => calcularMetricasGestao(episodios, candidatos, recusas, kmPoupadosHoje),
-    [episodios, candidatos, recusas, kmPoupadosHoje]
+    () => calcularMetricasGestao(episodios, avaliacoes, recusas),
+    [episodios, avaliacoes, recusas]
   );
 
   const kpisMon = useMemo(
@@ -87,60 +87,45 @@ export function GestaoImpactoView({
             Impacto &amp; Gestão UHD
           </h2>
           <p className="text-xs text-[var(--eds-text-icon-label)] mt-1">
-            Indicadores operacionais acumulados · ULS Amadora/Sintra
+            Contas feitas sobre os registos da aplicação. As estatísticas por período estão em Métricas.
           </p>
         </div>
       </div>
 
-      {/* 4-Column Executive KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="eds-card p-5">
-          <div className="text-xs font-semibold text-[var(--eds-text-icon-label)]">
-            Dias de Cama Libertados (Mês)
+        {[
+          {
+            titulo: 'Doentes internados',
+            valor: `${kpis.internados}`,
+            nota: `${capacidade} camas UHD`,
+          },
+          {
+            titulo: 'Dias de internamento',
+            valor: `${kpis.diasInternamentoAtuais}`,
+            nota: 'Soma dos doentes internados agora',
+          },
+          {
+            titulo: 'Avaliados que foram admitidos',
+            valor: kpis.taxaConversaoPct === null ? '—' : `${kpis.taxaConversaoPct}%`,
+            nota:
+              kpis.avaliados === 0
+                ? 'Ainda não há avaliações'
+                : `${kpis.admitidos} de ${kpis.avaliados} doentes avaliados`,
+          },
+          {
+            titulo: 'Quilómetros poupados hoje',
+            valor: `${kmPoupadosHoje.toLocaleString('pt-PT')} km`,
+            nota: 'Estimativa ao reotimizar as rotas',
+          },
+        ].map((k) => (
+          <div key={k.titulo} className="eds-card p-5">
+            <div className="text-xs font-semibold text-[var(--eds-text-icon-label)]">{k.titulo}</div>
+            <div className="text-3xl font-bold font-mono-tabular text-[var(--eds-text-icon-default)] mt-2">
+              {k.valor}
+            </div>
+            <div className="text-xs text-[var(--eds-text-icon-label)] mt-1.5">{k.nota}</div>
           </div>
-          <div className="text-3xl font-bold font-mono-tabular text-[var(--eds-text-icon-default)] mt-2">
-            {kpis.diasCamaLibertadosMes}
-          </div>
-          <div className="text-xs text-[var(--eds-text-icon-green)] font-semibold mt-1.5">
-            {kpis.camasVirtuaisOcupadas} camas ativas hoje
-          </div>
-        </div>
-
-        <div className="eds-card p-5">
-          <div className="text-xs font-semibold text-[var(--eds-text-icon-label)]">
-            Taxa de Conversão do SU
-          </div>
-          <div className="text-3xl font-bold font-mono-tabular text-[var(--eds-text-icon-default)] mt-2">
-            {kpis.taxaConversaoPct}%
-          </div>
-          <div className="text-xs text-[var(--eds-text-icon-label)] mt-1.5">
-            {recusas.length} não admissões registadas
-          </div>
-        </div>
-
-        <div className="eds-card p-5">
-          <div className="text-xs font-semibold text-[var(--eds-text-icon-label)]">
-            Quilómetros Poupados
-          </div>
-          <div className="text-3xl font-bold font-mono-tabular text-[var(--eds-text-icon-default)] mt-2">
-            {kpis.kmPoupadosMes} km
-          </div>
-          <div className="text-xs text-[var(--eds-text-icon-label)] mt-1.5">
-            ~{kpis.horasViaturaPoupadasMes} h de condução poupadas
-          </div>
-        </div>
-
-        <div className="eds-card p-5">
-          <div className="text-xs font-semibold text-[var(--eds-text-icon-label)]">
-            Poupança Hospitalar Estimada
-          </div>
-          <div className="text-3xl font-bold font-mono-tabular text-[var(--eds-text-icon-default)] mt-2">
-            €{kpis.poupancaEstimadaEur.toLocaleString('pt-PT')}
-          </div>
-          <div className="text-xs text-[var(--eds-text-icon-label)] mt-1.5">
-            Diferencial internamento convencional vs. UHD
-          </div>
-        </div>
+        ))}
       </div>
 
       {/* Monitorização de Visitas & Níveis de Prevenção */}

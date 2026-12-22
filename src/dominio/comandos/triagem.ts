@@ -24,7 +24,7 @@ import type {
 import { dataOuVazio, esquemaDadosAvaliacao } from '../../../shared/esquemaFormularios';
 import { permitirClinico, permitirDemo } from './permissoes';
 import { CAPACIDADE_MAX_CAMAS } from '../../../shared/constantes';
-import { horaHHMM } from './tempo';
+import { dataHoraLisboa, horaHHMM } from './tempo';
 import { novoId } from '../id';
 import { criarNota } from '../notas';
 
@@ -180,7 +180,6 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
       throw new ErroComando('invalido', primeira);
     }
 
-    const hora = horaHHMM(ctx.agora);
     const uuid = novoId();
     const textoMoradaAtualizado =
       comporTextoMorada(rascunho.ruaAvTravessa, rascunho.numeroAndar) || candidato.moradaInternamento.texto;
@@ -204,7 +203,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
         rascunho,
         perfilAtivo,
         episodioId,
-        registadoEm: `Hoje ${hora}`,
+        registadoEm: dataHoraLisboa(ctx.agora),
         id: `aval-${uuid}`,
       });
       const maxOrdem = estado.episodios
@@ -270,7 +269,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
               janelaInicio: candidato.janelaHorariaSugerida.inicio,
               janelaFim: candidato.janelaHorariaSugerida.fim,
               atualizadoPor: perfilAtivo.nome,
-              atualizadoEm: `Hoje ${hora}`,
+              atualizadoEm: dataHoraLisboa(ctx.agora),
             },
             competenciaNecessaria: candidato.competenciaNecessaria,
             duracaoVisitaMin: candidato.duracaoVisitaMin,
@@ -307,7 +306,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
       };
       return {
         estado: novo,
-        mensagem: `${candidato.nome} admitido em cama virtual UHD (${rotuloTipo} registada com dados para o Terreno).`,
+        mensagem: `${candidato.nome} admitido em Internados UHD (${rotuloTipo} registada).`,
         dados: { episodioId },
       };
     }
@@ -317,7 +316,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
       candidato,
       rascunho,
       perfilAtivo,
-      registadoEm: `Hoje ${hora}`,
+      registadoEm: dataHoraLisboa(ctx.agora),
       id: `aval-${uuid}`,
     });
     const motivosSelecionados = registoAvaliacao.motivosIncumprimento;
@@ -332,7 +331,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
       motivo: motivoPrincipal,
       motivos: motivosSelecionados,
       outroMotivoTexto: registoAvaliacao.outrosMotivosTexto || undefined,
-      data: `Hoje ${hora}`,
+      data: dataHoraLisboa(ctx.agora),
     };
     return {
       estado: {
@@ -358,6 +357,9 @@ export const confirmarPinCandidato: DefinicaoComando<{ candidatoId: string; coor
   tipo: 'intencao',
   permitido: (perfil) => permitirClinico(perfil),
   executar(estado, { candidatoId, coords }) {
+    if (!estado.candidatos.some((c) => c.id === candidatoId)) {
+      throw new ErroComando('nao_encontrado', 'Candidato não encontrado.');
+    }
     return {
       estado: {
         ...estado,
@@ -367,7 +369,7 @@ export const confirmarPinCandidato: DefinicaoComando<{ candidatoId: string; coor
             : c,
         ),
       },
-      mensagem: 'Pin ajustado manualmente no mapa. Morada desbloqueada para admissão e rota.',
+      mensagem: 'Localização confirmada no mapa.',
     };
   },
 };

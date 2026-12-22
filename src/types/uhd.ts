@@ -323,7 +323,10 @@ export interface EpisodioUHD {
   moradaFiscalHL7: string;
   moradaInternamento: MoradaClinica;
   fichaSobrevivencia: FichaSobrevivencia;
+  /** A leitura medida mais recentemente. */
   sinaisVitaisAtuais: SinaisVitais;
+  /** Leituras anteriores à atual que chegaram depois (sem rede): só para gravar no histórico, nunca vêm do servidor. */
+  leiturasTardias?: SinaisVitais[];
   procedimentos: TipoProcedimento[];
   prescricao: PrescricaoAtiva;
   competenciaNecessaria: CompetenciaClinica;

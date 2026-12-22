@@ -1,4 +1,4 @@
-import { desc, inArray } from 'drizzle-orm';
+import { desc, inArray, sql } from 'drizzle-orm';
 import type { Tx } from '../../db/cliente';
 import { sinaisVitais } from '../../db/esquema';
 import type { SinaisVitais } from '../../../src/types/uhd';
@@ -56,12 +56,20 @@ export async function ultimosSinaisCandidatos(tx: Tx, ids: string[]): Promise<Ma
   return new Map(linhas.map((l) => [l.candidatoId!, sinaisDeLinha(l)]));
 }
 
-/** Última leitura de cada episódio, indexada pelo id. */
+/**
+ * Leitura atual de cada episódio, indexada pelo id: a medida mais recentemente (uma leitura feita sem rede pode
+ * chegar depois de outra mais nova). As leituras sem hora de medição são as da admissão ou anteriores a este campo.
+ */
 export async function ultimosSinaisEpisodios(tx: Tx, ids: string[]): Promise<Map<string, SinaisVitais>> {
   const linhas = await tx
     .selectDistinctOn([sinaisVitais.episodioId])
     .from(sinaisVitais)
     .where(inArray(sinaisVitais.episodioId, ids))
-    .orderBy(sinaisVitais.episodioId, desc(sinaisVitais.registadoEm), desc(sinaisVitais.ordemInsercao));
+    .orderBy(
+      sinaisVitais.episodioId,
+      sql`${sinaisVitais.medidoEm} desc nulls last`,
+      desc(sinaisVitais.registadoEm),
+      desc(sinaisVitais.ordemInsercao),
+    );
   return new Map(linhas.map((l) => [l.episodioId!, sinaisDeLinha(l)]));
 }

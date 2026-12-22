@@ -6,9 +6,10 @@ import {
 } from '../../../shared/estado';
 import { gerarMalaEquipa, proximoEstadoEquipamento } from '../../engine/clinicalOps';
 import { otimizarRotasVRP } from '../../engine/geoRouting';
-import type { EpisodioUHD, EquipaTurno } from '../../types/uhd';
+import type { EquipaTurno } from '../../types/uhd';
+import { episodioInternado } from './episodio';
 import { permitirClinico } from './permissoes';
-import { horaHHMM } from './tempo';
+import { dataHoraLisboa, horaHHMM } from './tempo';
 
 /** Fator de trânsito por omissão (valor inicial do App; o App deixa o utilizador alterá-lo, por isso é opcional na entrada). */
 const FATOR_TRANSITO = 1.1;
@@ -19,12 +20,6 @@ function equipaDe(estado: EstadoDominio, id: string): EquipaTurno {
   const eq = estado.equipas.find((e) => e.id === id);
   if (!eq) throw new ErroComando('nao_encontrado', `Equipa ${id.slice(0, 100)} não encontrada.`);
   return eq;
-}
-
-function episodioDe(estado: EstadoDominio, id: string): EpisodioUHD {
-  const ep = estado.episodios.find((e) => e.id === id);
-  if (!ep) throw new ErroComando('nao_encontrado', `Episódio ${id.slice(0, 100)} não encontrado.`);
-  return ep;
 }
 
 // --- toggleEquipaAtiva ---
@@ -84,7 +79,7 @@ export const reordenarParagem: DefinicaoComando<{ episodioId: string; direcao: '
   tipo: 'intencao',
   permitido,
   executar(estado, { episodioId, direcao }) {
-    const alvo = episodioDe(estado, episodioId);
+    const alvo = episodioInternado(estado, episodioId);
     const mesmaEquipa = estado.episodios
       .filter((e) => e.equipaId === alvo.equipaId && e.estado !== 'alta_concluida' && e.estado !== 'alerta_su')
       .sort((a, b) => a.ordemNaRota - b.ordemNaRota);
@@ -113,7 +108,7 @@ export const transferirDoenteEquipa: DefinicaoComando<{ episodioId: string; nova
   tipo: 'intencao',
   permitido,
   executar(estado, { episodioId, novaEquipaId }) {
-    episodioDe(estado, episodioId);
+    episodioInternado(estado, episodioId);
     const destino = equipaDe(estado, novaEquipaId);
     if (!destino.ativa) throw new ErroComando('invalido', 'A equipa de destino não está ativa.');
     const maxOrdem = estado.episodios
@@ -126,7 +121,7 @@ export const transferirDoenteEquipa: DefinicaoComando<{ episodioId: string; nova
           e.id === episodioId ? { ...e, equipaId: novaEquipaId, ordemNaRota: maxOrdem + 1 } : e,
         ),
       },
-      mensagem: 'Doente transferido de viatura com recálculo imediato de ETAs e mala.',
+      mensagem: 'Doente mudado de equipa. As horas previstas e a mala foram atualizadas.',
     };
   },
 };
@@ -138,7 +133,7 @@ export const resolverLoneWorker: DefinicaoComando<{ episodioId: string }> = {
   tipo: 'intencao',
   permitido,
   executar(estado, { episodioId }) {
-    episodioDe(estado, episodioId);
+    episodioInternado(estado, episodioId);
     return {
       estado: {
         ...estado,
@@ -214,7 +209,6 @@ export const avancarEstadoEquipamento: DefinicaoComando<{ equipamentoId: string 
     if (next === eqp.estado) {
       throw new ErroComando('invalido', 'O equipamento já está pronto; não há estado seguinte.');
     }
-    const hora = horaHHMM(ctx.agora);
     return {
       estado: {
         ...estado,
@@ -226,7 +220,7 @@ export const avancarEstadoEquipamento: DefinicaoComando<{ equipamentoId: string 
                 estado: next,
                 episodioId: next === 'pronto' ? undefined : e.episodioId,
                 nomeDoente: next === 'pronto' ? undefined : e.nomeDoente,
-                ultimaAtualizacao: `Hoje ${hora}`,
+                ultimaAtualizacao: dataHoraLisboa(ctx.agora),
               },
         ),
       },

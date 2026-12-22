@@ -8,8 +8,8 @@ import { episodiosUhd } from './episodios';
 /**
  * Histórico (só acrescenta). `registado_em_rotulo` é o texto do domínio (ex. "08:12", "Hoje 09:30");
  * `registado_em` é o instante de gravação e `medido_em` o da medição, quando é conhecido (o histórico
- * mostra `coalesce(medido_em, registado_em)`). Os sinais atuais são a última linha gravada (por
- * `registado_em`, `ordem_insercao`) do candidato ou do episódio.
+ * mostra `coalesce(medido_em, registado_em)`). Os sinais atuais de um episódio são os medidos mais
+ * recentemente; os de um candidato, a última linha gravada (`registado_em`, `ordem_insercao`).
  */
 export const sinaisVitais = pgTable(
   'sinais_vitais',

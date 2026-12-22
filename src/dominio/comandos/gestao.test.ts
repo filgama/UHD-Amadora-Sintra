@@ -6,6 +6,7 @@ import { CONFIG_INTEGRACAO_IT_BASE, validarConfiguracaoIT } from '../../engine/p
 import type { ConflitoSync, EventoClinicoLog, PoliticaElegibilidade } from '../../types/uhd';
 import { construirEstadoSeed } from '../estadoInicial';
 import { COMANDOS } from './index';
+import { dataHoraLisboa } from './tempo';
 import { AGORA_COMANDOS_TESTE, ctxTeste } from './testeUtil';
 import { horaHHMM } from './tempo';
 import {
@@ -160,28 +161,46 @@ test('guardarConfiguracaoIT: recusa configuração em que o próprio IT perderia
   assert.equal(guardarConfiguracaoIT.executar(s, entrada, comGrupo).estado.configuracaoIT.grupoADInformaticaIT, 'GRP-OUTRO-GRUPO');
 });
 
-test('alterarPrescricaoServidor: sobe a versão do domínio e atualiza descrição/autor/hora só do episódio', () => {
-  const s = construirEstadoSeed();
-  const alvo = s.episodios[0];
-  const r = alterarPrescricaoServidor.executar(s, parse(alterarPrescricaoServidor, { episodioId: alvo.id }), clinico);
-  const novo = r.estado.episodios.find((e) => e.id === alvo.id)!;
-  assert.equal(novo.prescricao.versao, alvo.prescricao.versao + 1);
-  assert.equal(novo.prescricao.descricao, `${alvo.prescricao.descricao} (dose ajustada)`);
-  assert.equal(novo.prescricao.atualizadoPor, clinico.perfil.nome);
-  assert.equal(novo.prescricao.atualizadoEm, `Hoje ${HORA}`);
-  assert.deepEqual(r.estado.episodios.filter((e) => e.id !== alvo.id), s.episodios.filter((e) => e.id !== alvo.id));
-  assert.equal(r.mensagem, 'Prescrição atualizada. A equipa será alertada se houver divergência.');
+const prescricaoNova = (e: EstadoDominio['episodios'][number], extra: object = {}) => ({
+  episodioId: e.id,
+  versaoBase: e.prescricao.versao,
+  descricao: 'Ceftriaxona 1 g EV 24/24h',
+  janelaInicio: '09:00',
+  janelaFim: '10:30',
+  ...extra,
 });
 
-test('alterarPrescricaoServidor: inexistente, descrição acima do limite e permissões', () => {
+test('alterarPrescricaoServidor: grava o que foi escrito, sobe a versão e só mexe nesse episódio', () => {
   const s = construirEstadoSeed();
-  assert.equal(codigo(() => alterarPrescricaoServidor.executar(s, { episodioId: 'nope' }, clinico)), 'nao_encontrado');
-  assert.throws(() => alterarPrescricaoServidor.entrada.parse({ episodioId: 'x'.repeat(101) }));
-  const longo: EstadoDominio = {
-    ...s,
-    episodios: s.episodios.map((e, i) => (i === 0 ? { ...e, prescricao: { ...e.prescricao, descricao: 'x'.repeat(MAX_DESCRICAO_PRESCRICAO_CHARS - 5) } } : e)),
-  };
-  assert.equal(codigo(() => alterarPrescricaoServidor.executar(longo, { episodioId: s.episodios[0].id }, clinico)), 'invalido');
+  const alvo = s.episodios[0];
+  const entrada = parse(alterarPrescricaoServidor, prescricaoNova(alvo, { descricao: '  Ceftriaxona 1 g EV 24/24h ' }));
+  const r = alterarPrescricaoServidor.executar(s, entrada, clinico);
+  assert.deepEqual(r.estado.episodios.find((e) => e.id === alvo.id)!.prescricao, {
+    versao: alvo.prescricao.versao + 1,
+    descricao: 'Ceftriaxona 1 g EV 24/24h',
+    janelaInicio: '09:00',
+    janelaFim: '10:30',
+    atualizadoPor: clinico.perfil.nome,
+    atualizadoEm: dataHoraLisboa(clinico.agora),
+  });
+  assert.deepEqual(r.estado.episodios.filter((e) => e.id !== alvo.id), s.episodios.filter((e) => e.id !== alvo.id));
+});
+
+test('alterarPrescricaoServidor: recusa o que não é uma alteração válida', () => {
+  const s = construirEstadoSeed();
+  const alvo = s.episodios[0];
+  const { versao: _v, atualizadoPor: _p, atualizadoEm: _e, ...igual } = alvo.prescricao;
+  const tentar = (extra: object, estado = s) =>
+    codigo(() => alterarPrescricaoServidor.executar(estado, prescricaoNova(alvo, extra), clinico));
+  assert.equal(tentar({ episodioId: 'nope' }), 'nao_encontrado');
+  assert.equal(tentar({ versaoBase: alvo.prescricao.versao + 1 }), 'conflito');
+  assert.equal(tentar({ janelaInicio: '10:30' }), 'invalido');
+  assert.equal(tentar(igual), 'invalido');
+  const comAlta = { ...s, episodios: s.episodios.map((e) => (e.id === alvo.id ? { ...e, estado: 'alta_concluida' as const } : e)) };
+  assert.equal(tentar({}, comAlta), 'conflito');
+  for (const mau of [{ descricao: ' ' }, { descricao: 'x'.repeat(MAX_DESCRICAO_PRESCRICAO_CHARS + 1) }, { janelaInicio: '25:00' }, { episodioId: 'x'.repeat(101) }]) {
+    assert.throws(() => alterarPrescricaoServidor.entrada.parse(prescricaoNova(alvo, mau)), JSON.stringify(mau).slice(0, 60));
+  }
   assert.equal(alterarPrescricaoServidor.permitido(it.perfil, it), false);
   assert.equal(alterarPrescricaoServidor.permitido(dir.perfil, dir), true);
 });

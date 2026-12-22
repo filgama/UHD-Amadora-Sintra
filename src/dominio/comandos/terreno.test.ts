@@ -289,7 +289,7 @@ test('basePrescricaoVersao obrigatória; estadoRede e modoAviao obrigatórios', 
 test('sinais vitais fora dos limites fisiológicos rejeitados', () => {
   const v = { pas: 120, pad: 80, fc: 70, spo2: 97, temp: 36.5, registadoEm: 'Agora' };
   assert.ok(registarSinaisVitais.entrada.parse({ ...base, episodioId: 'ep-1', vitais: v }));
-  for (const mau of [{ spo2: 150 }, { temp: 80 }, { pas: -1 }, { fc: 999 }, { lactato: 99 }, { pcr: 5000 }, { registadoEm: 'x'.repeat(51) }]) {
+  for (const mau of [{ spo2: 150 }, { temp: 80 }, { pas: -1 }, { fc: 999 }, { fc: 10 }, { pad: 201 }, { spo2: 49 }, { temp: 29 }, { pas: 120.5 }, { lactato: 99 }, { pcr: 5000 }, { registadoEm: 'x'.repeat(51) }]) {
     assert.throws(() => registarSinaisVitais.entrada.parse({ ...base, episodioId: 'ep-1', vitais: { ...v, ...mau } }), JSON.stringify(mau));
   }
 });
@@ -315,4 +315,62 @@ test('sincronizar só passa eventos não sincronizados e marca monitorizações'
   const r = sincronizarEventosTerreno.executar(s, {}, ctx);
   assert.equal(r.estado.monitorizacoes[0].sincronizado, true);
   assert.equal(r.estado.eventosLog.length, s.eventosLog.length);
+});
+
+const VITAIS = { pas: 120, pad: 70, fc: 80, spo2: 97, temp: 36.8, registadoEm: 'Agora' };
+const medir = (s: EstadoDominio, registadoEm: string, extra: object = {}, id = 'ep-3') =>
+  registarSinaisVitais.executar(s, parse(registarSinaisVitais, { ...base, registadoEm, episodioId: id, vitais: { ...VITAIS, ...extra } }), ctx).estado;
+
+test('uma leitura antiga que chega depois só entra no histórico', () => {
+  const s = medir(construirEstadoSeed(), '2026-12-11T08:30:00Z');
+  const r = medir(s, '2026-12-11T05:00:00Z', { pas: 80, spo2: 85 });
+  const { leiturasTardias, ...resto } = ep(r, 'ep-3');
+  assert.deepEqual(resto, ep(s, 'ep-3'));
+  assert.deepEqual(leiturasTardias, [{ ...VITAIS, pas: 80, spo2: 85, medidoEm: '2026-12-11T05:00:00.000Z' }]);
+  assert.match(r.eventosLog[0].resumo, /PA 80\/70/);
+});
+
+test('sinais normalizados: o risco volta ao da admissão, salvo com visita não programada pendente', () => {
+  const alerta = medir(construirEstadoSeed(), '2026-12-11T08:00:00Z', { pas: 80 });
+  assert.equal(ep(alerta, 'ep-3').riscoPrioridade, 1);
+  assert.equal(ep(medir(alerta, REG), 'ep-3').riscoPrioridade, 3);
+  const pendente = { ...alerta, episodios: alerta.episodios.map((e) => ({ ...e, visitaNaoProgramadaPendente: true })) };
+  assert.equal(ep(medir(pendente, REG), 'ep-3').riscoPrioridade, 1);
+});
+
+test('sinais vitais não apagam o aviso «a caminho do hospital»', () => {
+  const s = construirEstadoSeed();
+  s.episodios = s.episodios.map((e) => (e.id === 'ep-3' ? { ...e, estado: 'alerta_su' as const, riscoPrioridade: 1 as const } : e));
+  const r = ep(medir(s, REG), 'ep-3');
+  assert.deepEqual([r.estado, r.riscoPrioridade, r.sinaisVitaisAtuais.pas], ['alerta_su', 1, 120]);
+});
+
+test('registos de ontem enviados hoje não mexem na visita de hoje', () => {
+  const s = construirEstadoSeed();
+  const ontem = { ...base, registadoEm: '2026-12-10T15:00:00Z', episodioId: 'ep-3' };
+  const chegada = registarCheckIn.executar(s, parse(registarCheckIn, { ...ontem, modo: 'manual_override' }), ctx).estado;
+  const atraso = registarAtrasoCascata.executar(chegada, parse(registarAtrasoCascata, { ...ontem, minutos: 30 }), ctx).estado;
+  const r = registarCheckOut.executar(atraso, parse(registarCheckOut, { ...ontem, notaFinal: 'Nota de ontem', basePrescricaoVersao: 1 }), ctx).estado;
+  const { notasEvolucao: [nota, ...antigas], ...resto } = ep(r, 'ep-3');
+  const { notasEvolucao, ...original } = ep(s, 'ep-3');
+  assert.deepEqual(resto, original);
+  assert.deepEqual(antigas, notasEvolucao);
+  assert.equal(nota.texto, 'Nota de ontem');
+  assert.equal(r.eventosLog.length, s.eventosLog.length + 3);
+});
+
+test('chegada: sem GPS é manual; por GPS exige a distância; volta a permitir o alerta de segurança', () => {
+  const s = construirEstadoSeed();
+  s.episodios = s.episodios.map((e) => ({ ...e, loneWorkerOverdue: false }));
+  const r = registarCheckIn.executar(s, parse(registarCheckIn, { ...base, episodioId: 'ep-3', modo: 'manual_override' }), ctx).estado;
+  assert.equal(ep(r, 'ep-3').loneWorkerOverdue, undefined);
+  assert.equal(r.eventosLog[0].resumo, 'Chegada registada manualmente (sem GPS)');
+  assert.deepEqual(r.eventosLog[0].payload, { modo: 'manual_override' });
+  assert.throws(() => registarCheckIn.entrada.parse({ ...base, episodioId: 'ep-3', modo: 'gps_geofence' }));
+});
+
+test('concluir a visita exige uma nota escrita', () => {
+  for (const notaFinal of ['', '   ']) {
+    assert.throws(() => registarCheckOut.entrada.parse({ ...base, episodioId: 'ep-3', notaFinal, basePrescricaoVersao: 1 }));
+  }
 });

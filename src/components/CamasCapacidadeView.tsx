@@ -249,6 +249,7 @@ export function CamasCapacidadeView({
                 <EdsButton
                   variant="danger"
                   size="sm"
+                  className="max-sm:!min-h-[44px]"
                   onClick={() => setAltaPedida({ episodioId: ep.id, tipo: 'transferencia_hospitalar' })}
                 >
                   Transferido para o hospital
@@ -488,8 +489,8 @@ export function CamasCapacidadeView({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="eds-table">
+        <div className="eds-contentor-tabela overflow-x-auto">
+          <table className="eds-table eds-table-empilhavel">
             <thead>
               <tr>
                 <th>Doente / Diagnóstico</th>
@@ -605,15 +606,15 @@ export function CamasCapacidadeView({
                         {ep.altaHoje ? 'Alta hoje' : `Alta em ${ep.previsaoAltaDias}d`}
                       </div>
                     </td>
-                    <td className="align-top text-right">
-                      <div className="inline-flex flex-col items-end gap-1.5">
+                    <td className="eds-celula-acoes align-top text-right">
+                      <div className="eds-acoes" role="group" aria-label={`Ações — ${ep.nome}`}>
                         <button
                           type="button"
                           onClick={() => {
                             setEpisodioModalId(ep.id);
                             setAbaModal('novo');
                           }}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--eds-button-text-icon)] hover:underline whitespace-nowrap cursor-pointer"
+                          className="eds-acao text-xs font-semibold text-[var(--eds-button-text-icon)]"
                         >
                           <ClipboardList className="w-3.5 h-3.5" aria-hidden="true" />
                           Monitorizar ({regsEp.length})
@@ -625,7 +626,7 @@ export function CamasCapacidadeView({
                               setEpisodioModalId(ep.id);
                               setAbaModal('avaliacao');
                             }}
-                            className="text-xs font-semibold text-[var(--eds-button-text-icon)] hover:underline whitespace-nowrap cursor-pointer"
+                            className="eds-acao text-xs font-semibold text-[var(--eds-button-text-icon)]"
                           >
                             Avaliação UHD ({avalsEp.length})
                           </button>
@@ -633,7 +634,7 @@ export function CamasCapacidadeView({
                         <button
                           type="button"
                           onClick={() => onAbrirModoTerreno(ep.id)}
-                          className="text-xs font-medium text-[var(--eds-text-icon-default)] hover:underline whitespace-nowrap cursor-pointer"
+                          className="eds-acao text-xs font-medium text-[var(--eds-text-icon-default)]"
                         >
                           Abrir no Terreno
                         </button>
@@ -641,14 +642,14 @@ export function CamasCapacidadeView({
                           type="button"
                           onClick={() => setAltaPedida({ episodioId: ep.id })}
                           aria-label={`Teve alta — ${ep.nome}`}
-                          className="text-xs font-semibold text-[var(--eds-button-text-icon)] hover:underline whitespace-nowrap cursor-pointer"
+                          className="eds-acao text-xs font-semibold text-[var(--eds-button-text-icon)]"
                         >
                           Teve alta
                         </button>
                         <button
                           type="button"
                           onClick={() => onAlterarPrescricaoServidor(ep.id)}
-                          className="text-[11px] font-medium text-[var(--eds-text-icon-label)] hover:text-[var(--eds-text-icon-default)] whitespace-nowrap cursor-pointer"
+                          className="eds-acao text-[11px] font-medium text-[var(--eds-text-icon-label)] hover:text-[var(--eds-text-icon-default)]"
                         >
                           Ajustar prescrição
                         </button>
@@ -699,6 +700,7 @@ export function CamasCapacidadeView({
                       <EdsButton
                         variant="neutral"
                         size="sm"
+                        className="max-sm:!min-h-[44px]"
                         disabled={emAnulacao.aEnviar}
                         onClick={() => setAnulacao(null)}
                       >
@@ -707,6 +709,7 @@ export function CamasCapacidadeView({
                       <EdsButton
                         variant="danger"
                         size="sm"
+                        className="max-sm:!min-h-[44px]"
                         disabled={emAnulacao.aEnviar}
                         onClick={() => void confirmarAnulacao(ep.id)}
                       >
@@ -717,7 +720,7 @@ export function CamasCapacidadeView({
                     <EdsButton
                       variant="neutral"
                       size="sm"
-                      className="self-start sm:self-auto shrink-0"
+                      className="self-start sm:self-auto shrink-0 max-sm:!min-h-[44px]"
                       disabled={anulacao?.aEnviar}
                       aria-label={`Anular alta — ${ep.nome}`}
                       onClick={() => setAnulacao({ episodioId: ep.id, aEnviar: false })}

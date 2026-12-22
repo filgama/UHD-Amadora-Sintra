@@ -803,12 +803,16 @@ function AreaAutenticada({
     void comando('resolverLoneWorker', { episodioId });
 
   /** Comando de um formulário que só fecha se o servidor aceitar: `null` se aceitou, senão o motivo. */
-  const comandoComRecusa = async (nome: string, entrada: unknown): Promise<string | null> => {
+  const comandoComRecusa = async (
+    nome: string,
+    entrada: unknown,
+    idComando = gerarIdComando()
+  ): Promise<string | null> => {
     let motivo = 'O registo não foi aceite.';
     const r = await enviarComando({
       nome,
       entrada,
-      idComando: gerarIdComando(),
+      idComando,
       aoFalhar: (mensagem) => {
         motivo = mensagem;
       },
@@ -816,7 +820,8 @@ function AreaAutenticada({
     return r ? null : motivo;
   };
 
-  const handleRegistarAlta = (entrada: EntradaRegistarAlta) => comandoComRecusa('registarAlta', entrada);
+  const handleRegistarAlta = (entrada: EntradaRegistarAlta, idComando: string) =>
+    comandoComRecusa('registarAlta', entrada, idComando);
   const handleAnularAlta = (episodioId: string) => comandoComRecusa('anularAlta', { episodioId });
 
   const handleAlterarPrescricaoServidor = (episodioId: string) =>

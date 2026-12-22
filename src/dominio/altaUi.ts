@@ -73,3 +73,36 @@ export function altasAnulaveis(episodios: EpisodioUHD[], agora: Date): EpisodioU
     .filter((e) => e.estado === 'alta_concluida' && podeAnularAlta(e.alta, agora))
     .sort((a, b) => b.alta!.registadaEm.localeCompare(a.alta!.registadaEm));
 }
+
+/** Há um check-in sem check-out (numa segunda visita do dia, a chegada é posterior à saída anterior). */
+export function visitaEmCurso(ep: Pick<EpisodioUHD, 'checkInAt' | 'checkOutAt'>): boolean {
+  return !!ep.checkInAt && (!ep.checkOutAt || ep.checkInAt > ep.checkOutAt);
+}
+
+export interface EnvioAlta {
+  chave: string;
+  idComando: string;
+}
+
+/**
+ * Enquanto o formulário não muda, repete-se o `idComando`: se o servidor gravou mas a resposta se perdeu, a
+ * repetição é reconhecida em vez de ser recusada como «já teve alta».
+ */
+export function idComandoParaEnvio(
+  anterior: EnvioAlta | null,
+  entrada: EntradaRegistarAlta,
+  gerar: () => string,
+): EnvioAlta {
+  const chave = JSON.stringify(entrada);
+  return anterior?.chave === chave ? anterior : { chave, idComando: gerar() };
+}
+
+/**
+ * Tab dentro de uma janela modal com `total` elementos focáveis, estando o foco no `indice` (-1 se em nenhum):
+ * o índice a focar, ou `null` se o browser pode avançar sozinho.
+ */
+export function destinoDoTab(indice: number, total: number, recuar: boolean): number | null {
+  if (total === 0) return null;
+  if (recuar) return indice <= 0 ? total - 1 : null;
+  return indice < 0 || indice === total - 1 ? 0 : null;
+}

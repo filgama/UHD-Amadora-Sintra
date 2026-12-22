@@ -11,10 +11,15 @@ import {
 import { dataLisboa } from '../../shared/datas';
 import {
   dataAdmissaoEpisodio,
+  destinoDoTab,
   entradaAlta,
   erroFormularioAlta,
+  idComandoParaEnvio,
+  visitaEmCurso,
+  type EnvioAlta,
   type FormularioAlta,
 } from '../dominio/altaUi';
+import { gerarIdComando } from '../api/cliente';
 import { MAX_OBSERVACAO_ALTA_CHARS, type EntradaRegistarAlta } from '../dominio/comandos/alta';
 import type { EpisodioUHD } from '../types/uhd';
 import { EdsButton, EdsSystemNotification } from './eds/EdsPrimitives';
@@ -24,7 +29,7 @@ interface RegistarAltaDialogoProps {
   tipoInicial?: TipoFecho;
   onFechar: () => void;
   /** `null` se o servidor aceitou; senão o motivo, para mostrar na janela. */
-  onRegistar: (entrada: EntradaRegistarAlta) => Promise<string | null>;
+  onRegistar: (entrada: EntradaRegistarAlta, idComando: string) => Promise<string | null>;
 }
 
 const CAMPO = 'eds-input w-full min-h-[44px] px-3 text-sm';
@@ -44,6 +49,14 @@ export function RegistarAltaDialogo({ episodio, tipoInicial, onFechar, onRegista
   /** Trava o segundo clique antes de o botão chegar a ficar desativado. */
   const aEnviarRef = useRef(false);
   const primeiroCampoRef = useRef<HTMLInputElement>(null);
+  const janelaRef = useRef<HTMLDivElement>(null);
+  const envioRef = useRef<EnvioAlta | null>(null);
+  /** Contador de envios recusados: cada um devolve o foco à janela. */
+  const [recusas, setRecusas] = useState(0);
+  useEffect(() => {
+    // Os botões estiveram desativados durante o envio e o foco perdeu-se.
+    if (recusas > 0) janelaRef.current?.focus();
+  }, [recusas]);
 
   useEffect(() => {
     const anterior = document.activeElement;
@@ -56,6 +69,32 @@ export function RegistarAltaDialogo({ episodio, tipoInicial, onFechar, onRegista
   const fechar = () => {
     if (!aEnviarRef.current) onFechar();
   };
+  const fecharRef = useRef(fechar);
+  fecharRef.current = fechar;
+
+  // No documento, para Esc e Tab funcionarem mesmo com o foco perdido (no `body`).
+  useEffect(() => {
+    const aoPremir = (e: KeyboardEvent) => {
+      const janela = janelaRef.current;
+      const ativo = document.activeElement;
+      // Foco noutra camada (ex.: ecrã de sessão bloqueada): não é connosco.
+      if (!janela || (ativo !== document.body && !janela.contains(ativo))) return;
+      if (e.key === 'Escape') {
+        fecharRef.current();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const focaveis = Array.from(
+        janela.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href]')
+      ).filter((el) => !el.matches(':disabled'));
+      const destino = destinoDoTab(focaveis.indexOf(ativo as HTMLElement), focaveis.length, e.shiftKey);
+      if (destino === null) return;
+      e.preventDefault();
+      focaveis[destino]!.focus();
+    };
+    document.addEventListener('keydown', aoPremir);
+    return () => document.removeEventListener('keydown', aoPremir);
+  }, []);
 
   const submeter = async (e: FormEvent) => {
     e.preventDefault();
@@ -65,24 +104,27 @@ export function RegistarAltaDialogo({ episodio, tipoInicial, onFechar, onRegista
     if (invalido) return;
     aEnviarRef.current = true;
     setAEnviar(true);
-    const recusa = await onRegistar(entradaAlta(episodio.id, form));
+    const entrada = entradaAlta(episodio.id, form);
+    envioRef.current = idComandoParaEnvio(envioRef.current, entrada, gerarIdComando);
+    const recusa = await onRegistar(entrada, envioRef.current.idComando);
     aEnviarRef.current = false;
     setAEnviar(false);
     // Só fecha quando o servidor aceita; em erro o que foi escrito mantém-se.
     if (recusa === null) onFechar();
-    else setErro(recusa);
+    else {
+      setErro(recusa);
+      setRecusas((n) => n + 1);
+    }
   };
 
   return (
     <div
+      ref={janelaRef}
       className="fixed inset-0 z-50 bg-[var(--eds-overlay-screen)] flex items-center justify-center p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="titulo-registar-alta"
       tabIndex={-1}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') fechar();
-      }}
     >
       <form
         noValidate
@@ -113,6 +155,15 @@ export function RegistarAltaDialogo({ episodio, tipoInicial, onFechar, onRegista
           <p className="text-xs text-[var(--eds-text-icon-label)]">
             A alta oficial e a nota de alta fazem-se no SClínico.
           </p>
+
+          {visitaEmCurso(episodio) && (
+            <EdsSystemNotification severity="warning">
+              <span className="text-xs">
+                Há uma visita em curso neste doente. Faça o check-out antes de registar a alta, senão a visita não
+                conta como realizada.
+              </span>
+            </EdsSystemNotification>
+          )}
 
           <div>
             <label htmlFor="alta-data" className={ROTULO}>

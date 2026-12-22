@@ -53,7 +53,7 @@ interface CamasCapacidadeViewProps {
   onReotimizarEquipasAtivas: () => void;
   onResolverLoneWorker: (episodioId: string) => void;
   /** `null` se o servidor aceitou; senão o motivo da recusa. */
-  onRegistarAlta: (entrada: EntradaRegistarAlta) => Promise<string | null>;
+  onRegistarAlta: (entrada: EntradaRegistarAlta, idComando: string) => Promise<string | null>;
   onAnularAlta: (episodioId: string) => Promise<string | null>;
   onSessaoExpirada: () => void;
   sessaoExpirada: boolean;
@@ -142,11 +142,18 @@ export function CamasCapacidadeView({
   const altasRecentes = altasAnulaveis(episodios, new Date());
 
   /** A alta registada pelo próprio utilizador fecha a janela do doente. */
-  const registarAlta = async (entrada: EntradaRegistarAlta) => {
-    const recusa = await onRegistarAlta(entrada);
+  const registarAlta = async (entrada: EntradaRegistarAlta, idComando: string) => {
+    const recusa = await onRegistarAlta(entrada, idComando);
     if (recusa === null) setEpisodioModalId((id) => (id === entrada.episodioId ? null : id));
     return recusa;
   };
+
+  // A linha pode sair da lista (alta anulada por um colega, ou fora do prazo): o erro sai com ela.
+  const anulacaoSemLinha =
+    anulacao !== null && !anulacao.aEnviar && !altasRecentes.some((e) => e.id === anulacao.episodioId);
+  useEffect(() => {
+    if (anulacaoSemLinha) setAnulacao(null);
+  }, [anulacaoSemLinha]);
 
   const confirmarAnulacao = async (episodioId: string) => {
     setAnulacao({ episodioId, aEnviar: true });
@@ -453,7 +460,7 @@ export function CamasCapacidadeView({
               Internados UHD
             </h2>
             <p className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
-              Ordenadas por prioridade clínica e previsão de alta.
+              Ordenados por prioridade clínica e previsão de alta.
             </p>
           </div>
 

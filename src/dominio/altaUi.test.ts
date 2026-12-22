@@ -12,6 +12,9 @@ import {
   foraDoNormal,
   formatarDataAlta,
   type FormularioAlta,
+  destinoDoTab,
+  idComandoParaEnvio,
+  visitaEmCurso,
 } from './altaUi';
 import { registarAlta } from './comandos/alta';
 import { AGORA_COMANDOS_TESTE, ctxTeste } from './comandos/testeUtil';
@@ -133,4 +136,33 @@ test('altasAnulaveis: só as manuais de hoje e de ontem, da mais recente para a 
 
 test('formatarDataAlta', () => {
   assert.equal(formatarDataAlta('2026-07-11'), '11/07/2026');
+});
+
+test('visitaEmCurso: há check-in sem check-out', () => {
+  assert.equal(visitaEmCurso({}), false);
+  assert.equal(visitaEmCurso({ checkInAt: '09:00' }), true);
+  assert.equal(visitaEmCurso({ checkInAt: '09:00', checkOutAt: '09:40' }), false);
+  // Segunda visita do dia: chegada depois da saída anterior.
+  assert.equal(visitaEmCurso({ checkInAt: '15:00', checkOutAt: '09:40' }), true);
+});
+
+test('idComandoParaEnvio: repete o id enquanto o formulário não mudar', () => {
+  let n = 0;
+  const gerar = () => `id-${++n}`;
+  const entrada = { episodioId: 'ep-1', data: '2026-12-11', tipoFecho: 'obito' as const };
+  const primeiro = idComandoParaEnvio(null, entrada, gerar);
+  assert.equal(primeiro.idComando, 'id-1');
+  assert.equal(idComandoParaEnvio(primeiro, { ...entrada }, gerar).idComando, 'id-1');
+  assert.equal(idComandoParaEnvio(primeiro, { ...entrada, data: '2026-12-10' }, gerar).idComando, 'id-2');
+});
+
+test('destinoDoTab: o Tab dá a volta dentro da janela', () => {
+  assert.equal(destinoDoTab(0, 4, false), null); // o browser avança sozinho
+  assert.equal(destinoDoTab(3, 4, false), 0);
+  assert.equal(destinoDoTab(0, 4, true), 3);
+  assert.equal(destinoDoTab(2, 4, true), null);
+  // Foco fora dos campos (perdido ou na própria janela).
+  assert.equal(destinoDoTab(-1, 4, false), 0);
+  assert.equal(destinoDoTab(-1, 4, true), 3);
+  assert.equal(destinoDoTab(-1, 0, false), null);
 });

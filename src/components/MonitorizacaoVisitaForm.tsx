@@ -52,6 +52,8 @@ interface MonitorizacaoVisitaFormProps {
   /** Resolve com o resultado do envio; o formulário só confirma a gravação quando não falhou. */
   onSubmeter: (registo: RegistoMonitorizacaoVisita) => Promise<ResultadoEnvio>;
   onCancelar?: () => void;
+  /** O episódio já não aceita registos: o que está escrito fica visível, sem gravar. */
+  bloqueado?: boolean;
 }
 
 export function MonitorizacaoVisitaForm({
@@ -64,6 +66,7 @@ export function MonitorizacaoVisitaForm({
   notaSugerida = '',
   onSubmeter,
   onCancelar,
+  bloqueado = false,
 }: MonitorizacaoVisitaFormProps) {
   const [rascunho, setRascunho] = useState<RascunhoMonitorizacaoVisita>(() =>
     gerarRascunhoMonitorizacao({
@@ -84,25 +87,6 @@ export function MonitorizacaoVisitaForm({
   const [errosPorCampo, setErrosPorCampo] = useState<Record<string, string>>({});
   const [ultimoGuardado, setUltimoGuardado] = useState<string | null>(null);
   const [aSubmeter, setASubmeter] = useState(false);
-
-  useEffect(() => {
-    setRascunho(
-      gerarRascunhoMonitorizacao({
-        contexto,
-        episodio,
-        perfilAtivo,
-        equipaTurno,
-        fatorTransito,
-        notaInicial: notaSugerida,
-      })
-    );
-    setTipoEquipaPresManual(false);
-    setTipoEquipaTelManual(false);
-    setErros([]);
-    setErrosPorCampo({});
-    setUltimoGuardado(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [episodio.id, contexto, equipaTurno?.id]);
 
   const limparErroCampo = (campo: string) => {
     setErrosPorCampo((prev) => {
@@ -257,7 +241,7 @@ export function MonitorizacaoVisitaForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (aSubmeter) return;
+    if (aSubmeter || bloqueado) return;
     const validacao = validarRascunhoMonitorizacao(rascunho);
     if (!validacao.valido) {
       setErros(validacao.erros);
@@ -1028,7 +1012,7 @@ export function MonitorizacaoVisitaForm({
             Cancelar
           </EdsButton>
         )}
-        <EdsButton type="submit" variant="primary" size={btnSize} disabled={aSubmeter}>
+        <EdsButton type="submit" variant="primary" size={btnSize} disabled={aSubmeter || bloqueado}>
           {modoAviao ? 'Gravar Monitorização (Offline)' : 'Gravar Monitorização de Visita'}
         </EdsButton>
       </div>

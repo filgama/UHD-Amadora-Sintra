@@ -246,7 +246,7 @@ export function BackofficeITView({
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <EdsButton variant="danger" size="sm" onClick={onSimularRegressoSU}>
             <ShieldAlert className="w-4 h-4" aria-hidden="true" />
-            Simular ADT^A04 (Doente UHD no SU)
+            Simular ADT^A04 (Doente UHD a caminho do hospital)
           </EdsButton>
           <EdsButton variant="primary" size="sm" onClick={onGerarHL7}>
             <Plus className="w-4 h-4" aria-hidden="true" />

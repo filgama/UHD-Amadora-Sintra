@@ -51,6 +51,7 @@ import {
   visitasDaEquipa,
   type RascunhoVisita,
 } from '../dominio/visitaAtiva';
+import { lerVitais } from '../dominio/vitaisUi';
 import { MonitorizacaoVisitaForm } from './MonitorizacaoVisitaForm';
 import { HistoricoMonitorizacaoList } from './HistoricoMonitorizacaoList';
 import {
@@ -302,25 +303,20 @@ export function ModoTerrenoView({
     [episodioAtivo]
   );
 
-  const avaliacaoVitaisAtual = useMemo(() => {
-    return classificarSinaisVitais({
-      pas: Number(pas) || 120,
-      pad: Number(pad) || 75,
-      fc: Number(fc) || 75,
-      spo2: Number(spo2) || 96,
-      temp: Number(temp) || 36.7,
-      registadoEm: 'Agora',
-    });
-  }, [pas, pad, fc, spo2, temp]);
+  const leituraVitais = useMemo(() => lerVitais({ pas, pad, fc, spo2, temp }), [pas, pad, fc, spo2, temp]);
+  /** `null` enquanto faltar um valor: sem todos os valores não há avaliação. */
+  const avaliacaoVitaisAtual = useMemo(
+    () =>
+      leituraVitais.valores
+        ? classificarSinaisVitais({ ...leituraVitais.valores, registadoEm: 'Agora' })
+        : null,
+    [leituraVitais]
+  );
 
   const handleGravarVitais = () => {
-    if (!episodioAtivo) return;
+    if (!episodioAtivo || !leituraVitais.valores || !avaliacaoVitaisAtual) return;
     const sv: SinaisVitais = {
-      pas: Number(pas) || 120,
-      pad: Number(pad) || 75,
-      fc: Number(fc) || 75,
-      spo2: Number(spo2) || 96,
-      temp: Number(temp) || 36.7,
+      ...leituraVitais.valores,
       registadoEm: new Date().toLocaleTimeString('pt-PT', {
         hour: '2-digit',
         minute: '2-digit',
@@ -1013,22 +1009,28 @@ export function ModoTerrenoView({
                 {/* Live Erasmus 60-min Evaluation Preview */}
                 <EdsSystemNotification
                   severity={
-                    avaliacaoVitaisAtual.nivel === 'critico'
-                      ? 'error'
-                      : avaliacaoVitaisAtual.nivel === 'desvio_ligeiro'
-                        ? 'warning'
+                    !avaliacaoVitaisAtual || avaliacaoVitaisAtual.nivel === 'desvio_ligeiro'
+                      ? 'warning'
+                      : avaliacaoVitaisAtual.nivel === 'critico'
+                        ? 'error'
                         : 'success'
                   }
                 >
                   <span className="text-xs">
-                    <strong>
-                      {avaliacaoVitaisAtual.nivel === 'critico'
-                        ? 'Desvio Crítico'
-                        : avaliacaoVitaisAtual.nivel === 'desvio_ligeiro'
-                          ? 'Desvio Ligeiro (Regra dos 60 minutos)'
-                          : 'Parâmetros Estáveis'}
-                    </strong>{' '}
-                    — {avaliacaoVitaisAtual.acaoRecomendada}
+                    {avaliacaoVitaisAtual ? (
+                      <>
+                        <strong>
+                          {avaliacaoVitaisAtual.nivel === 'critico'
+                            ? 'Desvio Crítico'
+                            : avaliacaoVitaisAtual.nivel === 'desvio_ligeiro'
+                              ? 'Desvio Ligeiro (Regra dos 60 minutos)'
+                              : 'Parâmetros Estáveis'}
+                        </strong>{' '}
+                        — {avaliacaoVitaisAtual.acaoRecomendada}
+                      </>
+                    ) : (
+                      leituraVitais.erro
+                    )}
                   </span>
                 </EdsSystemNotification>
 
@@ -1037,7 +1039,7 @@ export function ModoTerrenoView({
                     variant="primary"
                     size="touch"
                     onClick={handleGravarVitais}
-                    disabled={aEnviar || teveAlta}
+                    disabled={aEnviar || teveAlta || !leituraVitais.valores}
                   >
                     Gravar Sinais Vitais
                   </EdsButton>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -39,6 +39,7 @@ import {
   SLOTS_PROFISSIONAIS_HFF,
   validarRascunhoMonitorizacao,
 } from '../engine/visitMonitoring';
+import { dataHoraLisboa } from '../dominio/comandos/tempo';
 import { EdsBadge, EdsButton, EdsSystemNotification } from './eds/EdsPrimitives';
 
 interface MonitorizacaoVisitaFormProps {
@@ -54,6 +55,10 @@ interface MonitorizacaoVisitaFormProps {
   onCancelar?: () => void;
   /** O episódio já não aceita registos: o que está escrito fica visível, sem gravar. */
   bloqueado?: boolean;
+  /** Rascunho guardado por quem mostra o formulário, para o que está escrito resistir a mudar de ecrã. */
+  rascunhoInicial?: RascunhoMonitorizacaoVisita;
+  /** Cada alteração; `null` quando ficou gravado. */
+  onRascunho?: (rascunho: RascunhoMonitorizacaoVisita | null) => void;
 }
 
 export function MonitorizacaoVisitaForm({
@@ -67,9 +72,11 @@ export function MonitorizacaoVisitaForm({
   onSubmeter,
   onCancelar,
   bloqueado = false,
+  rascunhoInicial,
+  onRascunho,
 }: MonitorizacaoVisitaFormProps) {
   const [rascunho, setRascunho] = useState<RascunhoMonitorizacaoVisita>(() =>
-    gerarRascunhoMonitorizacao({
+    rascunhoInicial ?? gerarRascunhoMonitorizacao({
       contexto,
       episodio,
       perfilAtivo,
@@ -110,7 +117,7 @@ export function MonitorizacaoVisitaForm({
       },
       origemAutopreenchimento: {
         ...prev.origemAutopreenchimento,
-        chegada: `Pré-preenchido via Check-in ${episodio.checkInModo === 'gps_geofence' ? 'GPS' : 'Manual'}`,
+        chegada: `Hora da chegada registada (${episodio.checkInModo === 'gps_geofence' ? 'GPS' : 'manual'})`,
       },
     }));
   }, [episodio.checkInAt, episodio.checkInModo]);
@@ -125,6 +132,12 @@ export function MonitorizacaoVisitaForm({
       },
     }));
   }, [episodio.visitaNaoProgramadaPendente]);
+
+  const primeiroRascunhoRef = useRef(rascunho);
+  useEffect(() => {
+    if (rascunho !== primeiroRascunhoRef.current) onRascunho?.(rascunho);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rascunho]);
 
   const isTerreno = contexto === 'terreno';
   const btnMinH = isTerreno ? 'min-h-[44px]' : 'min-h-[38px]';
@@ -258,7 +271,7 @@ export function MonitorizacaoVisitaForm({
       id: `mon-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       episodioId: episodio.id,
       nomeDoente: episodio.nome,
-      registadoEm: `Hoje ${agoraHora}`,
+      registadoEm: dataHoraLisboa(new Date()),
       contextoOrigem: contexto,
       autorNome: perfilAtivo.nome,
       autorNumeroMecanografico: perfilAtivo.numeroMecanografico,
@@ -290,9 +303,10 @@ export function MonitorizacaoVisitaForm({
       setASubmeter(false);
     }
     if (resultado === 'falhou') return;
+    onRascunho?.(null);
     setUltimoGuardado(
       modoAviao || resultado === 'em_fila'
-        ? `Monitorização guardada na cache offline às ${agoraHora} (pendente de sincronização).`
+        ? `Monitorização guardada no dispositivo às ${agoraHora}; é enviada quando houver rede.`
         : `Monitorização de visita registada às ${agoraHora}.`
     );
   };
@@ -319,7 +333,7 @@ export function MonitorizacaoVisitaForm({
               Equipa (Nome e Nº Mecanográfico) · {totalPreenchidos} identificado(s)
             </div>
             {origemTexto && (
-              <div className="text-[11px] text-[var(--eds-text-icon-label)] mt-0.5">
+              <div className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
                 {origemTexto}
               </div>
             )}
@@ -522,7 +536,7 @@ export function MonitorizacaoVisitaForm({
                   Chegada da equipa <span className="text-[var(--eds-text-icon-red)]">*</span>
                 </label>
                 {rascunho.origemAutopreenchimento.chegada && (
-                  <span className="text-[11px] text-[var(--eds-text-icon-label)]">
+                  <span className="text-xs text-[var(--eds-text-icon-label)]">
                     {rascunho.origemAutopreenchimento.chegada}
                   </span>
                 )}
@@ -584,7 +598,7 @@ export function MonitorizacaoVisitaForm({
                       },
                     }))
                   }
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--eds-button-text-icon)] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--eds-button-text-icon)] hover:underline cursor-pointer"
                 >
                   <Clock className="w-3 h-3" aria-hidden="true" />
                   Atualizar agora
@@ -632,7 +646,7 @@ export function MonitorizacaoVisitaForm({
                 <span className="text-[var(--eds-text-icon-red)]">*</span>
               </legend>
               {rascunho.origemAutopreenchimento.deslocacao && (
-                <span className="text-[11px] text-[var(--eds-text-icon-label)]">
+                <span className="text-xs text-[var(--eds-text-icon-label)]">
                   {rascunho.origemAutopreenchimento.deslocacao}
                 </span>
               )}
@@ -837,7 +851,7 @@ export function MonitorizacaoVisitaForm({
                       telefonica: { ...prev.telefonica, nivelPrevencao: '' },
                     }))
                   }
-                  className="text-[11px] font-medium text-[var(--eds-text-icon-label)] hover:text-[var(--eds-text-icon-default)] cursor-pointer"
+                  className="text-xs font-medium text-[var(--eds-text-icon-label)] hover:text-[var(--eds-text-icon-default)] cursor-pointer"
                 >
                   Limpar seleção
                 </button>
@@ -960,7 +974,7 @@ export function MonitorizacaoVisitaForm({
           >
             Observações
           </label>
-          <span className="text-[11px] font-mono-tabular text-[var(--eds-text-icon-label)]">
+          <span className="text-xs font-mono-tabular text-[var(--eds-text-icon-label)]">
             {rascunho.observacoes.length} / {MAX_OBSERVACOES_MONITORIZACAO} caracteres
           </span>
         </div>
@@ -1013,7 +1027,7 @@ export function MonitorizacaoVisitaForm({
           </EdsButton>
         )}
         <EdsButton type="submit" variant="primary" size={btnSize} disabled={aSubmeter || bloqueado}>
-          {modoAviao ? 'Gravar Monitorização (Offline)' : 'Gravar Monitorização de Visita'}
+          Gravar monitorização
         </EdsButton>
       </div>
     </form>

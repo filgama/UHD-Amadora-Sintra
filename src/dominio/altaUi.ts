@@ -79,7 +79,7 @@ export function visitaEmCurso(ep: Pick<EpisodioUHD, 'checkInAt' | 'checkOutAt'>)
   return !!ep.checkInAt && (!ep.checkOutAt || ep.checkInAt > ep.checkOutAt);
 }
 
-export interface EnvioAlta {
+export interface EnvioFormulario {
   chave: string;
   idComando: string;
 }
@@ -89,10 +89,10 @@ export interface EnvioAlta {
  * repetição é reconhecida em vez de ser recusada como «já teve alta».
  */
 export function idComandoParaEnvio(
-  anterior: EnvioAlta | null,
-  entrada: EntradaRegistarAlta,
+  anterior: EnvioFormulario | null,
+  entrada: unknown,
   gerar: () => string,
-): EnvioAlta {
+): EnvioFormulario {
   const chave = JSON.stringify(entrada);
   return anterior?.chave === chave ? anterior : { chave, idComando: gerar() };
 }

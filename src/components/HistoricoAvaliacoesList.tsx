@@ -133,7 +133,7 @@ export function HistoricoAvaliacoesList({
                   <div>
                     <span className="text-[var(--eds-text-icon-label)]">Transferência prevista:</span>{' '}
                     <span className="font-mono-tabular font-semibold">
-                      {reg.dataTransferenciaPrevista || 'Hoje'}
+                      {reg.dataTransferenciaPrevista || 'Sem data'}
                     </span>
                   </div>
                   <div>
@@ -185,7 +185,7 @@ export function HistoricoAvaliacoesList({
                 </p>
               )}
 
-              <div className="text-[11px] text-[var(--eds-text-icon-label)] flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--eds-border-subtle-divider)]">
+              <div className="text-xs text-[var(--eds-text-icon-label)] flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--eds-border-subtle-divider)]">
                 <span>
                   {avaliadores.length > 0
                     ? avaliadores.join(' · ')

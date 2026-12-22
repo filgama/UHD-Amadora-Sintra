@@ -30,7 +30,7 @@ export const ISOCRONAS_HFF: {
 }[] = [
   {
     minutos: 20,
-    label: 'Isócrona 20 min (Amadora / Queluz / Massamá)',
+    label: 'Até 20 min (Amadora / Queluz / Massamá)',
     cor: '#096F35',
     fillOpacity: 0.1,
     poligono: [
@@ -47,7 +47,7 @@ export const ISOCRONAS_HFF: {
   },
   {
     minutos: 30,
-    label: 'Isócrona 30 min DGS (Cacém / Rio de Mouro / Mem Martins)',
+    label: 'Até 30 min (Cacém / Rio de Mouro / Mem Martins)',
     cor: '#1D5B8C',
     fillOpacity: 0.07,
     poligono: [
@@ -64,7 +64,7 @@ export const ISOCRONAS_HFF: {
   },
   {
     minutos: 45,
-    label: 'Isócrona 45 min (Sintra Vila / Colares / Periferia)',
+    label: 'Até 45 min (Sintra Vila / Colares / Periferia)',
     cor: '#B89100',
     fillOpacity: 0.05,
     poligono: [

@@ -16,6 +16,7 @@ import type {
   EpisodioUHD,
   EquipaTurno,
 } from '../types/uhd';
+import { escaparHtml } from '../dominio/html';
 import {
   calcularRotasAtuais,
   HFF_COORDS,
@@ -203,10 +204,10 @@ export function MapaRotasView({
         L.marker([paragem.coords.lat, paragem.coords.lon], { icon: stopIcon })
           .bindPopup(
             `<div>
-              <strong>#${paragem.ordem} · ${paragem.nomeDoente}</strong><br/>
-              <span style="color:var(--eds-text-icon-label)">${rota.equipaNome}</span><br/>
-              <span>${paragem.freguesia}</span><br/>
-              <span style="font-variant-numeric:tabular-nums;font-size:12px;">ETA ${paragem.etaChegada} · Janela ${paragem.janelaInicio}-${paragem.janelaFim}</span>
+              <strong>#${paragem.ordem} · ${escaparHtml(paragem.nomeDoente)}</strong><br/>
+              <span style="color:var(--eds-text-icon-label)">${escaparHtml(rota.equipaNome)}</span><br/>
+              <span>${escaparHtml(paragem.freguesia)}</span><br/>
+              <span style="font-variant-numeric:tabular-nums;font-size:12px;">Chegada prevista ${paragem.etaChegada} · Janela ${paragem.janelaInicio}-${paragem.janelaFim}</span>
             </div>`
           )
           .addTo(group);
@@ -230,8 +231,8 @@ export function MapaRotasView({
           })
             .bindPopup(
               `<div>
-                <strong>Candidato SU: ${c.nome}</strong><br/>
-                <span>${c.moradaInternamento.texto} (${c.moradaInternamento.freguesia})</span><br/>
+                <strong>Candidato SU: ${escaparHtml(c.nome)}</strong><br/>
+                <span>${escaparHtml(c.moradaInternamento.texto)} (${escaparHtml(c.moradaInternamento.freguesia)})</span><br/>
                 <span style="color:var(--eds-text-icon-orange);">${
                   c.moradaInternamento.confiancaGeocoder === 'baixa' &&
                   !c.moradaInternamento.pinConfirmadoManualmente
@@ -316,7 +317,7 @@ export function MapaRotasView({
             onClick={() => setMostrarIsocronas((v) => !v)}
           >
             <Layers className="w-3.5 h-3.5" aria-hidden="true" />
-            Isócronas 20/30/45m
+            Tempo de condução (20/30/45 min)
           </EdsButton>
 
           <EdsButton
@@ -409,14 +410,14 @@ export function MapaRotasView({
                           <div className="text-xs font-mono-tabular font-semibold text-[var(--eds-text-icon-default)]">
                             Prev. {paragem.etaChegada}
                           </div>
-                          <div className="text-[11px] font-mono-tabular text-[var(--eds-text-icon-label)]">
+                          <div className="text-xs font-mono-tabular text-[var(--eds-text-icon-label)]">
                             Janela {paragem.janelaInicio}–{paragem.janelaFim}
                           </div>
                         </div>
                       </div>
 
                       <div className="flex items-center justify-between gap-2 pt-1">
-                        <div className="text-[11px]">
+                        <div className="text-xs">
                           {paragem.violacaoJanelaMin > 0 ? (
                             <EdsBadge severity="high">
                               <AlertTriangle className="w-3 h-3" aria-hidden="true" />
@@ -435,7 +436,7 @@ export function MapaRotasView({
                             type="button"
                             disabled={idx === 0}
                             onClick={() => onReordenarParagem(paragem.episodioId, 'up')}
-                            aria-label={`Subir ordem de ${paragem.nomeDoente}`}
+                            aria-label={`Subir ordem de ${escaparHtml(paragem.nomeDoente)}`}
                             className="p-1.5 text-[var(--eds-text-icon-default)] hover:bg-[var(--eds-state-hovered-alt-neutral)] disabled:opacity-30 rounded-[var(--eds-shape-small)] border border-[var(--eds-border-default)] cursor-pointer disabled:cursor-not-allowed"
                           >
                             <ArrowUp className="w-3.5 h-3.5" />
@@ -444,19 +445,19 @@ export function MapaRotasView({
                             type="button"
                             disabled={idx === rota.paragens.length - 1}
                             onClick={() => onReordenarParagem(paragem.episodioId, 'down')}
-                            aria-label={`Descer ordem de ${paragem.nomeDoente}`}
+                            aria-label={`Descer ordem de ${escaparHtml(paragem.nomeDoente)}`}
                             className="p-1.5 text-[var(--eds-text-icon-default)] hover:bg-[var(--eds-state-hovered-alt-neutral)] disabled:opacity-30 rounded-[var(--eds-shape-small)] border border-[var(--eds-border-default)] cursor-pointer disabled:cursor-not-allowed"
                           >
                             <ArrowDown className="w-3.5 h-3.5" />
                           </button>
                           {equipasAtivas.length > 1 && (
                             <select
-                              aria-label={`Transferir ${paragem.nomeDoente} para outra equipa`}
+                              aria-label={`Transferir ${escaparHtml(paragem.nomeDoente)} para outra equipa`}
                               value={rota.equipaId}
                               onChange={(e) =>
                                 onTransferirDoenteEquipa(paragem.episodioId, e.target.value)
                               }
-                              className="eds-input text-[11px] px-2 py-1"
+                              className="eds-input text-xs px-2 py-1"
                             >
                               {equipasAtivas.map((eq) => (
                                 <option key={eq.id} value={eq.id}>

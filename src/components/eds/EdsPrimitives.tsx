@@ -297,7 +297,7 @@ export function EdsPatientBanner({
       {/* Mandatory EDS Identifying Sequence Strip: ID/Processo -> Sex -> Age -> Context */}
       <dl className="mt-3 pt-3 border-t border-[var(--eds-border-subtle-divider)] flex flex-wrap items-center gap-x-8 gap-y-2">
         <div>
-          <dt className="text-[11px] font-semibold text-[var(--eds-text-icon-label)] leading-3.5">
+          <dt className="text-xs font-semibold text-[var(--eds-text-icon-label)] leading-3.5">
             ID / Processo
           </dt>
           <dd className="text-sm font-semibold font-mono-tabular text-[var(--eds-text-icon-default)] leading-5">
@@ -305,7 +305,7 @@ export function EdsPatientBanner({
           </dd>
         </div>
         <div>
-          <dt className="text-[11px] font-semibold text-[var(--eds-text-icon-label)] leading-3.5">
+          <dt className="text-xs font-semibold text-[var(--eds-text-icon-label)] leading-3.5">
             Sexo
           </dt>
           <dd className="text-sm font-semibold text-[var(--eds-text-icon-default)] leading-5">
@@ -313,7 +313,7 @@ export function EdsPatientBanner({
           </dd>
         </div>
         <div>
-          <dt className="text-[11px] font-semibold text-[var(--eds-text-icon-label)] leading-3.5">
+          <dt className="text-xs font-semibold text-[var(--eds-text-icon-label)] leading-3.5">
             Idade
           </dt>
           <dd className="text-sm font-semibold tabular-nums text-[var(--eds-text-icon-default)] leading-5">
@@ -322,7 +322,7 @@ export function EdsPatientBanner({
         </div>
         {metadata.map((item) => (
           <div key={item.label}>
-            <dt className="text-[11px] font-semibold text-[var(--eds-text-icon-label)] leading-3.5">
+            <dt className="text-xs font-semibold text-[var(--eds-text-icon-label)] leading-3.5">
               {item.label}
             </dt>
             <dd

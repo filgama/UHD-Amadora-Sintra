@@ -134,7 +134,7 @@ export function MalaLogisticaView({
               <div className="text-sm font-bold text-[var(--eds-text-icon-default)]">
                 {preparadosCount}/{itensMala.length}
               </div>
-              <div className="text-[11px] text-[var(--eds-text-icon-label)]">itens prontos</div>
+              <div className="text-xs text-[var(--eds-text-icon-label)]">itens prontos</div>
             </div>
           </div>
 
@@ -250,7 +250,7 @@ export function MalaLogisticaView({
                       <div className="flex flex-wrap items-center gap-2 text-xs pt-0.5">
                         <EdsBadge severity={sevTempo} className="font-mono-tabular">
                           <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-                          {est.minutosRestantes} min restantes
+                          {est.estadoTempo === 'expirada' ? 'Prazo ultrapassado' : `${est.minutosRestantes} min restantes`}
                         </EdsBadge>
                         {amo.refrigerada && (
                           <EdsBadge severity="info">

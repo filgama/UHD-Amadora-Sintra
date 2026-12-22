@@ -141,7 +141,7 @@ export const POLITICA_DGS_BASE: PoliticaElegibilidade = {
     {
       id: 'dgs-isocrona-verde',
       categoria: 'geografia',
-      label: 'Isócrona prioritária (tempo de condução HFF)',
+      label: 'Tempo de condução recomendado (a partir do HFF)',
       descricao: 'Acima deste limite o candidato requer validação de rota (What-If).',
       parametro: 'tempo_conducao',
       operador: '<=',
@@ -154,7 +154,7 @@ export const POLITICA_DGS_BASE: PoliticaElegibilidade = {
     {
       id: 'dgs-isocrona-max',
       categoria: 'geografia',
-      label: 'Isócrona máxima admissível (exclusão geográfica)',
+      label: 'Tempo máximo de condução (exclusão geográfica)',
       descricao: 'Tempo máximo de resposta rodoviária a partir do HFF.',
       parametro: 'tempo_conducao',
       operador: '<=',

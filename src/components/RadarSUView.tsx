@@ -257,7 +257,7 @@ export function RadarSUView({
 
             {modoFila === 'pendentes' && (
               <div
-                className="grid grid-cols-4 gap-1 p-1 bg-[var(--eds-background-fill-03)] border border-[var(--eds-border-subtle-divider)] rounded-[var(--eds-shape-small)]"
+                className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 bg-[var(--eds-background-fill-03)] border border-[var(--eds-border-subtle-divider)] rounded-[var(--eds-shape-small)]"
                 role="tablist"
                 aria-label="Filtrar por semáforo DGS"
               >
@@ -405,7 +405,7 @@ export function RadarSUView({
                       },
                       {
                         label: 'Sinalizado SU',
-                        value: `Hoje ${itemAtivo.candidato.hl7Timestamp}`,
+                        value: itemAtivo.candidato.hl7Timestamp,
                         mono: true,
                       },
                     ]}

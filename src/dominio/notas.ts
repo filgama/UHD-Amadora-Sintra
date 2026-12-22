@@ -1,7 +1,7 @@
 import type { ContextoComando } from '../../shared/estado';
 import type { NotaEvolucao, PerfilNota, RoleUtilizador } from '../types/uhd';
 
-/** Nota que o Modo Terreno envia no check-out quando o utilizador não escreve nada. */
+/** Nota que o Modo Terreno enviava sem o utilizador a escrever; ainda pode haver pedidos destes por enviar. */
 export const NOTA_CHECKOUT_DEFEITO = 'Visita concluída conforme plano de cuidados.';
 
 const PERFIL_POR_ROLE: Partial<Record<RoleUtilizador, PerfilNota>> = {

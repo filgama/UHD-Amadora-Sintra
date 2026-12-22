@@ -337,7 +337,7 @@ export function gerarRascunhoMonitorizacao(params: {
     observacoes: notaInicial.slice(0, MAX_OBSERVACOES_MONITORIZACAO),
     origemAutopreenchimento: {
       chegada: episodio.checkInAt
-        ? `Pré-preenchido via Check-in ${episodio.checkInModo === 'gps_geofence' ? 'GPS' : 'Manual'}`
+        ? `Hora da chegada registada (${episodio.checkInModo === 'gps_geofence' ? 'GPS' : 'manual'})`
         : 'Estimado pela duração da visita',
       deslocacao: `Sugerido pela rota (~${tempoConducaoMin} min)`,
       equipaPresencial: equipaTurno

@@ -302,7 +302,7 @@ export function CriteriosPoliticaView({
             <div className="font-semibold text-[var(--eds-text-icon-default)]">
               {perfilAtivo.nome}
             </div>
-            <div className="text-[11px] text-[var(--eds-text-icon-label)]">
+            <div className="text-xs text-[var(--eds-text-icon-label)]">
               {perfilAtivo.cargo}
             </div>
           </div>
@@ -350,7 +350,7 @@ export function CriteriosPoliticaView({
               type="text"
               value={resumoAlteracao}
               onChange={(e) => setResumoAlteracao(e.target.value)}
-              placeholder="Nota de auditoria (ex: Alargamento isócrona Sintra para 42 min · Ata reunião UHD)"
+              placeholder="Nota de auditoria (ex: Alargar o tempo de condução em Sintra para 42 min · Ata reunião UHD)"
               aria-label="Nota de auditoria da alteração de critérios"
               className="eds-input w-full px-3 py-2 text-xs"
             />
@@ -415,7 +415,7 @@ export function CriteriosPoliticaView({
                       <div className="text-xs text-[var(--eds-text-icon-label)]">
                         {criterio.descricao}
                       </div>
-                      <div className="text-[11px] text-[var(--eds-text-icon-hint)] pt-0.5">
+                      <div className="text-xs text-[var(--eds-text-icon-hint)] pt-0.5">
                         Origem: {criterio.origem === 'dgs' ? 'Norma DGS' : 'Personalizado ULS'} ·
                         Categoria: {criterio.categoria}
                       </div>
@@ -755,7 +755,7 @@ export function CriteriosPoliticaView({
                     disabled={!podeEditar}
                     onClick={() => handleRemoverDiagnostico(diag.codigo)}
                     aria-label={`Retirar diagnóstico ${diag.codigo}`}
-                    className="text-[var(--eds-text-icon-hint)] hover:text-[var(--eds-text-icon-red)] disabled:opacity-30 disabled:cursor-not-allowed shrink-0 cursor-pointer"
+                    className="w-8 h-8 max-sm:w-11 max-sm:h-11 inline-flex items-center justify-center text-[var(--eds-text-icon-hint)] hover:text-[var(--eds-text-icon-red)] disabled:opacity-30 disabled:cursor-not-allowed shrink-0 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -819,7 +819,7 @@ export function CriteriosPoliticaView({
                       </span>
                     </div>
                     <p className="text-[var(--eds-text-icon-default)]">{item.resumoAlteracao}</p>
-                    <div className="text-[11px] text-[var(--eds-text-icon-label)]">
+                    <div className="text-xs text-[var(--eds-text-icon-label)]">
                       {item.autorNome} · {item.autorCargo}
                     </div>
                   </li>

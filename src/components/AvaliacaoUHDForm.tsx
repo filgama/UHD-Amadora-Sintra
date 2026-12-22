@@ -102,7 +102,7 @@ function SimNaoRow({
             )}
           </div>
           {notaExtra && (
-            <div className="text-[11px] text-[var(--eds-text-icon-label)] mt-0.5">{notaExtra}</div>
+            <div className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">{notaExtra}</div>
           )}
         </div>
 
@@ -513,7 +513,7 @@ export function AvaliacaoUHDForm({
             <EdsSystemNotification severity="info">
               <span className="text-xs">
                 Doente assinalado como autónomo — os dados de familiar/cuidador ficam dispensados e
-                esta indicação será transmitida à Cama Virtual e ao Modo Terreno.
+                esta indicação será transmitida aos Internados UHD e ao Modo Terreno.
               </span>
             </EdsSystemNotification>
           ) : (
@@ -969,7 +969,7 @@ export function AvaliacaoUHDForm({
               <p className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
                 {rascunho.admissaoUHD === 'nao'
                   ? 'Os 9 critérios de admissão acima passaram a opcionais. Selecione os motivos oficiais abaixo.'
-                  : 'Ao selecionar Sim, todos os critérios marcados com * são validados antes de criar a Cama Virtual.'}
+                  : 'Ao selecionar Sim, todos os critérios marcados com * são validados antes de internar o doente em UHD.'}
               </p>
             </div>
 
@@ -1210,7 +1210,7 @@ export function AvaliacaoUHDForm({
               >
                 Observações clínicas e sociais
               </label>
-              <span className="text-[11px] font-mono-tabular text-[var(--eds-text-icon-label)]">
+              <span className="text-xs font-mono-tabular text-[var(--eds-text-icon-label)]">
                 {rascunho.observacoes.length} / {MAX_OBSERVACOES_AVALIACAO_CHARS}
               </span>
             </div>

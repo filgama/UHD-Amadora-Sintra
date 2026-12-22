@@ -282,7 +282,7 @@ export function BackofficeITView({
                 <h3 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
                   Canal Mirth Connect · Mensagens HL7 v2.5
                 </h3>
-                <span className="font-mono-tabular text-[11px] text-[var(--eds-text-icon-label)]">
+                <span className="font-mono-tabular text-xs text-[var(--eds-text-icon-label)]">
                   {mensagensFiltradas.length} registo(s)
                 </span>
               </div>
@@ -650,7 +650,7 @@ export function BackofficeITView({
                     <Clock className="w-3.5 h-3.5 text-[var(--eds-navigation-active)]" aria-hidden="true" />
                     Política de Session Timeout por Inatividade (RGPD)
                   </div>
-                  <p className="text-[11px] text-[var(--eds-text-icon-label)] mt-0.5">
+                  <p className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
                     Define o tempo máximo sem interação antes do bloqueio com preservação de
                     formulários em curso. Aplicado imediatamente após gravação.
                   </p>
@@ -662,7 +662,7 @@ export function BackofficeITView({
                       htmlFor="it-timeout-clinico"
                       className="text-xs font-semibold text-[var(--eds-text-icon-default)]"
                     >
-                      Command Center · Perfis Clínicos (min)
+                      Aplicação · Perfis Clínicos (min)
                     </label>
                     <input
                       id="it-timeout-clinico"
@@ -678,7 +678,7 @@ export function BackofficeITView({
                       }
                       className="eds-input w-full px-3 py-2 text-xs font-mono-tabular"
                     />
-                    <span className="text-[11px] text-[var(--eds-text-icon-hint)]">
+                    <span className="text-xs text-[var(--eds-text-icon-hint)]">
                       Limites seguros: 5–120 min
                     </span>
                   </div>
@@ -704,7 +704,7 @@ export function BackofficeITView({
                       }
                       className="eds-input w-full px-3 py-2 text-xs font-mono-tabular"
                     />
-                    <span className="text-[11px] text-[var(--eds-text-icon-hint)]">
+                    <span className="text-xs text-[var(--eds-text-icon-hint)]">
                       Limites seguros: 5–60 min
                     </span>
                   </div>
@@ -730,7 +730,7 @@ export function BackofficeITView({
                       }
                       className="eds-input w-full px-3 py-2 text-xs font-mono-tabular"
                     />
-                    <span className="text-[11px] text-[var(--eds-text-icon-hint)]">
+                    <span className="text-xs text-[var(--eds-text-icon-hint)]">
                       Desbloqueio offline por PIN · 5–60 min
                     </span>
                   </div>
@@ -756,7 +756,7 @@ export function BackofficeITView({
                       }
                       className="eds-input w-full px-3 py-2 text-xs font-mono-tabular"
                     />
-                    <span className="text-[11px] text-[var(--eds-text-icon-hint)]">
+                    <span className="text-xs text-[var(--eds-text-icon-hint)]">
                       Limites seguros: 15–180 s
                     </span>
                   </div>
@@ -770,7 +770,7 @@ export function BackofficeITView({
                     <Wifi className="w-3.5 h-3.5 text-[var(--eds-navigation-active)]" aria-hidden="true" />
                     Deteção de Rede HFF &amp; Sincronização Automática
                   </div>
-                  <p className="text-[11px] text-[var(--eds-text-icon-label)] mt-0.5">
+                  <p className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
                     Sincroniza automaticamente os registos do terreno ao detetar o endpoint interno
                     do hospital (Wi-Fi/VPN) e avisa por GPS ao entrar no perímetro do HFF.
                   </p>
@@ -819,7 +819,7 @@ export function BackofficeITView({
                       }
                       className="eds-input w-full px-3 py-2 text-xs font-mono-tabular"
                     />
-                    <span className="text-[11px] text-[var(--eds-text-icon-hint)]">
+                    <span className="text-xs text-[var(--eds-text-icon-hint)]">
                       Aviso proativo GPS · 100–1000 m
                     </span>
                   </div>
@@ -845,7 +845,7 @@ export function BackofficeITView({
                       }
                       className="eds-input w-full px-3 py-2 text-xs font-mono-tabular"
                     />
-                    <span className="text-[11px] text-[var(--eds-text-icon-hint)]">
+                    <span className="text-xs text-[var(--eds-text-icon-hint)]">
                       Limites seguros: 10–300 s
                     </span>
                   </div>
@@ -891,7 +891,7 @@ export function BackofficeITView({
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--eds-border-subtle-divider)]">
-                <span className="text-[11px] text-[var(--eds-text-icon-label)]">
+                <span className="text-xs text-[var(--eds-text-icon-label)]">
                   Última gravação: {configuracaoIT.atualizadoPor} ({configuracaoIT.atualizadoEm})
                 </span>
                 <div className="flex items-center gap-2">
@@ -954,7 +954,7 @@ export function BackofficeITView({
               </div>
 
               {mostrarPreviewJson && (
-                <pre className="p-3.5 bg-[var(--eds-color-gray-975)] text-[var(--eds-color-gray-100)] border border-[var(--eds-border-subtle-divider)] text-[11px] font-code rounded-[var(--eds-shape-medium)] max-h-64 overflow-auto leading-relaxed">
+                <pre className="p-3.5 bg-[var(--eds-color-gray-975)] text-[var(--eds-color-gray-100)] border border-[var(--eds-border-subtle-divider)] text-xs font-code rounded-[var(--eds-shape-medium)] max-h-64 overflow-auto leading-relaxed">
                   {JSON.stringify(politicaAtiva, null, 2)}
                 </pre>
               )}
@@ -1080,7 +1080,7 @@ export function BackofficeITView({
                           <div className="font-semibold text-[var(--eds-text-icon-default)]">
                             {p.nome}
                           </div>
-                          <div className="font-mono-tabular text-[11px] text-[var(--eds-text-icon-label)] mt-0.5">
+                          <div className="font-mono-tabular text-xs text-[var(--eds-text-icon-label)] mt-0.5">
                             {p.upn}
                           </div>
                         </td>
@@ -1195,7 +1195,7 @@ export function BackofficeITView({
                         </span>
                       </div>
                       <div className="text-[var(--eds-text-icon-default)]">{a.resumoAlteracao}</div>
-                      <div className="text-[11px] text-[var(--eds-text-icon-label)]">
+                      <div className="text-xs text-[var(--eds-text-icon-label)]">
                         {a.autorNome}
                       </div>
                     </li>

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { EpisodioUHD } from '../types/uhd';
 import { construirEstadoSeed } from './estadoInicial';
-import { escolhaInicial, rascunhoVisita, visitaAtiva, visitasDaEquipa } from './visitaAtiva';
+import { alterarRascunhos, escolhaInicial, rascunhoVisita, visitaAtiva, visitasDaEquipa } from './visitaAtiva';
 
 const base = construirEstadoSeed().episodios[0]!;
 const ep = (id: string, equipaId: string, ordemNaRota: number, extra: Partial<EpisodioUHD> = {}): EpisodioUHD => ({
@@ -69,4 +69,13 @@ test('o rascunho de um doente começa vazio, sem os sinais da última leitura', 
   });
   assert.equal(rascunhoVisita(null).episodioId, '');
   assert.equal(rascunhoVisita(null).notaEvolucao, '');
+});
+
+test('cada doente tem o seu rascunho: escrever num não mexe no outro', () => {
+  const um = alterarRascunhos({}, 'a', () => ({ notaEvolucao: 'Nota A', pas: '120' }));
+  const dois = alterarRascunhos(um, 'b', () => ({ notaEvolucao: 'Nota B' }));
+  const tres = alterarRascunhos(dois, 'a', (r) => ({ notaEvolucao: `${r.notaEvolucao}!` }));
+  assert.deepEqual([tres.a.notaEvolucao, tres.a.pas, tres.b.notaEvolucao, tres.b.pas], ['Nota A!', '120', 'Nota B', '']);
+  assert.equal(tres.b.episodioId, 'b');
+  assert.equal(um.a.notaEvolucao, 'Nota A');
 });

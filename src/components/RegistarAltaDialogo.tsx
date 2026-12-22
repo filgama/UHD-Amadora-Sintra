@@ -11,18 +11,18 @@ import {
 import { dataLisboa } from '../../shared/datas';
 import {
   dataAdmissaoEpisodio,
-  destinoDoTab,
   entradaAlta,
   erroFormularioAlta,
   idComandoParaEnvio,
   visitaEmCurso,
-  type EnvioAlta,
+  type EnvioFormulario,
   type FormularioAlta,
 } from '../dominio/altaUi';
 import { gerarIdComando } from '../api/cliente';
 import { MAX_OBSERVACAO_ALTA_CHARS, type EntradaRegistarAlta } from '../dominio/comandos/alta';
 import type { EpisodioUHD } from '../types/uhd';
 import { EdsButton, EdsSystemNotification } from './eds/EdsPrimitives';
+import { useJanelaModal } from './useJanelaModal';
 
 interface RegistarAltaDialogoProps {
   episodio: EpisodioUHD;
@@ -50,7 +50,7 @@ export function RegistarAltaDialogo({ episodio, tipoInicial, onFechar, onRegista
   const aEnviarRef = useRef(false);
   const primeiroCampoRef = useRef<HTMLInputElement>(null);
   const janelaRef = useRef<HTMLDivElement>(null);
-  const envioRef = useRef<EnvioAlta | null>(null);
+  const envioRef = useRef<EnvioFormulario | null>(null);
   /** Contador de envios recusados: cada um devolve o foco à janela. */
   const [recusas, setRecusas] = useState(0);
   useEffect(() => {
@@ -58,45 +58,10 @@ export function RegistarAltaDialogo({ episodio, tipoInicial, onFechar, onRegista
     if (recusas > 0) janelaRef.current?.focus();
   }, [recusas]);
 
-  useEffect(() => {
-    const anterior = document.activeElement;
-    primeiroCampoRef.current?.focus();
-    return () => {
-      if (anterior instanceof HTMLElement && anterior.isConnected) anterior.focus();
-    };
-  }, []);
-
   const fechar = () => {
     if (!aEnviarRef.current) onFechar();
   };
-  const fecharRef = useRef(fechar);
-  fecharRef.current = fechar;
-
-  // No documento, para Esc e Tab funcionarem mesmo com o foco perdido (no `body`).
-  useEffect(() => {
-    const aoPremir = (e: KeyboardEvent) => {
-      const janela = janelaRef.current;
-      const ativo = document.activeElement;
-      // Foco noutra camada (ex.: ecrã de sessão bloqueada): não é connosco.
-      if (!janela || (ativo !== document.body && !janela.contains(ativo))) return;
-      // Sessão bloqueada (a app fica `inert`) ou aviso de inatividade por cima: o teclado é dessa camada.
-      if (janela.closest('[inert]') || document.querySelector('[role="alertdialog"]')) return;
-      if (e.key === 'Escape') {
-        fecharRef.current();
-        return;
-      }
-      if (e.key !== 'Tab') return;
-      const focaveis = Array.from(
-        janela.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href]')
-      ).filter((el) => !el.matches(':disabled'));
-      const destino = destinoDoTab(focaveis.indexOf(ativo as HTMLElement), focaveis.length, e.shiftKey);
-      if (destino === null) return;
-      e.preventDefault();
-      focaveis[destino]!.focus();
-    };
-    document.addEventListener('keydown', aoPremir);
-    return () => document.removeEventListener('keydown', aoPremir);
-  }, []);
+  useJanelaModal(janelaRef, fechar, primeiroCampoRef);
 
   const submeter = async (e: FormEvent) => {
     e.preventDefault();
@@ -161,7 +126,7 @@ export function RegistarAltaDialogo({ episodio, tipoInicial, onFechar, onRegista
           {visitaEmCurso(episodio) && (
             <EdsSystemNotification severity="warning">
               <span className="text-xs">
-                Há uma visita em curso neste doente. Faça o check-out antes de registar a alta, senão a visita não
+                Há uma visita em curso neste doente. Conclua a visita antes de registar a alta, senão ela não
                 conta como realizada.
               </span>
             </EdsSystemNotification>

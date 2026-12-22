@@ -59,3 +59,15 @@ export function rascunhoVisita(ep: EpisodioUHD | null): RascunhoVisita {
     abaMonitorizacao: 'formulario',
   };
 }
+
+export type RascunhosVisita = Record<string, RascunhoVisita>;
+
+/** O rascunho é de cada doente: mudar de doente ou de ecrã não apaga nem mistura o que está escrito. */
+export function alterarRascunhos(
+  rascunhos: RascunhosVisita,
+  episodioId: string,
+  alterar: (r: RascunhoVisita) => Partial<RascunhoVisita>,
+): RascunhosVisita {
+  const atual = rascunhos[episodioId] ?? { ...rascunhoVisita(null), episodioId };
+  return { ...rascunhos, [episodioId]: { ...atual, ...alterar(atual) } };
+}

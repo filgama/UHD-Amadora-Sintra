@@ -27,6 +27,7 @@ import type {
   MotivoBloqueioSessao,
   PoliticaElegibilidade,
   RascunhoAvaliacaoUHD,
+  RascunhoMonitorizacaoVisita,
   RegistoMonitorizacaoVisita,
   ResultadoEnvio,
   ResultadoSincronizacaoAuto,
@@ -51,6 +52,7 @@ import { CAPACIDADE_MAX_CAMAS } from '../shared/constantes';
 import type { EntradaRegistarAlta } from './dominio/comandos/alta';
 import type { ResumoSincronizacao } from './dominio/comandos/terreno';
 import type { ResumoOtimizacao } from './dominio/comandos/rotas';
+import { alterarRascunhos, type RascunhosVisita } from './dominio/visitaAtiva';
 import { podeAcederBackofficeIT } from './engine/policyPermissions';
 import {
   avaliarDecisaoSincronizacaoHibrida,
@@ -100,6 +102,13 @@ type ActiveTab =
   | 'gestao'
   | 'metricas'
   | 'backoffice';
+
+interface Aviso {
+  texto: string;
+  tipo: 'success' | 'info' | 'error';
+}
+/** Os avisos de sucesso e de informação saem sozinhos; os erros ficam até serem fechados. */
+const DURACAO_AVISO_MS = 6_000;
 
 /** Atualização periódica do estado partilhado (além do regresso ao separador). */
 const INTERVALO_POLLING_MS = 20_000;
@@ -279,7 +288,7 @@ function AreaAutenticada({
     () => filaOffline?.tamanho(sessaoInicial.perfil.id) ?? 0
   );
   const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
-    podeAcederBackofficeIT(sessaoInicial.perfil) ? 'backoffice' : 'radar'
+    podeAcederBackofficeIT(sessaoInicial.perfil) ? 'backoffice' : 'camas'
   );
   const [fatorTransito, setFatorTransito] = useState<number>(1.1);
   const [estadoRedeTerreno, setEstadoRedeTerreno] = useState<EstadoRedeTerreno>('4g_rua');
@@ -291,14 +300,21 @@ function AreaAutenticada({
   const [ultimaSincronizacaoAuto, setUltimaSincronizacaoAuto] =
     useState<ResultadoSincronizacaoAuto | null>(null);
   const modoAviao = estadoRedeTerreno === 'offline';
-  const [rotaDescarregadaEm, setRotaDescarregadaEm] = useState<string | null>('07:55');
+  /** Por gravar no Modo Terreno: mantêm-se ao mudar de doente ou de ecrã, até ao fim da sessão. */
+  const [rascunhosVisita, setRascunhosVisita] = useState<RascunhosVisita>({});
+  const rascunhosMonitorizacaoRef = useRef(new Map<string, RascunhoMonitorizacaoVisita>());
+  /** Ecrã a que se volta ao sair do Modo Terreno. */
+  const ecraAnteriorRef = useRef<ActiveTab>('camas');
+  if (activeTab !== 'terreno') ecraAnteriorRef.current = activeTab;
   const [episodioFocoTerrenoId, setEpisodioFocoTerrenoId] = useState<string | null>(null);
   const [candidatoAjustePinId, setCandidatoAjustePinId] = useState<string | null>(null);
   const [ultimoOtimizacao, setUltimoOtimizacao] = useState<{
     kmPoupados: number;
     minutosPoupados: number;
   } | null>(null);
-  const [notificacao, setNotificacao] = useState<string | null>(mensagemInicial ?? null);
+  const [notificacao, setNotificacao] = useState<Aviso | null>(
+    mensagemInicial ? { texto: mensagemInicial, tipo: 'info' } : null
+  );
   const [sideNavCollapsed, setSideNavCollapsed] = useState<boolean>(false);
   const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
 
@@ -331,9 +347,13 @@ function AreaAutenticada({
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [activeTab]);
 
-  const showToast = (msg: string) => {
-    setNotificacao(msg);
-  };
+  const showToast = (texto: string, tipo: Aviso['tipo'] = 'info') => setNotificacao({ texto, tipo });
+  useEffect(() => {
+    // Com o ecrã bloqueado o aviso não se vê: a contagem começa depois.
+    if (!notificacao || notificacao.tipo === 'error' || estadoBloqueio === 'bloqueada') return;
+    const id = window.setTimeout(() => setNotificacao(null), DURACAO_AVISO_MS);
+    return () => window.clearTimeout(id);
+  }, [notificacao, estadoBloqueio]);
 
   const atualizarContagemFila = () => {
     setFilaOfflineCount(filaOffline?.tamanho(sessaoAD.perfil.id) ?? 0);
@@ -382,11 +402,11 @@ function AreaAutenticada({
     try {
       novoEstado = aplicarPedidoLocal(stateRef.current, item, sessaoAD.perfil);
     } catch (e) {
-      showToast(e instanceof ErroComando ? e.message : MSG_REDE);
+      showToast(e instanceof ErroComando ? e.message : MSG_REDE, 'error');
       return false;
     }
     if (!filaOffline.enfileirar(item)) {
-      showToast('Sem ligação ao servidor e sem espaço para guardar o registo no dispositivo.');
+      showToast('Sem ligação ao servidor e sem espaço para guardar o registo no dispositivo.', 'error');
       return false;
     }
     geracaoEstadoRef.current += 1;
@@ -423,7 +443,7 @@ function AreaAutenticada({
       }
       if (r.paragem === 'sessao') marcarSessaoExpirada();
       if (r.paragem === 'armazenamento') {
-        showToast('Não foi possível atualizar a fila offline no dispositivo (armazenamento indisponível). O envio foi interrompido; os registos por enviar mantêm-se.');
+        showToast('O dispositivo não deixa guardar dados. O envio parou; os registos por enviar mantêm-se.', 'error');
       }
       if (r.enviados + r.falhados > 0) {
         if (r.ultimo) aplicarEstadoServidor(r.ultimo.estado);
@@ -435,10 +455,11 @@ function AreaAutenticada({
       }
       if (r.falhas.length > 0) {
         showToast(
-          `${r.falhas.length} registo(s) feito(s) sem rede não foi(ram) aceite(s) pelo servidor. Veja a lista no Modo Terreno.`
+          `${r.falhas.length} registo(s) feito(s) sem rede não foi(ram) aceite(s) pelo servidor. Veja a lista no Modo Terreno.`,
+          'error'
         );
       } else if (r.enviados > 0) {
-        showToast(`${r.enviados} registo(s) feito(s) sem rede enviado(s) para o servidor.`);
+        showToast(`${r.enviados} registo(s) feito(s) sem rede enviado(s) para o servidor.`, 'success');
       }
     })().finally(() => {
       reenvioRef.current = null;
@@ -455,13 +476,13 @@ function AreaAutenticada({
   const enviarComando = async <D,>(pedido: PedidoComando): Promise<ResultadoComando<D> | null> => {
     comandosEmCursoRef.current += 1;
     const falhar = (mensagem: string) => {
-      showToast(mensagem);
+      showToast(mensagem, 'error');
       pedido.aoFalhar?.(mensagem);
     };
     try {
       const resultado = await executarComando<D>(pedido.nome, pedido.entrada, pedido.idComando);
       aplicarEstadoServidor(resultado.estado);
-      if (resultado.mensagem) showToast(resultado.mensagem);
+      if (resultado.mensagem) showToast(resultado.mensagem, 'success');
       return resultado;
     } catch (e) {
       const erro = e instanceof ErroApi ? e : new ErroApi(0, 'desconhecido');
@@ -544,7 +565,7 @@ function AreaAutenticada({
     const outros = filaOffline.tamanho() - filaOffline.tamanho(sessaoAD.perfil.id);
     if (outros > 0) {
       showToast(
-        `Há ${outros} registo(s) offline de outro utilizador neste dispositivo; só são enviados quando essa pessoa iniciar sessão.`
+        `Há ${outros} registo(s) por enviar de outro utilizador neste dispositivo; só são enviados quando essa pessoa iniciar sessão.`
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -587,11 +608,6 @@ function AreaAutenticada({
     () => state.candidatos.filter((c) => c.estadoTriagem === 'pendente').length,
     [state.candidatos]
   );
-
-  const tamanhoCacheKb = useMemo(() => {
-    const bytes = new Blob([JSON.stringify(state.episodios)]).size;
-    return Math.max(12, Math.round(bytes / 1024));
-  }, [state.episodios]);
 
   const perfilAtivo = sessaoAD.perfil;
   const podeAcederIT = podeAcederBackofficeIT(sessaoAD.perfil);
@@ -729,6 +745,8 @@ function AreaAutenticada({
     const r = await comando('reporDadosPiloto', {});
     if (!r) return;
     setUltimoOtimizacao(null);
+    setRascunhosVisita({});
+    rascunhosMonitorizacaoRef.current.clear();
     setEstadoRedeTerreno('4g_rua');
     setCenarioLocalizacao('em_rota_amadora');
     setCoordsDispositivo(COORDS_CENARIOS_TERRENO.em_rota_amadora);
@@ -830,8 +848,9 @@ function AreaAutenticada({
     );
   const handleAnularAlta = (episodioId: string) => comandoComRecusa('anularAlta', { episodioId });
 
-  const handleAlterarPrescricaoServidor = (episodioId: string) =>
-    void comando('alterarPrescricaoServidor', { episodioId });
+  /** Formulários da ficha do doente. */
+  const enviarFormulario = (nome: string) => (entrada: unknown, idComando: string) =>
+    comandoComRecusa(nome, entrada, idComando);
 
   const handleResolverConflito = (
     conflitoId: string,
@@ -893,7 +912,7 @@ function AreaAutenticada({
   const handleRegistarCheckIn = async (
     episodioId: string,
     modo: 'gps_geofence' | 'manual_override',
-    distanciaMetros: number
+    distanciaMetros?: number
   ): Promise<ResultadoEnvio> => {
     const ep = episodioPorId(episodioId);
     if (!ep) return 'falhou';
@@ -992,7 +1011,6 @@ function AreaAutenticada({
     });
     if (!r) return;
     const hora = nowHHMM();
-    setRotaDescarregadaEm(hora);
     // Uma repetição (idComando já processado) não traz `dados`: fica só o estado.
     if (r.dados) setUltimaSincronizacaoAuto({ origem, horario: hora, ...r.dados });
   };
@@ -1052,7 +1070,7 @@ function AreaAutenticada({
     const recusados = filaOffline?.recusados().length ?? 0;
     if (naFila + recusados > 0) {
       const ok = window.confirm(
-        `Existem ${naFila} registo(s) offline por enviar e ${recusados} não aceite(s) pelo servidor neste dispositivo. A limpeza descarta-os definitivamente. Continuar?`
+        `Existem ${naFila} registo(s) por enviar e ${recusados} não aceite(s) pelo servidor neste dispositivo. A limpeza descarta-os definitivamente. Continuar?`
       );
       if (!ok) return;
     }
@@ -1060,7 +1078,8 @@ function AreaAutenticada({
     atualizarContagemFila();
     void recarregarEstado();
     const concluidos = state.episodios.filter((e) => e.visitaConcluidaHoje).length;
-    setRotaDescarregadaEm(null);
+    setRascunhosVisita({});
+    rascunhosMonitorizacaoRef.current.clear();
     showToast(
       `Dados do turno limpos no dispositivo (${concluidos} visita(s) já concluídas)` +
         (naFila + recusados > 0 ? `; ${naFila} registo(s) por enviar e ${recusados} não aceite(s) descartados.` : '.')
@@ -1074,7 +1093,6 @@ function AreaAutenticada({
     icon: typeof Activity;
     count?: number;
   }[] = [
-    { id: 'radar', label: 'Radar SU', shortLabel: 'Radar', icon: Activity, count: pendentesSUCount },
     {
       id: 'camas',
       label: 'Internados UHD',
@@ -1085,6 +1103,7 @@ function AreaAutenticada({
           ? conflitosAbertosCount + pedidosNaoProgramadosPendentesCount
           : undefined,
     },
+    { id: 'radar', label: 'Radar SU', shortLabel: 'Radar', icon: Activity, count: pendentesSUCount },
     { id: 'mapa', label: 'Mapa & Rotas', shortLabel: 'Mapa', icon: MapIcon },
     { id: 'mala', label: 'Mala & Logística', shortLabel: 'Mala', icon: BriefcaseMedical },
     {
@@ -1129,9 +1148,12 @@ function AreaAutenticada({
     : [];
 
   const allNavItems = [...navClinica, ...navGovernacao, ...navIT];
-  const mobileNavItems = podeAcederIT
-    ? [...navClinica.slice(0, 5), ...navIT]
-    : [...navClinica, navGovernacao[0]];
+  /** Barra do telemóvel: quatro ecrãs; os outros abrem em «Mais». */
+  const mobileNavItems = [
+    ...navIT,
+    ...navClinica.filter((n) => ['camas', 'radar', 'mapa', 'terreno'].includes(n.id)),
+  ].slice(0, 4);
+  const emMais = !mobileNavItems.some((n) => n.id === activeTab);
 
   const activeNav = allNavItems.find((n) => n.id === activeTab) ?? navClinica[0];
 
@@ -1278,12 +1300,11 @@ function AreaAutenticada({
             <EdsButton
               variant="primary"
               size="sm"
-              onClick={() => setActiveTab(activeTab === 'terreno' ? 'radar' : 'terreno')}
+              onClick={() => setActiveTab(activeTab === 'terreno' ? ecraAnteriorRef.current : 'terreno')}
             >
               {activeTab === 'terreno' ? (
                 <>
-                  <span className="hidden sm:inline">Voltar à Coordenação</span>
-                  <span className="sm:hidden">Coordenação</span>
+                  <span>Voltar</span>
                 </>
               ) : (
                 <>
@@ -1309,7 +1330,7 @@ function AreaAutenticada({
                 <span className="text-xs font-semibold text-[var(--eds-text-icon-default)] whitespace-nowrap">
                   {perfilAtivo.nome}
                 </span>
-                <span className="text-[11px] text-[var(--eds-text-icon-label)] whitespace-nowrap">
+                <span className="text-xs text-[var(--eds-text-icon-label)] whitespace-nowrap">
                   {roleDisplayLabel}
                 </span>
               </div>
@@ -1352,10 +1373,6 @@ function AreaAutenticada({
                 aria-label="Navegação lateral móvel"
                 className="relative z-10 w-[264px] max-w-[82vw] bg-[var(--eds-navigation-background)] border-r border-[var(--eds-border-subtle-divider)] flex flex-col shadow-[var(--eds-level-04)]"
               >
-                <div className="px-3 pt-3 pb-2 border-b border-[var(--eds-border-subtle-divider)] flex items-center justify-between">
-                  <EdsThemeToggle theme={themeMode} onChange={setThemeMode} />
-                  <span className="text-xs text-[var(--eds-text-icon-label)]">Tema</span>
-                </div>
                 <nav aria-label="Menu principal móvel" className="flex-1 p-2.5 space-y-4 overflow-y-auto">
                   <div className="space-y-1">
                     <div className="px-3 pb-1 text-xs font-semibold text-[var(--eds-text-icon-label)]">
@@ -1387,18 +1404,7 @@ function AreaAutenticada({
                       {roleDisplayLabel}
                     </div>
                   </div>
-                  <EdsButton
-                    variant="neutral"
-                    size="sm"
-                    onClick={() => {
-                      setMobileNavOpen(false);
-                      handleBloquearSessaoAgora('bloqueio_manual');
-                    }}
-                    className="w-full"
-                  >
-                    <Lock className="w-3.5 h-3.5" />
-                    Bloquear Ecrã
-                  </EdsButton>
+                  <EdsThemeToggle theme={themeMode} onChange={setThemeMode} />
                 </div>
               </aside>
             </div>
@@ -1411,24 +1417,6 @@ function AreaAutenticada({
               sideNavCollapsed ? 'w-14' : 'w-[248px]'
             }`}
           >
-            {/* Official EDS Top Theme Toggle inside Side Navigation */}
-            <div
-              className={`border-b border-[var(--eds-border-subtle-divider)] flex items-center ${
-                sideNavCollapsed ? 'justify-center px-2 py-2.5' : 'justify-between px-3 py-2.5'
-              }`}
-            >
-              <EdsThemeToggle
-                theme={themeMode}
-                onChange={setThemeMode}
-                compact={sideNavCollapsed}
-              />
-              {!sideNavCollapsed && (
-                <span className="text-xs text-[var(--eds-text-icon-label)]">
-                  {themeMode === 'light' ? 'Modo Claro' : 'Modo Escuro'}
-                </span>
-              )}
-            </div>
-
             <nav
               aria-label="Navegação principal"
               className="flex-1 p-2 space-y-4 overflow-y-auto"
@@ -1475,45 +1463,26 @@ function AreaAutenticada({
                       {roleDisplayLabel}
                     </div>
                     {perfilAtivo.podeAcederBackoffice && (
-                      <div className="font-mono-tabular text-[11px] text-[var(--eds-navigation-active)] truncate">
+                      <div className="font-mono-tabular text-xs text-[var(--eds-navigation-active)] truncate">
                         {grupoPrincipalAD} · {politicaTimeoutAtiva.limiteMinutos}m
                       </div>
                     )}
                   </div>
-                  <EdsButton
-                    variant="neutral"
-                    size="sm"
-                    onClick={() => handleBloquearSessaoAgora('bloqueio_manual')}
-                    className="w-full"
-                  >
-                    <Lock className="w-3.5 h-3.5" />
-                    Bloquear Ecrã
-                  </EdsButton>
+                  <EdsThemeToggle theme={themeMode} onChange={setThemeMode} />
                 </>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => handleBloquearSessaoAgora('bloqueio_manual')}
-                  aria-label="Bloquear Ecrã"
-                  title="Bloquear Ecrã"
-                  className="w-9 h-9 mx-auto flex items-center justify-center rounded-[var(--eds-shape-small)] border border-[var(--eds-border-default)] bg-[var(--eds-background-fill-01)] text-[var(--eds-text-icon-default)] hover:bg-[var(--eds-state-hovered-alt-neutral)] cursor-pointer"
-                >
-                  <Lock className="w-4 h-4" />
-                </button>
+                <EdsThemeToggle theme={themeMode} onChange={setThemeMode} compact />
               )}
             </div>
           </aside>
 
           {/* Main Workspace Canvas */}
           <div className="flex-1 min-w-0 flex flex-col pb-20 lg:pb-0">
-            {/* Live EDS System Notification Feedback */}
+            {/* Avisos: sempre à vista, também por cima da ficha do doente. */}
             {notificacao && (
-              <div className="px-4 sm:px-6 pt-4 max-w-[1440px] w-full mx-auto">
-                <EdsSystemNotification
-                  severity="info"
-                  onDismiss={() => setNotificacao(null)}
-                >
-                  {notificacao}
+              <div className="fixed z-[60] top-14 inset-x-3 sm:left-auto sm:right-6 sm:w-[26rem] shadow-[var(--eds-level-04)] rounded-[var(--eds-shape-large)]">
+                <EdsSystemNotification severity={notificacao.tipo} onDismiss={() => setNotificacao(null)}>
+                  {notificacao.texto}
                 </EdsSystemNotification>
               </div>
             )}
@@ -1558,7 +1527,9 @@ function AreaAutenticada({
               onAnularAlta={handleAnularAlta}
               onSessaoExpirada={marcarSessaoExpirada}
               sessaoExpirada={sessaoExpirada}
-              onAlterarPrescricaoServidor={handleAlterarPrescricaoServidor}
+              onAdicionarNota={enviarFormulario('adicionarNota')}
+              onAlterarPrevisaoAlta={enviarFormulario('alterarPrevisaoAlta')}
+              onAlterarPrescricao={enviarFormulario('alterarPrescricaoServidor')}
               onResolverConflito={handleResolverConflito}
               onRegistarMonitorizacaoVisita={handleRegistarMonitorizacaoVisita}
               onAgendarVisitaNaoProgramada={handleAgendarVisitaNaoProgramada}
@@ -1622,8 +1593,10 @@ function AreaAutenticada({
               coordsDispositivo={coordsDispositivo}
               configuracaoIT={state.configuracaoIT}
               ultimaSincronizacaoAuto={ultimaSincronizacaoAuto}
-              rotaDescarregadaEm={rotaDescarregadaEm}
-              tamanhoCacheKb={tamanhoCacheKb}
+              modoDemo={sessaoAD.modoDemo === true}
+              rascunhos={rascunhosVisita}
+              onAlterarRascunho={(id, alterar) => setRascunhosVisita((r) => alterarRascunhos(r, id, alterar))}
+              rascunhosMonitorizacao={rascunhosMonitorizacaoRef.current}
               episodioFocoId={episodioFocoTerrenoId}
               timeoutTerrenoPinMinutos={state.configuracaoIT.timeoutTerrenoPinMinutos}
               onToggleModoAviao={handleToggleModoAviao}
@@ -1631,10 +1604,6 @@ function AreaAutenticada({
               onAtualizarGpsDispositivo={handleAtualizarGpsDispositivo}
               onDispensarResultadoSync={() => setUltimaSincronizacaoAuto(null)}
               onAbrirConflitosCamas={() => setActiveTab('camas')}
-              onDescarregarRota={() => {
-                setRotaDescarregadaEm(nowHHMM());
-                showToast('Rota do dia guardada no dispositivo.');
-              }}
               onSincronizarLote={() => void executarSincronizacaoLote('manual')}
               onLimparCacheRGPD={handleLimparCacheRGPD}
               onBloquearTerrenoPin={() => handleBloquearSessaoAgora('inatividade_terreno')}
@@ -1684,7 +1653,7 @@ function AreaAutenticada({
               conflitos={state.conflitos}
               configuracaoIT={state.configuracaoIT}
               onTerminarSessao={handleTerminarSessao}
-              onVoltarRadar={() => setActiveTab('radar')}
+              onVoltarRadar={() => setActiveTab('camas')}
               onGerarHL7={handleGerarHL7}
               onSimularRegressoSU={handleSimularRegressoSU}
               onGuardarConfiguracaoIT={handleGuardarConfiguracaoIT}
@@ -1700,7 +1669,7 @@ function AreaAutenticada({
         {/* Mobile Bottom Tab Bar (56px + 48px Masthead = 104px / 844px = 12.3% <= 15% cap) */}
         <nav
           aria-label="Navegação móvel"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[var(--eds-navigation-background)] border-t border-[var(--eds-border-subtle-divider)] grid grid-cols-6 h-14"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[var(--eds-navigation-background)] border-t border-[var(--eds-border-subtle-divider)] grid grid-cols-5 h-14"
         >
           {mobileNavItems.map((item) => {
             const Icon = item.icon;
@@ -1730,6 +1699,17 @@ function AreaAutenticada({
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen((aberto) => !aberto)}
+            aria-expanded={mobileNavOpen}
+            className={`flex flex-col items-center justify-center gap-0.5 min-h-[48px] cursor-pointer ${
+              emMais ? 'text-[var(--eds-navigation-active)] font-semibold' : 'text-[var(--eds-text-icon-label)]'
+            }`}
+          >
+            <Menu className="w-5 h-5" aria-hidden="true" />
+            <span className="text-[11px] leading-none">Mais</span>
+          </button>
         </nav>
       </div>
 

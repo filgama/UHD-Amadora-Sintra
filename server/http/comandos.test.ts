@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { eq } from 'drizzle-orm';
+import { dataLisboa } from '../../shared/datas';
 import type { EstadoDominio } from '../../shared/estado';
 import { COMANDOS } from '../../src/dominio/comandos';
 import { avaliarCandidatoDGS, POLITICA_DGS_BASE } from '../../src/engine/dgsRules';
@@ -92,6 +93,23 @@ describe('POST /api/comandos/:nome', () => {
     assert.equal(r.status, 409);
     assert.deepEqual(await lerEp(), antes);
     assert.equal(await contar('sinais_vitais'), sinais);
+  });
+
+  it('registarAlta: IT → 403; alta grava data_alta; repetida → 409 com a mensagem', async () => {
+    const lerEp = async () =>
+      (await s.base.pool.query(`select estado, data_alta::text d, alta_registada_por_id por from episodios_uhd where id = 'ep-2'`)).rows[0];
+    const data = dataLisboa(new Date());
+    const entrada = { episodioId: 'ep-2', data, tipoFecho: 'alta_clinica', destino: 'csp' };
+    const proibido = await comando(it_, 'registarAlta', entrada);
+    assert.equal(proibido.status, 403);
+    assert.equal((await lerEp()).d, null);
+    assert.equal((await comando(enf, 'registarAlta', entrada)).status, 200);
+    assert.deepEqual(await lerEp(), { estado: 'alta_concluida', d: data, por: 'usr-enf' });
+    const repetida = await comando(enf, 'registarAlta', entrada);
+    assert.equal(repetida.status, 409);
+    assert.deepEqual(await repetida.json(), { erro: 'conflito', mensagem: 'Este episódio já teve alta.' });
+    assert.equal((await comando(enf, 'anularAlta', { episodioId: 'ep-2' })).status, 200);
+    assert.deepEqual(await lerEp(), { estado: 'ativo', d: null, por: null });
   });
 
   it('mesmo idComando repetido → 200 e só 1 linha nova em sinais_vitais', async () => {

@@ -1,5 +1,6 @@
 import { bigint, boolean, check, date, index, integer, pgEnum, pgTable, text, time, timestamp, unique, uniqueIndex } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
+import { DESTINOS_ALTA, TIPOS_FECHO } from '../../../shared/alta';
 import { utilizadores } from './acesso';
 import { candidatosSu } from './candidatos';
 import { tiposProcedimento } from './catalogos';
@@ -25,6 +26,10 @@ export const tipoTransporteAdmissao = pgEnum('tipo_transporte_admissao', [
 ]);
 export const estacionamentoFicha = pgEnum('estacionamento_ficha', ['Facil', 'Moderado', 'Critico']);
 export const modoCheckIn = pgEnum('modo_check_in', ['gps_geofence', 'manual_override']);
+export const tipoFecho = pgEnum('tipo_fecho', TIPOS_FECHO);
+export const destinoAlta = pgEnum('destino_alta', DESTINOS_ALTA);
+export const origemAlta = pgEnum('origem_alta', ['manual', 'hospital']);
+export const perfilNota = pgEnum('perfil_nota', ['medico', 'enfermeiro', 'outro']);
 
 /**
  * Nome, idade, sexo, processo e morada fiscal vêm de `doentes` (o processo pode ser substituído por
@@ -52,8 +57,19 @@ export const episodiosUhd = pgTable(
     diagnostico: text('diagnostico').notNull(),
     dataAdmissao: date('data_admissao').notNull(),
     dataAltaPrevista: date('data_alta_prevista').notNull(),
-    /** Dia (Lisboa) em que o episódio passou a `alta_concluida`; nulo noutros estados. Só do servidor. */
+    /**
+     * Dia (Lisboa) do fim do internamento: o indicado no registo da alta, ou, sem registo, o dia em que o estado
+     * passou a `alta_concluida`. Nulo noutros estados.
+     */
     dataAlta: date('data_alta'),
+    /** Registo da alta: tudo nulo em episódios ativos e nas altas anteriores ao registo. */
+    tipoFecho: tipoFecho('tipo_fecho'),
+    destinoAlta: destinoAlta('destino_alta'),
+    origemAlta: origemAlta('origem_alta'),
+    altaRegistadaPorId: text('alta_registada_por_id').references(() => utilizadores.id, { onDelete: 'set null' }),
+    altaRegistadaPor: text('alta_registada_por'),
+    altaRegistadaEm: timestamp('alta_registada_em', { withTimezone: true }),
+    observacaoAlta: text('observacao_alta'),
     estado: estadoEpisodio('estado').notNull(),
     riscoPrioridade: integer('risco_prioridade').notNull(),
     competenciaNecessaria: competenciaClinica('competencia_necessaria').notNull(),
@@ -135,6 +151,10 @@ export const notasEvolucao = pgTable(
       .references(() => episodiosUhd.id, { onDelete: 'cascade' }),
     ordem: integer('ordem').notNull(),
     texto: text('texto').notNull(),
+    /** Autor nulo nas notas antigas e do seed; o nome fica guardado mesmo que o utilizador desapareça. */
+    autorId: text('autor_id').references(() => utilizadores.id, { onDelete: 'set null' }),
+    autorNome: text('autor_nome'),
+    perfil: perfilNota('perfil'),
     criadoEm: timestamp('criado_em', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('notas_evolucao_episodio').on(t.episodioId, t.ordem)]

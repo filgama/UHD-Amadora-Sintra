@@ -405,7 +405,7 @@ export function validarRascunhoAvaliacaoUHD(
   if (rascunho.admissaoUHD === 'sim') {
     if (vagasDisponiveis <= 0) {
       erros.admissaoUHD =
-        'Não existem vagas disponíveis em Camas Virtuais UHD para confirmar nova admissão.';
+        'Não existem vagas disponíveis em Internados UHD para confirmar nova admissão.';
     }
 
     if (!rascunho.condicoesHabitabilidade) {

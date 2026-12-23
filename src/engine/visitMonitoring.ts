@@ -252,7 +252,7 @@ export function preencherEquipaAutomatica(
     }
   }
 
-  // Incluir sempre o utilizador autenticado em AD (em Camas Virtuais é o autor principal;
+  // Incluir sempre o utilizador autenticado em AD (em Internados UHD é o autor principal;
   // no Terreno garante-se se pertencer a perfil clínico)
   if (contexto === 'camas_virtuais' || perfilAtivo.role !== 'informatica_it') {
     inserirProfissionalNosSlots(slots, {

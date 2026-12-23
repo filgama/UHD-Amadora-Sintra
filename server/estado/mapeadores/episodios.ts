@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, lte, sql } from 'drizzle-orm';
+import type { RegistoAlta } from '../../../shared/alta';
 import type { Tx } from '../../db/cliente';
 import {
   candidatosSu,
@@ -11,7 +12,7 @@ import {
   prescricoes,
   visitas,
 } from '../../db/esquema';
-import type { EpisodioUHD, PrescricaoAtiva, TipoProcedimento } from '../../../src/types/uhd';
+import type { EpisodioUHD, NotaEvolucao, PrescricaoAtiva, TipoProcedimento } from '../../../src/types/uhd';
 import { dataLisboa, diasEntre, somarDias } from '../datas';
 import { ConflitoVersaoError, type ContextoGravacao } from '../erros';
 import { garantirDoente, idadeEm } from './doentes';
@@ -37,6 +38,13 @@ function linhaEpisodio(e: EpisodioUHD) {
     dataTransferenciaPrevista: e.dataTransferenciaPrevista ?? null,
     tipoTransporteAdmissao: e.tipoTransporteAdmissao ?? null,
     outroTipoTransporte: e.outroTipoTransporte ?? null,
+    tipoFecho: e.alta?.tipoFecho ?? null,
+    destinoAlta: e.alta?.destino ?? null,
+    origemAlta: e.alta?.origem ?? null,
+    altaRegistadaPorId: e.alta?.registadaPorId ?? null,
+    altaRegistadaPor: e.alta?.registadaPor ?? null,
+    altaRegistadaEm: e.alta ? new Date(e.alta.registadaEm) : null,
+    observacaoAlta: e.alta?.observacao ?? null,
   };
 }
 
@@ -46,9 +54,25 @@ function datasEpisodio(e: EpisodioUHD, agora: Date) {
   return { dataAdmissao: somarDias(hoje, -(e.diaInternamento - 1)), dataAltaPrevista: somarDias(hoje, e.previsaoAltaDias) };
 }
 
-/** `data_alta` só existe em `alta_concluida`: o dia de Lisboa em que o estado passou a esse valor. */
-function dataAltaDoEstado(estado: EpisodioUHD['estado'], agora: Date): string | null {
-  return estado === 'alta_concluida' ? dataLisboa(agora) : null;
+/** `data_alta` só existe em `alta_concluida`: a data do registo ou, sem registo, o dia de Lisboa de `agora`. */
+function dataAltaDe(e: EpisodioUHD, agora: Date): string | null {
+  return e.estado === 'alta_concluida' ? (e.alta?.data ?? dataLisboa(agora)) : null;
+}
+
+/** As altas anteriores ao registo (colunas nulas) carregam sem `alta`. */
+function altaDeLinha(e: typeof episodiosUhd.$inferSelect): RegistoAlta | undefined {
+  if (e.dataAlta === null || e.tipoFecho === null || e.origemAlta === null) return undefined;
+  if (e.altaRegistadaPor === null || e.altaRegistadaEm === null) return undefined;
+  return {
+    data: e.dataAlta,
+    tipoFecho: e.tipoFecho,
+    ...(e.destinoAlta !== null && { destino: e.destinoAlta }),
+    ...(e.observacaoAlta !== null && { observacao: e.observacaoAlta }),
+    origem: e.origemAlta,
+    ...(e.altaRegistadaPorId !== null && { registadaPorId: e.altaRegistadaPorId }),
+    registadaPor: e.altaRegistadaPor,
+    registadaEm: e.altaRegistadaEm.toISOString(),
+  };
 }
 
 function linhaFicha(e: EpisodioUHD) {
@@ -97,6 +121,18 @@ function linhaPrescricao(episodioId: string, p: PrescricaoAtiva) {
   };
 }
 
+/** `criadaEm` só em notas com autor: nas antigas, `criado_em` não é a hora em que a nota foi escrita. */
+function notaDeLinha(n: typeof notasEvolucao.$inferSelect): NotaEvolucao {
+  return {
+    texto: n.texto,
+    ...(n.autorId !== null && { autorId: n.autorId }),
+    ...(n.autorNome !== null && { autorNome: n.autorNome, criadaEm: n.criadoEm.toISOString() }),
+    ...(n.perfil !== null && { perfil: n.perfil }),
+  };
+}
+
+const chaveNota = (n: NotaEvolucao) => JSON.stringify([n.texto, n.autorId ?? null, n.criadaEm ?? null]);
+
 export async function carregarEpisodios(tx: Tx, agora: Date): Promise<EpisodioUHD[]> {
   const hoje = dataLisboa(agora);
   const linhas = await tx
@@ -131,6 +167,7 @@ export async function carregarEpisodios(tx: Tx, agora: Date): Promise<EpisodioUH
     const ultima = vis.find((v) => v.episodioId === e.id);
     const v = ultima && ultima.data === hoje ? ultima : undefined;
     const previsaoAltaDias = diasEntre(hoje, e.dataAltaPrevista);
+    const alta = altaDeLinha(e);
     const episodio: EpisodioUHD = {
       versao: e.versao,
       id: e.id,
@@ -183,7 +220,8 @@ export async function carregarEpisodios(tx: Tx, agora: Date): Promise<EpisodioUH
       ...(v?.loneWorkerOverdue != null && { loneWorkerOverdue: v.loneWorkerOverdue }),
       ...(e.reavaliacaoAte !== null && { reavaliacaoAte: hhmm(e.reavaliacaoAte) }),
       ...(e.alertaSuDetalhe !== null && { alertaSuDetalhe: e.alertaSuDetalhe }),
-      notasEvolucao: notas.filter((n) => n.episodioId === e.id).map((n) => n.texto),
+      ...(alta && { alta }),
+      notasEvolucao: notas.filter((n) => n.episodioId === e.id).map(notaDeLinha),
       ...(e.candidatoOrigemId !== null && { candidatoOrigemId: e.candidatoOrigemId }),
       ...(e.dataTransferenciaPrevista !== null && { dataTransferenciaPrevista: e.dataTransferenciaPrevista }),
       ...(e.tipoTransporteAdmissao !== null && { tipoTransporteAdmissao: e.tipoTransporteAdmissao }),
@@ -213,22 +251,32 @@ async function gravarVisitaDeHoje(tx: Tx, e: EpisodioUHD, agora: Date) {
 }
 
 /**
- * As notas são só de acrescentar (o texto nunca muda); `ordem` acompanha a posição na lista do domínio,
- * pelo que as notas existentes podem mudar de posição quando uma nova entra à frente.
+ * As notas são só de acrescentar (nunca mudam); a identidade é texto + autor + hora. `ordem` acompanha a posição
+ * na lista do domínio, pelo que as notas existentes podem mudar de posição quando uma nova entra à frente.
  */
-async function sincronizarNotas(tx: Tx, antes: string[], depois: string[], episodioId: string, agora: Date) {
-  const contagem = (xs: string[]) => xs.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map<string, number>());
+async function sincronizarNotas(tx: Tx, antes: NotaEvolucao[], depois: NotaEvolucao[], episodioId: string, agora: Date) {
+  const contagem = (xs: NotaEvolucao[]) =>
+    xs.reduce((m, x) => m.set(chaveNota(x), (m.get(chaveNota(x)) ?? 0) + 1), new Map<string, number>());
   const c = contagem(depois);
-  for (const [texto, n] of contagem(antes)) {
-    if ((c.get(texto) ?? 0) < n) throw new Error('notasEvolucao é só de acrescentar: não se removem nem editam notas.');
+  for (const [chave, n] of contagem(antes)) {
+    if ((c.get(chave) ?? 0) < n) throw new Error('notasEvolucao é só de acrescentar: não se removem nem editam notas.');
   }
   const existentes = await tx.select().from(notasEvolucao).where(eq(notasEvolucao.episodioId, episodioId)).orderBy(asc(notasEvolucao.ordem));
   const usadas = new Set<string>();
-  for (const [i, texto] of depois.entries()) {
+  for (const [i, nota] of depois.entries()) {
     const ordem = i + 1;
-    const linha = existentes.find((n) => n.texto === texto && !usadas.has(n.id));
+    const chave = chaveNota(nota);
+    const linha = existentes.find((n) => !usadas.has(n.id) && chaveNota(notaDeLinha(n)) === chave);
     if (!linha) {
-      await tx.insert(notasEvolucao).values({ episodioId, ordem, texto, criadoEm: agora });
+      await tx.insert(notasEvolucao).values({
+        episodioId,
+        ordem,
+        texto: nota.texto,
+        autorId: nota.autorId ?? null,
+        autorNome: nota.autorNome ?? null,
+        perfil: nota.perfil ?? null,
+        criadoEm: nota.criadaEm !== undefined ? new Date(nota.criadaEm) : agora,
+      });
       continue;
     }
     usadas.add(linha.id);
@@ -279,7 +327,7 @@ export async function gravarEpisodio(
       numeroProcessoUhd,
       ...linhaEpisodio(depois),
       ...datasEpisodio(depois, ctx.agora),
-      dataAlta: dataAltaDoEstado(depois.estado, ctx.agora),
+      dataAlta: dataAltaDe(depois, ctx.agora),
       criadoEm: ctx.agora,
       atualizadoEm: ctx.agora,
       criadoPor: ctx.utilizadorId,
@@ -309,7 +357,10 @@ export async function gravarEpisodio(
       ...linhaEpisodio(depois),
       ...(depois.diaInternamento !== antes.diaInternamento && { dataAdmissao: datas.dataAdmissao }),
       ...(depois.previsaoAltaDias !== antes.previsaoAltaDias && { dataAltaPrevista: datas.dataAltaPrevista }),
-      ...(depois.estado !== antes.estado && { dataAlta: dataAltaDoEstado(depois.estado, ctx.agora) }),
+      // Noutras gravações `data_alta` fica como está (as altas sem registo não a têm no domínio).
+      ...((depois.estado !== antes.estado || depois.alta?.data !== antes.alta?.data) && {
+        dataAlta: dataAltaDe(depois, ctx.agora),
+      }),
       versao: sql`${episodiosUhd.versao} + 1`,
       atualizadoEm: ctx.agora,
       atualizadoPor: ctx.utilizadorId,

@@ -26,6 +26,7 @@ import { permitirClinico, permitirDemo } from './permissoes';
 import { CAPACIDADE_MAX_CAMAS } from '../../../shared/constantes';
 import { horaHHMM } from './tempo';
 import { novoId } from '../id';
+import { criarNota } from '../notas';
 
 
 /**
@@ -103,7 +104,7 @@ export const simularRegressoSU: DefinicaoComando<Record<string, never>> = {
   executar(estado, _entrada, ctx) {
     const alvo = estado.episodios.find((e) => e.estado !== 'alta_concluida' && e.estado !== 'alerta_su');
     if (!alvo) {
-      return { estado, mensagem: 'Não há doentes UHD elegíveis para simular regresso ao SU.' };
+      return { estado, mensagem: 'Não há doentes UHD elegíveis para simular um doente a caminho do hospital.' };
     }
     return {
       estado: {
@@ -114,12 +115,12 @@ export const simularRegressoSU: DefinicaoComando<Record<string, never>> = {
                 ...e,
                 estado: 'alerta_su',
                 riscoPrioridade: 1,
-                alertaSuDetalhe: `Entrada registada às ${horaHHMM(ctx.agora)} no SU HFF — visita cancelada automaticamente.`,
+                alertaSuDetalhe: `Registado às ${horaHHMM(ctx.agora)} — visita cancelada automaticamente.`,
               }
             : e,
         ),
       },
-      mensagem: `Evento ADT^A04 processado: ${alvo.nome} sinalizado em Camas Virtuais para cancelamento automático da visita.`,
+      mensagem: `Evento ADT^A04 processado: ${alvo.nome} a caminho do hospital — sinalizado em Internados UHD.`,
     };
   },
 };
@@ -228,7 +229,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
               pontoReferencia: pontoRefLimpo ?? episodioExistente.fichaSobrevivencia.pontoReferencia,
             },
             notasEvolucao: [
-              `${hora} · ${rotuloTipo} UHD atualizada por ${perfilAtivo.nome}.`,
+              criarNota(`${rotuloTipo} UHD atualizada por ${perfilAtivo.nome}.`, ctx),
               ...episodioExistente.notasEvolucao,
             ],
           }
@@ -283,7 +284,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
             outroTipoTransporte:
               rascunho.tipoTransporte === 'outro' ? rascunho.outroTipoTransporte.trim() || undefined : undefined,
             notasEvolucao: [
-              `Admitido em UHD às ${hora} (${rotuloTipo} · ${candidato.moradaInternamento.freguesia}).`,
+              criarNota(`Admitido em UHD (${rotuloTipo} · ${candidato.moradaInternamento.freguesia}).`, ctx),
             ],
           };
 
@@ -350,23 +351,6 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
   },
 };
 
-// --- cancelarVisitaDoenteSU ---
-export const cancelarVisitaDoenteSU: DefinicaoComando<{ episodioId: string }> = {
-  nome: 'cancelarVisitaDoenteSU',
-  entrada: z.object({ episodioId: z.string() }),
-  tipo: 'intencao',
-  permitido: (perfil) => permitirClinico(perfil),
-  executar(estado, { episodioId }) {
-    return {
-      estado: {
-        ...estado,
-        episodios: estado.episodios.map((e) => (e.id === episodioId ? { ...e, estado: 'alta_concluida' } : e)),
-      },
-      mensagem: 'Visita removida da rota de hoje — equipa avisada.',
-    };
-  },
-};
-
 // --- confirmarPinCandidato ---
 export const confirmarPinCandidato: DefinicaoComando<{ candidatoId: string; coords: Coordenadas }> = {
   nome: 'confirmarPinCandidato',
@@ -393,6 +377,5 @@ export const comandosTriagem = [
   simularRegressoSU,
   atualizarCandidato,
   submeterAvaliacaoUHD,
-  cancelarVisitaDoenteSU,
   confirmarPinCandidato,
 ] as const;

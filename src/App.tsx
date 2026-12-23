@@ -48,6 +48,7 @@ import {
 import { calcularAlteracoes, entradaAtualizarCandidato } from './api/alteracoesRegisto';
 import { versaoBasePrescricaoTerreno } from './api/versaoPrescricaoTerreno';
 import { CAPACIDADE_MAX_CAMAS } from '../shared/constantes';
+import type { EntradaRegistarAlta } from './dominio/comandos/alta';
 import type { ResumoSincronizacao } from './dominio/comandos/terreno';
 import type { ResumoOtimizacao } from './dominio/comandos/rotas';
 import { podeAcederBackofficeIT } from './engine/policyPermissions';
@@ -244,6 +245,8 @@ interface PedidoComando {
   entrada: unknown;
   /** Gerado uma vez por ação do utilizador; a repetição após desbloqueio reutiliza-o (idempotência no servidor). */
   idComando: string;
+  /** Recebe a mensagem mostrada no toast quando o comando falha, para quem a queira repetir junto do formulário. */
+  aoFalhar?: (mensagem: string) => void;
 }
 
 interface ComandoPendente extends PedidoComando {
@@ -451,6 +454,10 @@ function AreaAutenticada({
    */
   const enviarComando = async <D,>(pedido: PedidoComando): Promise<ResultadoComando<D> | null> => {
     comandosEmCursoRef.current += 1;
+    const falhar = (mensagem: string) => {
+      showToast(mensagem);
+      pedido.aoFalhar?.(mensagem);
+    };
     try {
       const resultado = await executarComando<D>(pedido.nome, pedido.entrada, pedido.idComando);
       aplicarEstadoServidor(resultado.estado);
@@ -469,20 +476,21 @@ function AreaAutenticada({
       }
       if (erro.codigo === 'rede') {
         // Comandos de terreno: guarda na fila e aplica localmente (o chamador vê 'em_fila' pelo idComando).
-        if (!(COMANDOS_FILAVEIS.has(pedido.nome) && enfileirarPedido(pedido))) showToast(MSG_REDE);
+        if (!(COMANDOS_FILAVEIS.has(pedido.nome) && enfileirarPedido(pedido))) falhar(MSG_REDE);
         return null;
       }
       if (erro.estado === 409) {
-        showToast(MSG_CONFLITO);
+        // Só o conflito de versão é «alterado por outro utilizador»; os outros explicam-se na mensagem do servidor.
+        falhar(erro.codigo === 'conflito' && erro.mensagem ? erro.mensagem : MSG_CONFLITO);
         void recarregarEstado();
         return null;
       }
       if (erro.estado === 404) {
-        showToast(erro.mensagem ?? 'O registo já não existe. Os dados foram atualizados.');
+        falhar(erro.mensagem ?? 'O registo já não existe. Os dados foram atualizados.');
         void recarregarEstado();
         return null;
       }
-      showToast(mensagemErroComando(erro));
+      falhar(mensagemErroComando(erro));
       return null;
     } finally {
       comandosEmCursoRef.current -= 1;
@@ -780,7 +788,7 @@ function AreaAutenticada({
     );
   };
 
-  // --- Handlers: Camas Virtuais & Capacidade ---
+  // --- Handlers: Internados UHD & Capacidade ---
   const handleToggleEquipaAtiva = (equipaId: string) =>
     void comando('toggleEquipaAtiva', { equipaId });
 
@@ -794,8 +802,33 @@ function AreaAutenticada({
   const handleResolverLoneWorker = (episodioId: string) =>
     void comando('resolverLoneWorker', { episodioId });
 
-  const handleCancelarVisitaDoenteSU = (episodioId: string) =>
-    void comando('cancelarVisitaDoenteSU', { episodioId });
+  /** Comando de um formulário que só fecha se o servidor aceitar: `null` se aceitou, senão o motivo. */
+  const comandoComRecusa = async (
+    nome: string,
+    entrada: unknown,
+    idComando = gerarIdComando(),
+    /** Confirma no estado devolvido que o efeito existe (um reenvio pode receber a resposta antiga). */
+    verificar?: (estado: ResultadoComando<unknown>['estado']) => string | null
+  ): Promise<string | null> => {
+    let motivo = 'O registo não foi aceite.';
+    const r = await enviarComando({
+      nome,
+      entrada,
+      idComando,
+      aoFalhar: (mensagem) => {
+        motivo = mensagem;
+      },
+    });
+    return r ? (verificar?.(r.estado) ?? null) : motivo;
+  };
+
+  const handleRegistarAlta = (entrada: EntradaRegistarAlta, idComando: string) =>
+    comandoComRecusa('registarAlta', entrada, idComando, (estado) =>
+      estado.episodios.find((e) => e.id === entrada.episodioId)?.estado === 'alta_concluida'
+        ? null
+        : 'Esta alta foi entretanto anulada. Feche a janela e, se for o caso, registe-a de novo.'
+    );
+  const handleAnularAlta = (episodioId: string) => comandoComRecusa('anularAlta', { episodioId });
 
   const handleAlterarPrescricaoServidor = (episodioId: string) =>
     void comando('alterarPrescricaoServidor', { episodioId });
@@ -1044,8 +1077,8 @@ function AreaAutenticada({
     { id: 'radar', label: 'Radar SU', shortLabel: 'Radar', icon: Activity, count: pendentesSUCount },
     {
       id: 'camas',
-      label: 'Camas Virtuais',
-      shortLabel: 'Camas',
+      label: 'Internados UHD',
+      shortLabel: 'Internados',
       icon: BedDouble,
       count:
         conflitosAbertosCount + pedidosNaoProgramadosPendentesCount > 0
@@ -1521,7 +1554,10 @@ function AreaAutenticada({
               onToggleEquipaAtiva={handleToggleEquipaAtiva}
               onReotimizarEquipasAtivas={handleOtimizarRotas}
               onResolverLoneWorker={handleResolverLoneWorker}
-              onCancelarVisitaDoenteSU={handleCancelarVisitaDoenteSU}
+              onRegistarAlta={handleRegistarAlta}
+              onAnularAlta={handleAnularAlta}
+              onSessaoExpirada={marcarSessaoExpirada}
+              sessaoExpirada={sessaoExpirada}
               onAlterarPrescricaoServidor={handleAlterarPrescricaoServidor}
               onResolverConflito={handleResolverConflito}
               onRegistarMonitorizacaoVisita={handleRegistarMonitorizacaoVisita}

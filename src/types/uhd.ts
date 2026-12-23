@@ -1,3 +1,5 @@
+import type { RegistoAlta } from '../../shared/alta';
+
 export type SemaforoDGS = 'verde' | 'amarelo' | 'vermelho';
 
 export type CompetenciaClinica =
@@ -60,6 +62,8 @@ export interface SinaisVitais {
   lactato?: number; // mmol/L
   pcr?: number; // mg/dL
   registadoEm: string;
+  /** Instante ISO da medição; só existe nas leituras registadas na app com hora própria. */
+  medidoEm?: string;
 }
 
 export interface RegraAvaliada {
@@ -291,6 +295,18 @@ export interface PrescricaoAtiva {
   atualizadoEm: string;
 }
 
+export type PerfilNota = 'medico' | 'enfermeiro' | 'outro';
+
+/** As notas antigas (e as do seed) só têm `texto`. */
+export interface NotaEvolucao {
+  texto: string;
+  autorId?: string;
+  autorNome?: string;
+  perfil?: PerfilNota;
+  /** Instante ISO. */
+  criadaEm?: string;
+}
+
 export interface EpisodioUHD {
   versao?: number;
   id: string;
@@ -325,7 +341,9 @@ export interface EpisodioUHD {
   loneWorkerOverdue?: boolean;
   reavaliacaoAte?: string;
   alertaSuDetalhe?: string;
-  notasEvolucao: string[];
+  /** Registo do fim do internamento; ausente nas altas anteriores a este registo. */
+  alta?: RegistoAlta;
+  notasEvolucao: NotaEvolucao[];
   candidatoOrigemId?: string;
   dataTransferenciaPrevista?: string;
   tipoTransporteAdmissao?: TipoTransporteUHD;

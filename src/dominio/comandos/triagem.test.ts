@@ -12,7 +12,6 @@ import { ctxTeste } from './testeUtil';
 import { horaHHMM } from './tempo';
 import {
   atualizarCandidato,
-  cancelarVisitaDoenteSU,
   confirmarPinCandidato,
   gerarHL7,
   simularRegressoSU,
@@ -58,8 +57,8 @@ function pendente(estado: EstadoDominio): CandidatoSU {
   return c;
 }
 
-test('registo: 6 comandos em COMANDOS', () => {
-  for (const n of ['gerarHL7', 'simularRegressoSU', 'atualizarCandidato', 'submeterAvaliacaoUHD', 'cancelarVisitaDoenteSU', 'confirmarPinCandidato'])
+test('registo: 5 comandos em COMANDOS', () => {
+  for (const n of ['gerarHL7', 'simularRegressoSU', 'atualizarCandidato', 'submeterAvaliacaoUHD', 'confirmarPinCandidato'])
     assert.equal(COMANDOS[n]?.nome, n);
   assert.equal(COMANDOS.atualizarCandidato.tipo, 'edicao_registo');
 });
@@ -87,8 +86,10 @@ test('simularRegressoSU: primeiro episodio ativo -> alerta_su; sem alvo -> mensa
   const ep = r.estado.episodios.find((x) => x.id === alvo.id)!;
   assert.equal(ep.estado, 'alerta_su');
   assert.equal(ep.riscoPrioridade, 1);
-  assert.equal(ep.alertaSuDetalhe, `Entrada registada às ${hora} no SU HFF — visita cancelada automaticamente.`);
+  assert.equal(ep.alertaSuDetalhe, `Registado às ${hora} — visita cancelada automaticamente.`);
   assert.match(r.mensagem!, /ADT\^A04/);
+  assert.match(r.mensagem!, /a caminho do hospital/);
+  assert.doesNotMatch(r.mensagem!, /regresso ao SU/);
   const vazio = { ...e, episodios: e.episodios.map((x) => ({ ...x, estado: 'alta_concluida' as const })) };
   const r2 = simularRegressoSU.executar(vazio, {}, ctx);
   assert.equal(r2.estado, vazio);
@@ -138,14 +139,6 @@ test('confirmarPinCandidato: igual ao handler do App', () => {
   assert.equal(r.mensagem, 'Pin ajustado manualmente no mapa. Morada desbloqueada para admissão e rota.');
 });
 
-test('cancelarVisitaDoenteSU: episodio -> alta_concluida', () => {
-  const e = construirEstadoSeed();
-  const id = e.episodios[0].id;
-  const r = cancelarVisitaDoenteSU.executar(e, { episodioId: id }, ctxTeste('enfermeiro_uhd'));
-  assert.equal(r.estado.episodios[0].estado, 'alta_concluida');
-  assert.equal(r.mensagem, 'Visita removida da rota de hoje — equipa avisada.');
-});
-
 test('submeterAvaliacaoUHD: admissão cria episódio (replay das transições do App)', () => {
   const e = construirEstadoSeed();
   const c = pendente(e);
@@ -166,7 +159,8 @@ test('submeterAvaliacaoUHD: admissão cria episódio (replay das transições do
   assert.equal(ep.prescricao.atualizadoPor, ctx.perfil.nome);
   assert.equal(ep.fichaSobrevivencia.andarElevador, '12 2º Esq');
   assert.equal(ep.moradaInternamento.texto, 'Rua Teste 12 2º Esq');
-  assert.match(ep.notasEvolucao[0], new RegExp(`^Admitido em UHD às ${hora} `));
+  assert.match(ep.notasEvolucao[0].texto, /^Admitido em UHD \(/);
+  assert.equal(ep.notasEvolucao[0].autorNome, ctx.perfil.nome);
   const cand = r.estado.candidatos.find((x) => x.id === c.id)!;
   assert.equal(cand.estadoTriagem, 'admitido');
   assert.equal(cand.motivoRecusa, undefined);
@@ -189,7 +183,8 @@ test('submeterAvaliacaoUHD: reavaliação de episódio existente atualiza-o', ()
   assert.equal(r.estado.episodios.length, e.episodios.length);
   const ep = r.estado.episodios.find((x) => x.id === ep0.id)!;
   assert.equal(ep.notasEvolucao.length, ep0.notasEvolucao.length + 1);
-  assert.match(ep.notasEvolucao[0], /atualizada por/);
+  assert.match(ep.notasEvolucao[0].texto, /^(?!\d\d:\d\d).*atualizada por/);
+  assert.equal(ep.notasEvolucao[0].perfil, 'medico');
   assert.equal(r.estado.avaliacoesUHD[0].episodioId, ep0.id);
   assert.equal(ep.dataTransferenciaPrevista, '2026-12-12');
   assert.equal(ep.tipoTransporteAdmissao, 'ambulancia_sentado');
@@ -262,7 +257,7 @@ test('submeterAvaliacaoUHD: rascunho inválido -> ErroComando invalido', () => {
 });
 
 test('permissões: clínicos sim, informática não (exceto demo)', () => {
-  for (const cmd of [atualizarCandidato, submeterAvaliacaoUHD, cancelarVisitaDoenteSU, confirmarPinCandidato]) {
+  for (const cmd of [atualizarCandidato, submeterAvaliacaoUHD, confirmarPinCandidato]) {
     assert.equal(cmd.permitido(ctxTeste('enfermeiro_uhd').perfil, ctxTeste('enfermeiro_uhd')), true, cmd.nome);
     assert.equal(cmd.permitido(ctxTeste('informatica_it').perfil, ctxTeste('informatica_it')), false, cmd.nome);
   }

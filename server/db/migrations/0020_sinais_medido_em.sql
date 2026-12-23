@@ -1,0 +1,1 @@
+ALTER TABLE "sinais_vitais" ADD COLUMN "medido_em" timestamp with time zone;

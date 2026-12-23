@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Building2,
@@ -43,6 +43,15 @@ import {
 import { avaliarDecisaoSincronizacaoHibrida } from '../engine/hospitalSync';
 import { classificarSinaisVitais, LABELS_PROCEDIMENTO } from '../engine/clinicalOps';
 import type { DescricaoRecusado } from '../api/aplicacaoLocal';
+import { NOTA_CHECKOUT_DEFEITO } from '../dominio/notas';
+import {
+  escolhaInicial,
+  rascunhoVisita,
+  visitaAtiva,
+  visitasDaEquipa,
+  type RascunhoVisita,
+} from '../dominio/visitaAtiva';
+import { lerVitais } from '../dominio/vitaisUi';
 import { MonitorizacaoVisitaForm } from './MonitorizacaoVisitaForm';
 import { HistoricoMonitorizacaoList } from './HistoricoMonitorizacaoList';
 import {
@@ -158,32 +167,28 @@ export function ModoTerrenoView({
   onRegistarCheckOut,
 }: ModoTerrenoViewProps) {
   const equipasAtivas = useMemo(() => equipas.filter((e) => e.ativa), [equipas]);
-  const [equipaId, setEquipaId] = useState<string>(equipasAtivas[0]?.id ?? 'eq-a');
-  const [visitIdSelecionado, setVisitIdSelecionado] = useState<string>(episodioFocoId ?? '');
-  const [abaMonitorizacao, setAbaMonitorizacao] = useState<'formulario' | 'historico'>(
-    'formulario'
-  );
+  const [inicial] = useState(() => escolhaInicial(episodios, equipasAtivas[0]?.id ?? 'eq-a', episodioFocoId));
+  const [equipaId, setEquipaId] = useState<string>(inicial.equipaId);
+  const [visitIdSelecionado, setVisitIdSelecionado] = useState<string>(inicial.visitaId);
 
-  useEffect(() => {
-    if (!episodioFocoId) return;
-    const foco = episodios.find((e) => e.id === episodioFocoId);
-    if (foco) {
-      setEquipaId(foco.equipaId);
-      setVisitIdSelecionado(foco.id);
-    }
-  }, [episodioFocoId, episodios]);
+  const visitasEquipa = useMemo(() => visitasDaEquipa(episodios, equipaId), [episodios, equipaId]);
+  const episodioAtivo = useMemo(
+    () => visitaAtiva(episodios, equipaId, visitIdSelecionado),
+    [episodios, equipaId, visitIdSelecionado]
+  );
+  // Fixa o doente mostrado: uma atualização do estado nunca o troca por outro.
+  if (episodioAtivo && episodioAtivo.id !== visitIdSelecionado) setVisitIdSelecionado(episodioAtivo.id);
+  const teveAlta = episodioAtivo?.estado === 'alta_concluida';
 
   const [gpsDriftMetros, setGpsDriftMetros] = useState<number>(65);
-  const [pas, setPas] = useState('126');
-  const [pad, setPad] = useState('74');
-  const [fc, setFc] = useState('82');
-  const [spo2, setSpo2] = useState('96');
-  const [temp, setTemp] = useState('36.8');
-  const [notaEvolucao, setNotaEvolucao] = useState('');
-  const [decisaoEquipAlta, setDecisaoEquipAlta] = useState<
-    '' | 'recolhido_viatura' | 'recolha_posterior'
-  >('');
-  const [feedbackLocal, setFeedbackLocal] = useState<string | null>(null);
+  const [rascunho, setRascunho] = useState<RascunhoVisita>(() => rascunhoVisita(episodioAtivo));
+  // Outro doente no ecrã: nada do que foi preenchido passa para ele (ajuste durante o render).
+  if (rascunho.episodioId !== (episodioAtivo?.id ?? '')) setRascunho(rascunhoVisita(episodioAtivo));
+  const { pas, pad, fc, spo2, temp, notaEvolucao, decisaoEquipAlta, feedback, abaMonitorizacao } = rascunho;
+  /** Só altera o rascunho se o doente `id` ainda é o do ecrã (as respostas do servidor chegam mais tarde). */
+  const alterarRascunho = (id: string, alterar: (r: RascunhoVisita) => Partial<RascunhoVisita>) =>
+    setRascunho((r) => (r.episodioId === id ? { ...r, ...alterar(r) } : r));
+  const preencher = (campos: Partial<RascunhoVisita>) => alterarRascunho(rascunho.episodioId, () => campos);
   /** Registo de terreno à espera da resposta do servidor (evita submissões repetidas). */
   const [aEnviar, setAEnviar] = useState(false);
 
@@ -196,12 +201,13 @@ export function ModoTerrenoView({
     mensagemOk: string,
     mensagemFila = `${mensagemOk} (guardado no dispositivo; será enviado ao regressar à rede).`
   ): Promise<ResultadoEnvio> => {
-    if (aEnviar) return 'falhou';
+    if (aEnviar || teveAlta) return 'falhou';
+    const id = rascunho.episodioId;
     setAEnviar(true);
     try {
       const resultado = await envio();
-      if (resultado === 'ok') setFeedbackLocal(mensagemOk);
-      else if (resultado === 'em_fila') setFeedbackLocal(mensagemFila);
+      if (resultado === 'ok') alterarRascunho(id, () => ({ feedback: mensagemOk }));
+      else if (resultado === 'em_fila') alterarRascunho(id, () => ({ feedback: mensagemFila }));
       return resultado;
     } finally {
       setAEnviar(false);
@@ -247,31 +253,6 @@ export function ModoTerrenoView({
       { enableHighAccuracy: true, timeout: 5000 }
     );
   };
-
-  const visitasEquipa = useMemo(
-    () =>
-      episodios
-        .filter(
-          (e) =>
-            e.equipaId === equipaId &&
-            e.estado !== 'alta_concluida' &&
-            e.estado !== 'alerta_su'
-        )
-        .sort((a, b) => a.ordemNaRota - b.ordemNaRota),
-    [episodios, equipaId]
-  );
-
-  const episodioAtivo = useMemo(() => {
-    if (visitIdSelecionado) {
-      const found = episodios.find((e) => e.id === visitIdSelecionado);
-      if (found) return found;
-    }
-    if (episodioFocoId) {
-      const foco = episodios.find((e) => e.id === episodioFocoId);
-      if (foco) return foco;
-    }
-    return visitasEquipa[0] ?? null;
-  }, [episodios, visitIdSelecionado, episodioFocoId, visitasEquipa]);
 
   const equipaAtivaObj = useMemo(
     () =>
@@ -322,37 +303,20 @@ export function ModoTerrenoView({
     [episodioAtivo]
   );
 
-  const avaliacaoVitaisAtual = useMemo(() => {
-    return classificarSinaisVitais({
-      pas: Number(pas) || 120,
-      pad: Number(pad) || 75,
-      fc: Number(fc) || 75,
-      spo2: Number(spo2) || 96,
-      temp: Number(temp) || 36.7,
-      registadoEm: 'Agora',
-    });
-  }, [pas, pad, fc, spo2, temp]);
-
-  const handleSelectVisit = (ep: EpisodioUHD) => {
-    setVisitIdSelecionado(ep.id);
-    setPas(String(ep.sinaisVitaisAtuais.pas));
-    setPad(String(ep.sinaisVitaisAtuais.pad));
-    setFc(String(ep.sinaisVitaisAtuais.fc));
-    setSpo2(String(ep.sinaisVitaisAtuais.spo2));
-    setTemp(String(ep.sinaisVitaisAtuais.temp));
-    setNotaEvolucao('');
-    setDecisaoEquipAlta('');
-    setFeedbackLocal(null);
-  };
+  const leituraVitais = useMemo(() => lerVitais({ pas, pad, fc, spo2, temp }), [pas, pad, fc, spo2, temp]);
+  /** `null` enquanto faltar um valor: sem todos os valores não há avaliação. */
+  const avaliacaoVitaisAtual = useMemo(
+    () =>
+      leituraVitais.valores
+        ? classificarSinaisVitais({ ...leituraVitais.valores, registadoEm: 'Agora' })
+        : null,
+    [leituraVitais]
+  );
 
   const handleGravarVitais = () => {
-    if (!episodioAtivo) return;
+    if (!episodioAtivo || !leituraVitais.valores || !avaliacaoVitaisAtual) return;
     const sv: SinaisVitais = {
-      pas: Number(pas) || 120,
-      pad: Number(pad) || 75,
-      fc: Number(fc) || 75,
-      spo2: Number(spo2) || 96,
-      temp: Number(temp) || 36.7,
+      ...leituraVitais.valores,
       registadoEm: new Date().toLocaleTimeString('pt-PT', {
         hour: '2-digit',
         minute: '2-digit',
@@ -459,9 +423,16 @@ export function ModoTerrenoView({
             <ul className="mt-2 space-y-2">
               {recusadosOffline.map((r) => (
                 <li key={r.idComando} className="flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    <strong>{r.acao}</strong> — {r.doente} — {r.registadoEm}. Motivo: {r.motivo}
-                  </span>
+                  <div className="min-w-0">
+                    <span>
+                      <strong>{r.acao}</strong> — {r.doente} — {r.registadoEm}. Motivo: {r.motivo}
+                    </span>
+                    {r.texto && (
+                      <p className="mt-1 select-text whitespace-pre-wrap break-words">
+                        <span className="font-semibold">Texto escrito:</span> {r.texto}
+                      </p>
+                    )}
+                  </div>
                   <EdsButton variant="neutral" size="md" onClick={() => onDispensarRecusado(r.idComando)}>
                     Tomei conhecimento
                   </EdsButton>
@@ -713,7 +684,7 @@ export function ModoTerrenoView({
             action={
               (ultimaSincronizacaoAuto.totalConflitos > 0 || conflitosAbertosCount > 0) && (
                 <EdsButton variant="danger" size="sm" onClick={onAbrirConflitosCamas}>
-                  Rever em Camas Virtuais
+                  Rever em Internados UHD
                 </EdsButton>
               )
             }
@@ -750,7 +721,7 @@ export function ModoTerrenoView({
                 <li key={ep.id}>
                   <button
                     type="button"
-                    onClick={() => handleSelectVisit(ep)}
+                    onClick={() => setVisitIdSelecionado(ep.id)}
                     className={`w-full min-h-[64px] text-left pl-[17px] pr-5 py-3.5 transition-colors cursor-pointer border-l-[3px] ${
                       selected
                         ? 'bg-[var(--eds-background-selected)] border-l-[var(--eds-border-container-selected)]'
@@ -798,6 +769,14 @@ export function ModoTerrenoView({
             </div>
           ) : (
             <>
+              {teveAlta && (
+                <EdsSystemNotification severity="warning" title="Este doente já teve alta.">
+                  <span className="text-xs">
+                    O que escreveu não pode ser gravado; copie o texto antes de escolher outra visita.
+                  </span>
+                </EdsSystemNotification>
+              )}
+
               {/* Official EDS Patient Banner (Compact Field Mode) */}
               <EdsPatientBanner
                 compact
@@ -925,7 +904,7 @@ export function ModoTerrenoView({
                       <EdsButton
                         variant="primary"
                         size="touch"
-                        disabled={aEnviar}
+                        disabled={aEnviar || teveAlta}
                         onClick={() =>
                           void enviarRegisto(() => onRegistarCheckIn(
                             episodioAtivo.id,
@@ -941,7 +920,7 @@ export function ModoTerrenoView({
                       <EdsButton
                         variant="secondary"
                         size="touch"
-                        disabled={aEnviar}
+                        disabled={aEnviar || teveAlta}
                         onClick={() =>
                           void enviarRegisto(() => onRegistarCheckIn(
                             episodioAtivo.id,
@@ -974,7 +953,7 @@ export function ModoTerrenoView({
                         key={mins}
                         variant="neutral"
                         size="touch"
-                        disabled={aEnviar}
+                        disabled={aEnviar || teveAlta}
                         onClick={() =>
                           void enviarRegisto(
                             () => onRegistarAtrasoCascata(episodioAtivo.id, mins),
@@ -1004,11 +983,11 @@ export function ModoTerrenoView({
 
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                   {[
-                    { id: 'sv-pas', label: 'PAS (mmHg)', val: pas, set: setPas },
-                    { id: 'sv-pad', label: 'PAD (mmHg)', val: pad, set: setPad },
-                    { id: 'sv-fc', label: 'FC (bpm)', val: fc, set: setFc },
-                    { id: 'sv-spo2', label: 'SpO2 (%)', val: spo2, set: setSpo2 },
-                    { id: 'sv-temp', label: 'Temp (°C)', val: temp, set: setTemp },
+                    { id: 'sv-pas', label: 'PAS (mmHg)', val: pas, campo: 'pas' },
+                    { id: 'sv-pad', label: 'PAD (mmHg)', val: pad, campo: 'pad' },
+                    { id: 'sv-fc', label: 'FC (bpm)', val: fc, campo: 'fc' },
+                    { id: 'sv-spo2', label: 'SpO2 (%)', val: spo2, campo: 'spo2' },
+                    { id: 'sv-temp', label: 'Temp (°C)', val: temp, campo: 'temp' },
                   ].map((field) => (
                     <label key={field.id} className="space-y-1 block">
                       <span className="text-xs font-semibold text-[var(--eds-text-icon-label)]">
@@ -1020,7 +999,7 @@ export function ModoTerrenoView({
                         step={field.id === 'sv-temp' ? '0.1' : '1'}
                         inputMode="decimal"
                         value={field.val}
-                        onChange={(e) => field.set(e.target.value)}
+                        onChange={(e) => preencher({ [field.campo]: e.target.value })}
                         className="eds-input w-full min-h-[48px] px-3 text-lg font-bold font-mono-tabular"
                       />
                     </label>
@@ -1030,22 +1009,28 @@ export function ModoTerrenoView({
                 {/* Live Erasmus 60-min Evaluation Preview */}
                 <EdsSystemNotification
                   severity={
-                    avaliacaoVitaisAtual.nivel === 'critico'
-                      ? 'error'
-                      : avaliacaoVitaisAtual.nivel === 'desvio_ligeiro'
-                        ? 'warning'
+                    !avaliacaoVitaisAtual || avaliacaoVitaisAtual.nivel === 'desvio_ligeiro'
+                      ? 'warning'
+                      : avaliacaoVitaisAtual.nivel === 'critico'
+                        ? 'error'
                         : 'success'
                   }
                 >
                   <span className="text-xs">
-                    <strong>
-                      {avaliacaoVitaisAtual.nivel === 'critico'
-                        ? 'Desvio Crítico'
-                        : avaliacaoVitaisAtual.nivel === 'desvio_ligeiro'
-                          ? 'Desvio Ligeiro (Regra dos 60 minutos)'
-                          : 'Parâmetros Estáveis'}
-                    </strong>{' '}
-                    — {avaliacaoVitaisAtual.acaoRecomendada}
+                    {avaliacaoVitaisAtual ? (
+                      <>
+                        <strong>
+                          {avaliacaoVitaisAtual.nivel === 'critico'
+                            ? 'Desvio Crítico'
+                            : avaliacaoVitaisAtual.nivel === 'desvio_ligeiro'
+                              ? 'Desvio Ligeiro (Regra dos 60 minutos)'
+                              : 'Parâmetros Estáveis'}
+                        </strong>{' '}
+                        — {avaliacaoVitaisAtual.acaoRecomendada}
+                      </>
+                    ) : (
+                      leituraVitais.erro
+                    )}
                   </span>
                 </EdsSystemNotification>
 
@@ -1054,7 +1039,7 @@ export function ModoTerrenoView({
                     variant="primary"
                     size="touch"
                     onClick={handleGravarVitais}
-                    disabled={aEnviar}
+                    disabled={aEnviar || teveAlta || !leituraVitais.valores}
                   >
                     Gravar Sinais Vitais
                   </EdsButton>
@@ -1062,7 +1047,7 @@ export function ModoTerrenoView({
                   <EdsButton
                     variant="secondary"
                     size="touch"
-                    disabled={aEnviar}
+                    disabled={aEnviar || teveAlta}
                     onClick={() =>
                       void enviarRegisto(
                         () =>
@@ -1086,7 +1071,7 @@ export function ModoTerrenoView({
                   <EdsButton
                     variant="neutral"
                     size="touch"
-                    disabled={aEnviar}
+                    disabled={aEnviar || teveAlta}
                     onClick={() =>
                       void enviarRegisto(
                         () =>
@@ -1118,7 +1103,9 @@ export function ModoTerrenoView({
                         key={atalho}
                         type="button"
                         onClick={() =>
-                          setNotaEvolucao((prev) => (prev ? `${prev} ${atalho}` : atalho))
+                          alterarRascunho(episodioAtivo.id, (r) => ({
+                            notaEvolucao: r.notaEvolucao ? `${r.notaEvolucao} ${atalho}` : atalho,
+                          }))
                         }
                         className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-[var(--eds-text-icon-default)] bg-[var(--eds-background-fill-03)] hover:bg-[var(--eds-state-hovered-alt-neutral)] border border-[var(--eds-border-container-default)] rounded-[var(--eds-shape-small)] text-left cursor-pointer transition-colors"
                       >
@@ -1130,7 +1117,7 @@ export function ModoTerrenoView({
                     id="nota-evolucao-input"
                     rows={2}
                     value={notaEvolucao}
-                    onChange={(e) => setNotaEvolucao(e.target.value)}
+                    onChange={(e) => preencher({ notaEvolucao: e.target.value })}
                     placeholder="Adicionar observação clínica da visita..."
                     className="eds-input w-full p-3 text-sm"
                   />
@@ -1153,7 +1140,7 @@ export function ModoTerrenoView({
                   <EdsTabs
                     ariaLabel="Separadores de monitorização de visita"
                     activeId={abaMonitorizacao}
-                    onChange={setAbaMonitorizacao}
+                    onChange={(aba) => preencher({ abaMonitorizacao: aba })}
                     className="border-b-0"
                     tabs={[
                       { id: 'formulario', label: 'Novo Registo' },
@@ -1168,6 +1155,8 @@ export function ModoTerrenoView({
 
                 {abaMonitorizacao === 'formulario' ? (
                   <MonitorizacaoVisitaForm
+                    key={episodioAtivo.id}
+                    bloqueado={teveAlta}
                     contexto="terreno"
                     episodio={episodioAtivo}
                     perfilAtivo={perfilAtivo}
@@ -1186,8 +1175,9 @@ export function ModoTerrenoView({
                   />
                 ) : (
                   <HistoricoMonitorizacaoList
+                    key={episodioAtivo.id}
                     registos={monitorizacoesEpisodioAtivo}
-                    onCriarNovo={() => setAbaMonitorizacao('formulario')}
+                    onCriarNovo={() => preencher({ abaMonitorizacao: 'formulario' })}
                   />
                 )}
               </div>
@@ -1215,7 +1205,8 @@ export function ModoTerrenoView({
                         variant={decisaoEquipAlta === 'recolhido_viatura' ? 'primary' : 'neutral'}
                         size="touch"
                         aria-pressed={decisaoEquipAlta === 'recolhido_viatura'}
-                        onClick={() => setDecisaoEquipAlta('recolhido_viatura')}
+                        disabled={teveAlta}
+                        onClick={() => preencher({ decisaoEquipAlta: 'recolhido_viatura' })}
                       >
                         Equipamento recolhido para a viatura
                       </EdsButton>
@@ -1223,7 +1214,8 @@ export function ModoTerrenoView({
                         variant={decisaoEquipAlta === 'recolha_posterior' ? 'secondary' : 'neutral'}
                         size="touch"
                         aria-pressed={decisaoEquipAlta === 'recolha_posterior'}
-                        onClick={() => setDecisaoEquipAlta('recolha_posterior')}
+                        disabled={teveAlta}
+                        onClick={() => preencher({ decisaoEquipAlta: 'recolha_posterior' })}
                       >
                         Agendada recolha posterior
                       </EdsButton>
@@ -1231,28 +1223,33 @@ export function ModoTerrenoView({
                   </div>
                 )}
 
-                {feedbackLocal && (
+                {feedback && (
                   <EdsSystemNotification severity="info">
-                    <span className="text-xs">{feedbackLocal}</span>
+                    <span className="text-xs">{feedback}</span>
                   </EdsSystemNotification>
                 )}
 
                 <EdsButton
                   variant="primary"
                   size="touch"
-                  disabled={bloqueioAltaEquipamento || aEnviar}
+                  disabled={bloqueioAltaEquipamento || aEnviar || teveAlta}
                   onClick={async () => {
+                    const notaEnviada = notaEvolucao;
                     const resultado = await enviarRegisto(
                       () =>
                         onRegistarCheckOut(
                           episodioAtivo.id,
-                          notaEvolucao || 'Visita concluída conforme plano de cuidados.',
+                          notaEvolucao || NOTA_CHECKOUT_DEFEITO,
                           decisaoEquipAlta || undefined
                         ),
                       modoAviao ? 'Visita concluída (guardada para sincronizar).' : 'Visita concluída.'
                     );
                     // Numa falha a nota de evolução fica para nova tentativa.
-                    if (resultado !== 'falhou') setNotaEvolucao('');
+                    if (resultado !== 'falhou') {
+                      alterarRascunho(episodioAtivo.id, (r) =>
+                        r.notaEvolucao === notaEnviada ? { notaEvolucao: '' } : {}
+                      );
+                    }
                   }}
                   className="w-full"
                 >

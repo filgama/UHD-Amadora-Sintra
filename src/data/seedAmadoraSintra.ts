@@ -390,7 +390,7 @@ export const SEED_EPISODIOS_UHD: EpisodioUHD[] = [
     atrasoAcumuladoMin: 0,
     reavaliacaoAte: '09:20',
     notasEvolucao: [
-      '08:20 · Desvio ligeiro (Temp 37.9 °C, FC 106 bpm). Agendada reavaliação aos 60 min.',
+      { texto: '08:20 · Desvio ligeiro (Temp 37.9 °C, FC 106 bpm). Agendada reavaliação aos 60 min.' },
     ],
     dataTransferenciaPrevista: '2026-12-08',
     tipoTransporteAdmissao: 'ambulancia_sentado',
@@ -453,7 +453,7 @@ export const SEED_EPISODIOS_UHD: EpisodioUHD[] = [
     tempoPrevistoMin: 40,
     atrasoAcumuladoMin: 0,
     notasEvolucao: [
-      'Evolução favorável com perda ponderal de 2.4 kg. Alta prevista hoje com recolha de oxímetro e bomba.',
+      { texto: 'Evolução favorável com perda ponderal de 2.4 kg. Alta prevista hoje com recolha de oxímetro e bomba.' },
     ],
     dataTransferenciaPrevista: '2026-12-06',
     tipoTransporteAdmissao: 'transporte_proprio',
@@ -513,7 +513,7 @@ export const SEED_EPISODIOS_UHD: EpisodioUHD[] = [
     visitaConcluidaHoje: false,
     tempoPrevistoMin: 30,
     atrasoAcumuladoMin: 0,
-    notasEvolucao: ['Redução evidente do eritema abaixo da linha marcada.'],
+    notasEvolucao: [{ texto: 'Redução evidente do eritema abaixo da linha marcada.' }],
   },
   {
     id: 'ep-4',
@@ -570,7 +570,7 @@ export const SEED_EPISODIOS_UHD: EpisodioUHD[] = [
     visitaConcluidaHoje: false,
     tempoPrevistoMin: 30,
     atrasoAcumuladoMin: 0,
-    notasEvolucao: ['Apyretic há 36h; boa tolerância ao desmame de O2.'],
+    notasEvolucao: [{ texto: 'Apyretic há 36h; boa tolerância ao desmame de O2.' }],
   },
   {
     id: 'ep-5',
@@ -630,7 +630,7 @@ export const SEED_EPISODIOS_UHD: EpisodioUHD[] = [
     atrasoAcumuladoMin: 0,
     loneWorkerOverdue: true,
     notasEvolucao: [
-      'Penso com exsudado sero-hemático moderado; equipa em visita há mais do dobro do tempo previsto.',
+      { texto: 'Penso com exsudado sero-hemático moderado; equipa em visita há mais do dobro do tempo previsto.' },
     ],
   },
   {
@@ -688,7 +688,7 @@ export const SEED_EPISODIOS_UHD: EpisodioUHD[] = [
     visitaConcluidaHoje: false,
     tempoPrevistoMin: 30,
     atrasoAcumuladoMin: 0,
-    notasEvolucao: ['Hemoculturas de controlo negativas. Boa tolerância ao acesso periférico.'],
+    notasEvolucao: [{ texto: 'Hemoculturas de controlo negativas. Boa tolerância ao acesso periférico.' }],
   },
 ];
 

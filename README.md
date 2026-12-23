@@ -100,7 +100,9 @@ O separador **Métricas** mostra os indicadores do mês escolhido e o acumulado 
 
 **Demonstração.** Com `SEED_DEMO=true`, a demonstração inclui 12 meses de histórico fictício para as métricas.
 
-**Lacunas.** Não existe um fluxo de alta: hoje o único caminho para um episódio ficar com alta concluída é o cancelamento da visita por regresso ao SU, pelo que os números de Produção (altas, demora média, dias de internamento, ocupação, internados no fim do mês) só são fiáveis depois de existir o registo da alta. Ainda não são recolhidos o destino da alta (domicílio, transferência, óbito), os reinternamentos nem as visitas por profissional. A lista de indicadores ainda não foi acertada com os mapas oficiais (ACOMP_M_HDOM).
+**Alta na aplicação.** Em «Internados UHD», «Teve alta» regista o fim do internamento (data, tipo de fecho, destino na alta clínica, observação e quem registou) e «Transferido para o hospital» faz o mesmo quando o doente segue para o hospital. Uma alta registada por engano pode ser anulada no próprio dia ou no dia seguinte, em «Altas recentes». É um registo de coordenação da equipa: a alta oficial e a nota de alta fazem-se no SClínico.
+
+**Lacunas.** Não há integração automática com o SClínico/SONHO: se a equipa não registar a alta, o doente continua na lista e os números de Produção (altas, demora média, dias de internamento, ocupação, internados no fim do mês) ficam errados. As altas anteriores a este registo não têm tipo de fecho nem destino. Ainda não são recolhidos os reinternamentos nem as visitas por profissional. A lista de indicadores ainda não foi acertada com os mapas oficiais (ACOMP_M_HDOM).
 
 ## Desenvolvimento local
 
@@ -127,7 +129,7 @@ Com `AUTH_MODO=piloto` o utilizador é identificado por nº mecanográfico, nome
 | Direção clínica | Dra. Helena Vasconcelos | `21405` | `helena.vasconcelos` |
 | Informática (backoffice) | Eng. Rui Cardoso | `50211` | `rui.cardoso` |
 
-As ações "Repor dados do piloto", "Ingerir HL7" e "Simular regresso SU" só existem com `MODO_DEMO=true` (repor só para Informática).
+As ações "Repor dados do piloto", "Ingerir HL7" e "Simular ADT^A04 (Doente UHD no SU)" só existem com `MODO_DEMO=true` (repor só para Informática).
 
 ## Antes de usar com dados reais
 
@@ -139,4 +141,4 @@ O modo piloto **não valida palavras-passe**. Antes de introduzir dados de doent
 - [ ] HTTPS no proxy inverso, com `COOKIE_SECURE=true` e `TRUST_PROXY` definido.
 - [ ] Porta da base de dados não exposta (remover o mapeamento `ports` do `db`).
 - [ ] Cópias de segurança agendadas e restauro testado.
-- [ ] Criar o registo da alta (hoje só o regresso ao SU fecha um episódio); sem isso os números de Produção nas Métricas não são fiáveis.
+- [ ] Acertar com a equipa o registo da alta na aplicação (a alta oficial continua no SClínico e não há integração automática); sem ele os números de Produção nas Métricas não são fiáveis.

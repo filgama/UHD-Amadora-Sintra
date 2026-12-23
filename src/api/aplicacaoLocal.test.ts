@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { ErroComando, type DefinicaoComando, type EstadoDominio } from '../../shared/estado';
 import { aplicarPedidoLocal, descreverRecusado, reaplicarFila } from './aplicacaoLocal';
 import type { PedidoFila } from './filaOffline';
+import { NOTA_CHECKOUT_DEFEITO } from '../dominio/notas';
 import type { PerfilUtilizador } from '../types/uhd';
 
 const perfil = { id: 'u1', role: 'enfermeiro_uhd' } as unknown as PerfilUtilizador;
@@ -69,5 +70,29 @@ describe('descreverRecusado', () => {
     assert.match(d.doente, /Maria Silva.*123/);
     assert.match(d.registadoEm, /11:30/);
     assert.equal(d.motivo, 'registadoEm demasiado antigo (mais de 72 h).');
+  });
+});
+
+describe('descreverRecusado: texto escrito', () => {
+  const recusar = (nome: string, entrada: unknown) =>
+    descreverRecusado({ ...p('9', nome, entrada), estado: 409, codigo: 'conflito' }, []);
+
+  it('check-out devolve a nota final para copiar', () => {
+    assert.equal(recusar('registarCheckOut', { notaFinal: 'Penso trocado' }).texto, 'Penso trocado');
+  });
+
+  it('monitorização devolve as observações', () => {
+    assert.equal(recusar('registarMonitorizacaoVisita', { dados: { observacoes: 'Doente com dor' } }).texto, 'Doente com dor');
+  });
+
+  it('a nota preenchida pela app não conta como texto escrito', () => {
+    assert.equal(NOTA_CHECKOUT_DEFEITO, 'Visita concluída conforme plano de cuidados.');
+    assert.ok(!('texto' in recusar('registarCheckOut', { notaFinal: NOTA_CHECKOUT_DEFEITO })));
+  });
+
+  it('sem texto, o campo não existe', () => {
+    assert.ok(!('texto' in recusar('registarCheckOut', { notaFinal: '  ' })));
+    assert.ok(!('texto' in recusar('registarMonitorizacaoVisita', { dados: {} })));
+    assert.ok(!('texto' in recusar('registarSinaisVitais', {})));
   });
 });

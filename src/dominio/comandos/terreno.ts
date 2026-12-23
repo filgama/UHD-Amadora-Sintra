@@ -19,6 +19,7 @@ import type {
 import { permitirClinico } from './permissoes';
 import { horaHHMM } from './tempo';
 import { novoId } from '../id';
+import { criarNota } from '../notas';
 
 /** Fator de trânsito por omissão (o mesmo valor inicial do App). */
 const FATOR_TRANSITO = 1.1;
@@ -204,7 +205,8 @@ export const registarSinaisVitais: DefinicaoComando<EntradaSinaisVitais> = {
   executar(estado, entrada, ctx) {
     const d = instante(entrada, ctx);
     const ep = episodioDe(estado, entrada.episodioId);
-    const { vitais } = entrada;
+    // A hora da medição é a do clique, mesmo que o registo só chegue mais tarde (fila offline).
+    const vitais = { ...entrada.vitais, medidoEm: d.toISOString() };
     const cls = classificarSinaisVitais(vitais);
     const reavHora = horaHHMM(new Date(d.getTime() + 60 * 60_000));
     const ev = novoEvento(
@@ -395,7 +397,8 @@ export const registarCheckOut: DefinicaoComando<EntradaCheckOut> = {
                 visitaConcluidaHoje: true,
                 checkOutAt: hora,
                 loneWorkerOverdue: false,
-                notasEvolucao: [`${hora} · ${entrada.notaFinal}`, ...e.notasEvolucao],
+                // hora do clique (não a do envio), para não a perder num reenvio offline
+                notasEvolucao: [criarNota(entrada.notaFinal, { ...ctx, agora: d }), ...e.notasEvolucao],
               }
             : e,
         ),
@@ -546,7 +549,6 @@ export const agendarVisitaNaoProgramada: DefinicaoComando<{ pedidoId: string }> 
     if (!estado.equipas.some((q) => q.id === pedido.equipaSugeridaId)) {
       throw new ErroComando('nao_encontrado', `Equipa ${pedido.equipaSugeridaId.slice(0, 100)} não encontrada.`);
     }
-    const hora = horaHHMM(ctx.agora);
     const maxOrdem = estado.episodios
       .filter((e) => e.equipaId === pedido.equipaSugeridaId && e.id !== pedido.episodioId)
       .reduce((max, e) => Math.max(max, e.ordemNaRota), 0);
@@ -568,7 +570,10 @@ export const agendarVisitaNaoProgramada: DefinicaoComando<{ pedidoId: string }> 
             competenciaNecessaria: pedido.competenciaRequerida,
             riscoPrioridade: 1,
             notasEvolucao: [
-              `${hora} · Visita não programada (${pedido.nivelPrevencao}) adicionada à rota de ${pedido.equipaSugeridaNome}.`,
+              criarNota(
+                `Visita não programada (${pedido.nivelPrevencao}) adicionada à rota de ${pedido.equipaSugeridaNome}.`,
+                ctx,
+              ),
               ...e.notasEvolucao,
             ],
           };
@@ -588,7 +593,7 @@ export const resolverPedidoNaoProgramado: DefinicaoComando<{ pedidoId: string }>
   executar(estado, { pedidoId }) {
     const pedido = estado.pedidosNaoProgramados.find((p) => p.id === pedidoId);
     if (!pedido) throw new ErroComando('nao_encontrado', `Pedido ${pedidoId.slice(0, 100)} não encontrado.`);
-    // Sem `episodioDe`: um pedido de um episódio já com alta (ex.: regresso ao SU) tem de poder ser fechado.
+    // Sem `episodioDe`: um pedido de um episódio já com alta (ex.: transferência para o hospital) tem de poder ser fechado.
     // Não muda o estado do episódio, por isso não o reabre nem apaga `data_alta`.
     if (!estado.episodios.some((e) => e.id === pedido.episodioId)) {
       throw new ErroComando('nao_encontrado', `Episódio ${pedido.episodioId.slice(0, 100)} não encontrado.`);
@@ -646,7 +651,7 @@ export const sincronizarEventosTerreno: DefinicaoComando<{ origem?: 'manual' | '
       },
       mensagem:
         totalConflitos > 0
-          ? `${prefixo}: ${totalSemConflito} registo(s) sem conflito sincronizados e ${totalConflitos} conflito(s) clínico(s) enviados para Camas Virtuais (sem sobrescrever).`
+          ? `${prefixo}: ${totalSemConflito} registo(s) sem conflito sincronizados e ${totalConflitos} conflito(s) clínico(s) enviados para Internados UHD (sem sobrescrever).`
           : `${prefixo}: ${totalEnviados} evento(s) clínicos sincronizados com o servidor HFF.`,
       dados: { totalEnviados, totalConflitos, totalSemConflito },
     };

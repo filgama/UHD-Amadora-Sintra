@@ -8,6 +8,10 @@ import { AGORA_TESTE, semVersao } from '../testeUtil';
 import { carregarEpisodios, gravarEpisodio } from './episodios';
 import { dataLisboa } from '../datas';
 import { gravarEquipa } from './equipas';
+import { gravarUtilizadores } from './utilizadores';
+import { ctxTeste } from '../../../src/dominio/comandos/testeUtil';
+import { criarNota } from '../../../src/dominio/notas';
+import { PERFIS_PILOTO } from '../../../src/engine/policyPermissions';
 
 const ctx = { utilizadorId: null, agora: AGORA_TESTE };
 
@@ -95,18 +99,63 @@ test('episodios: acrescentar nota insere 1 linha; notas à frente mantêm a orde
     await gravarEpisodio(bd.db, undefined, SEED_EPISODIOS_UHD[0], ctx);
     assert.equal(await contar(bd, 'notas_evolucao'), 1);
     let v = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
-    await gravarEpisodio(bd.db, v, { ...v, notasEvolucao: [...v.notasEvolucao, 'depois'] }, ctx);
+    await gravarEpisodio(bd.db, v, { ...v, notasEvolucao: [...v.notasEvolucao, { texto: 'depois' }] }, ctx);
     assert.equal(await contar(bd, 'notas_evolucao'), 2);
     v = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
-    await gravarEpisodio(bd.db, v, { ...v, notasEvolucao: ['09:05 · à frente', ...v.notasEvolucao] }, ctx);
+    await gravarEpisodio(bd.db, v, { ...v, notasEvolucao: [{ texto: '09:05 · à frente' }, ...v.notasEvolucao] }, ctx);
     assert.equal(await contar(bd, 'notas_evolucao'), 3);
     v = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
-    assert.deepEqual(v.notasEvolucao, ['09:05 · à frente', SEED_EPISODIOS_UHD[0].notasEvolucao[0], 'depois']);
+    assert.deepEqual(v.notasEvolucao, [{ texto: '09:05 · à frente' }, SEED_EPISODIOS_UHD[0].notasEvolucao[0], { texto: 'depois' }]);
     // regravar sem alterações não acrescenta
     await gravarEpisodio(bd.db, v, { ...v, diagnostico: 'Outro' }, ctx);
     assert.equal(await contar(bd, 'notas_evolucao'), 3);
     // não se removem nem se editam notas
-    await assert.rejects(gravarEpisodio(bd.db, (await carregarEpisodios(bd.db, AGORA_TESTE))[0], { ...v, versao: 3, notasEvolucao: ['só uma'] }, ctx), /notas/i);
+    await assert.rejects(gravarEpisodio(bd.db, (await carregarEpisodios(bd.db, AGORA_TESTE))[0], { ...v, versao: 3, notasEvolucao: [{ texto: 'só uma' }] }, ctx), /notas/i);
+  } finally {
+    await bd.terminar();
+  }
+});
+
+test('episodios: nota nova guarda e relê autor, perfil e hora; linha antiga só tem texto', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await prepararEquipas(bd.db);
+    await gravarUtilizadores(bd.db, PERFIS_PILOTO);
+    await gravarEpisodio(bd.db, undefined, SEED_EPISODIOS_UHD[0], ctx);
+    let v = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    const antiga = SEED_EPISODIOS_UHD[0].notasEvolucao[0];
+    assert.deepEqual(v.notasEvolucao, [{ texto: antiga.texto }]);
+    const nota = criarNota('Penso trocado', ctxTeste('medico_uhd', { agora: new Date('2026-12-11T07:15:30.123Z') }));
+    await gravarEpisodio(bd.db, v, { ...v, notasEvolucao: [nota, ...v.notasEvolucao] }, ctx);
+    v = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    assert.deepEqual(v.notasEvolucao, [nota, antiga]);
+    const r = await bd.pool.query(`select criado_em from notas_evolucao where texto = 'Penso trocado'`);
+    assert.equal(r.rows[0].criado_em.toISOString(), nota.criadaEm);
+  } finally {
+    await bd.terminar();
+  }
+});
+
+test('episodios: notas de texto igual e autores diferentes ficam duas linhas', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await prepararEquipas(bd.db);
+    await gravarUtilizadores(bd.db, PERFIS_PILOTO);
+    await gravarEpisodio(bd.db, undefined, SEED_EPISODIOS_UHD[0], ctx);
+    let v = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    const med = criarNota('Estável', ctxTeste('medico_uhd'));
+    await gravarEpisodio(bd.db, v, { ...v, notasEvolucao: [med, ...v.notasEvolucao] }, ctx);
+    v = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    const enf = criarNota('Estável', ctxTeste('enfermeiro_uhd'));
+    await gravarEpisodio(bd.db, v, { ...v, notasEvolucao: [enf, ...v.notasEvolucao] }, ctx);
+    v = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    assert.deepEqual(v.notasEvolucao.slice(0, 2), [enf, med]);
+    assert.equal(await contar(bd, 'notas_evolucao', `texto = 'Estável'`), 2);
+    // trocar o autor conta como retirar uma nota
+    await assert.rejects(
+      gravarEpisodio(bd.db, v, { ...v, notasEvolucao: [enf, enf, ...v.notasEvolucao.slice(2)] }, ctx),
+      /notas/i
+    );
   } finally {
     await bd.terminar();
   }
@@ -162,6 +211,27 @@ test('episodios: campos de rota vêm da visita do dia; outro dia não vê a visi
     assert.ok(!('checkInAt' in amanha) && !('checkOutAt' in amanha) && !('loneWorkerOverdue' in amanha));
     assert.equal(amanha.atrasoAcumuladoMin, 0);
     assert.equal(amanha.ordemNaRota, v1.ordemNaRota);
+  } finally {
+    await bd.terminar();
+  }
+});
+
+test('episodios: medidoEm grava em medido_em, só é carregado quando existe e conta como nova leitura', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await prepararEquipas(bd.db);
+    await gravarEpisodio(bd.db, undefined, SEED_EPISODIOS_UHD[0], ctx);
+    const v1 = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    assert.ok(!('medidoEm' in v1.sinaisVitaisAtuais));
+    const medidos = { ...v1.sinaisVitaisAtuais, medidoEm: '2026-12-11T00:00:00.000Z' };
+    await gravarEpisodio(bd.db, v1, { ...v1, sinaisVitaisAtuais: medidos }, ctx);
+    const v2 = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    assert.deepEqual(v2.sinaisVitaisAtuais, medidos);
+    const r = await bd.pool.query('select medido_em, registado_em from sinais_vitais order by ordem_insercao');
+    assert.equal(r.rows.length, 2);
+    assert.equal(r.rows[0].medido_em, null);
+    assert.equal(r.rows[1].medido_em.toISOString(), '2026-12-11T00:00:00.000Z');
+    assert.equal(r.rows[1].registado_em.toISOString(), AGORA_TESTE.toISOString());
   } finally {
     await bd.terminar();
   }
@@ -301,3 +371,64 @@ test('episodios: não altera data_alta numa gravação que não muda o estado', 
 function dataLisboaTeste() {
   return dataLisboa(AGORA_TESTE);
 }
+
+const COLUNAS_ALTA =
+  'data_alta::text data_alta, tipo_fecho, destino_alta, origem_alta, alta_registada_por_id, alta_registada_por, alta_registada_em, observacao_alta';
+
+async function linhaAlta(bd: { pool: { query: (q: string) => Promise<{ rows: Record<string, unknown>[] }> } }, id: string) {
+  return (await bd.pool.query(`select ${COLUNAS_ALTA} from episodios_uhd where id = '${id}'`)).rows[0];
+}
+
+const altaTeste = {
+  data: '2000-01-02',
+  tipoFecho: 'alta_clinica',
+  destino: 'ecci',
+  observacao: 'Entregue à ECCI.',
+  origem: 'manual',
+  registadaPor: 'Enf. Teste',
+  registadaEm: '2000-01-03T10:15:30.000Z',
+} as const;
+
+test('episodios: grava e relê a alta; data_alta é a data indicada; anular limpa tudo', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await prepararEquipas(bd.db);
+    await gravarEpisodio(bd.db, undefined, SEED_EPISODIOS_UHD[0], ctx);
+    const v1 = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    await gravarEpisodio(bd.db, v1, { ...v1, estado: 'alta_concluida', alta: altaTeste }, ctx);
+    const v2 = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    assert.deepEqual(v2.alta, altaTeste);
+    assert.equal(await dataAlta(bd, v1.id), '2000-01-02');
+
+    // outra alteração mais tarde não mexe no registo
+    const outroDia = new Date('2026-05-10T10:00:00Z');
+    await gravarEpisodio(bd.db, v2, { ...v2, diagnostico: 'Outro' }, { utilizadorId: null, agora: outroDia });
+    const v3 = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    assert.deepEqual(v3.alta, altaTeste);
+    assert.equal(await dataAlta(bd, v1.id), '2000-01-02');
+
+    const { alta: _alta, ...semAlta } = v3;
+    await gravarEpisodio(bd.db, v3, { ...semAlta, estado: 'ativo' }, ctx);
+    assert.ok(Object.values(await linhaAlta(bd, v1.id)).every((v) => v === null));
+    assert.equal('alta' in (await carregarEpisodios(bd.db, AGORA_TESTE))[0], false);
+  } finally {
+    await bd.terminar();
+  }
+});
+
+test('episodios: alta antiga sem registo carrega sem `alta` e mantém data_alta ao gravar', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await prepararEquipas(bd.db);
+    await gravarEpisodio(bd.db, undefined, SEED_EPISODIOS_UHD[0], ctx);
+    await bd.pool.query("update episodios_uhd set estado = 'alta_concluida', data_alta = '2000-01-02'");
+    const v1 = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    assert.equal(v1.estado, 'alta_concluida');
+    assert.equal('alta' in v1, false);
+    await gravarEpisodio(bd.db, v1, { ...v1, diagnostico: 'Outro' }, ctx);
+    assert.equal(await dataAlta(bd, v1.id), '2000-01-02');
+    assert.equal((await linhaAlta(bd, v1.id)).tipo_fecho, null);
+  } finally {
+    await bd.terminar();
+  }
+});

@@ -16,6 +16,7 @@ export function sinaisDeLinha(s: LinhaSinais): SinaisVitais {
     ...(s.lactato !== null && { lactato: s.lactato }),
     ...(s.pcr !== null && { pcr: s.pcr }),
     registadoEm: s.registadoEmRotulo,
+    ...(s.medidoEm !== null && { medidoEm: s.medidoEm.toISOString() }),
   };
 }
 
@@ -24,7 +25,7 @@ export function sinaisDiferem(a: SinaisVitais, b: SinaisVitais): boolean {
   return (
     a.pas !== b.pas || a.pad !== b.pad || a.fc !== b.fc || a.spo2 !== b.spo2 || a.temp !== b.temp ||
     (a.lactato ?? null) !== (b.lactato ?? null) || (a.pcr ?? null) !== (b.pcr ?? null) ||
-    a.registadoEm !== b.registadoEm
+    a.registadoEm !== b.registadoEm || (a.medidoEm ?? null) !== (b.medidoEm ?? null)
   );
 }
 
@@ -41,6 +42,7 @@ export async function inserirSinais(tx: Tx, doenteId: string, dono: Dono, s: Sin
     pcr: s.pcr ?? null,
     registadoEmRotulo: s.registadoEm,
     registadoEm: agora,
+    medidoEm: s.medidoEm ? new Date(s.medidoEm) : null,
   });
 }
 

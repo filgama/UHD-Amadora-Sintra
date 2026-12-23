@@ -169,6 +169,27 @@ export function HistoricoAvaliacoesList({
                 </EdsSystemNotification>
               )}
 
+              {reg.excecaoAdmissao && (
+                <EdsSystemNotification severity="warning" title="Admissão por exceção clínica">
+                  <div className="space-y-1 text-xs">
+                    <ul className="list-disc pl-4 space-y-0.5">
+                      {reg.excecaoAdmissao.motivos.map((m) => (
+                        <li key={m}>{m}</li>
+                      ))}
+                    </ul>
+                    <p>
+                      <span className="font-semibold">Justificação:</span>{' '}
+                      {reg.excecaoAdmissao.justificacao}
+                    </p>
+                    <p>
+                      Autorizada por {reg.excecaoAdmissao.autorizadoPorNome} (
+                      {reg.excecaoAdmissao.autorizadoPorMecanografico}) · política{' '}
+                      {reg.excecaoAdmissao.policyVersion}
+                    </p>
+                  </div>
+                </EdsSystemNotification>
+              )}
+
               {justificacoesNao.length > 0 && (
                 <div className="space-y-1 text-[var(--eds-text-icon-default)]">
                   {justificacoesNao.map((j) => (

@@ -201,17 +201,17 @@ function extrairValorNumerico(
     case 'idade':
       return candidato.idade;
     case 'pas':
-      return candidato.sinaisVitais.pas;
+      return candidato.sinaisVitais?.pas;
     case 'fc':
-      return candidato.sinaisVitais.fc;
+      return candidato.sinaisVitais?.fc;
     case 'spo2':
-      return candidato.sinaisVitais.spo2;
+      return candidato.sinaisVitais?.spo2;
     case 'temp':
-      return candidato.sinaisVitais.temp;
+      return candidato.sinaisVitais?.temp;
     case 'lactato':
-      return candidato.sinaisVitais.lactato;
+      return candidato.sinaisVitais?.lactato;
     case 'pcr':
-      return candidato.sinaisVitais.pcr;
+      return candidato.sinaisVitais?.pcr;
     case 'tempo_conducao':
       return tempoConducaoMin;
     default:
@@ -360,12 +360,16 @@ export function avaliarCandidatoDGS(
         const valor = extrairValorNumerico(candidato, criterio.parametro, tempoConducaoMin);
         const unidade = criterio.unidade ? ` ${criterio.unidade}` : '';
 
-        if (valor === undefined) {
-          pushResultado(
-            criterio,
-            true,
-            'Parâmetro não reportado no episódio (sem violação registada)'
-          );
+        // Sem valor registado o critério não pode ser dado como cumprido nem como falhado
+        if (valor === undefined || valor === null || !Number.isFinite(valor)) {
+          pendingRules.push({
+            id: criterio.id,
+            categoria: criterio.categoria,
+            label: criterio.label,
+            detalhe: 'Sem valor registado no episódio — medir e confirmar antes da admissão',
+            estado: 'pendente',
+            semDados: true,
+          });
           break;
         }
 

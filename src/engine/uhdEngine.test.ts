@@ -31,6 +31,7 @@ import {
 import {
   SEED_AMOSTRAS,
   SEED_CANDIDATOS_SU,
+  SEED_EQUIPAMENTOS,
   SEED_EPISODIOS_UHD,
   SEED_EQUIPAS,
   SEED_RECUSAS,
@@ -69,6 +70,7 @@ import {
   ORDEM_MOTIVOS_INCUMPRIMENTO_HFF,
   validarRascunhoAvaliacaoUHD,
 } from './uhdAssessment';
+import { removerDadosClinicosDispositivo } from './dataRetention';
 
 test('DGS Rules Engine classifies eligible, pending, and excluded candidates accurately', () => {
   const elegivel = SEED_CANDIDATOS_SU.find((c) => c.id === 'cand-1')!;
@@ -774,6 +776,7 @@ test('Avaliação UHD pre-fills decomposed address, DGS clinical stability, AD e
   const regAnterior = construirRegistoAvaliacaoUHD({
     candidato: manuel,
     rascunho: rascunho1,
+    decisaoDGS: decManuel,
     perfilAtivo: enfermeira,
     registadoEm: 'Hoje 09:30',
   });
@@ -806,6 +809,8 @@ test('Avaliação UHD enforces exact HFF conditional rules: 9 starred fields req
     hojeISO: '2026-12-11',
   });
 
+  const contexto = { decisaoDGS: decSepsis, perfilAtivo: medico };
+
   // For red DGS candidate, defaults to Não with criterios_clinicos suggested; clearing all 9 starred fields still validates!
   assert.equal(rascunho.admissaoUHD, 'nao');
   assert.ok(rascunho.motivosIncumprimento.includes('criterios_clinicos'));
@@ -819,26 +824,26 @@ test('Avaliação UHD enforces exact HFF conditional rules: 9 starred fields req
   rascunho.dispositivosMedicosDisponiveis = '';
   rascunho.estabilidadeClinica = '';
 
-  assert.equal(validarRascunhoAvaliacaoUHD(rascunho, 3).valido, true);
+  assert.equal(validarRascunhoAvaliacaoUHD(rascunho, 3, contexto).valido, true);
 
   // Removing all refusal reasons fails on Não
   rascunho.motivosIncumprimento = [];
-  const semMotivos = validarRascunhoAvaliacaoUHD(rascunho, 3);
+  const semMotivos = validarRascunhoAvaliacaoUHD(rascunho, 3, contexto);
   assert.equal(semMotivos.valido, false);
   assert.ok(semMotivos.errosPorCampo.motivosIncumprimento);
 
   // Selecting 'outros' without text fails
   rascunho.motivosIncumprimento = ['outros'];
   rascunho.outrosMotivosTexto = '';
-  const semOutrosTexto = validarRascunhoAvaliacaoUHD(rascunho, 3);
+  const semOutrosTexto = validarRascunhoAvaliacaoUHD(rascunho, 3, contexto);
   assert.equal(semOutrosTexto.valido, false);
   assert.ok(semOutrosTexto.errosPorCampo.outrosMotivosTexto);
 
-  // Switching to Admissão = Sim enforces all 9 starred fields immediately
+  // Switching to Admissão = Sim enforces the 9 starred fields + consent date + exception justification
   rascunho.admissaoUHD = 'sim';
-  const simIncompleto = validarRascunhoAvaliacaoUHD(rascunho, 3);
+  const simIncompleto = validarRascunhoAvaliacaoUHD(rascunho, 3, contexto);
   assert.equal(simIncompleto.valido, false);
-  assert.equal(Object.keys(simIncompleto.errosPorCampo).length, 9);
+  assert.equal(Object.keys(simIncompleto.errosPorCampo).length, 11);
 
   // Completing all 9 fields + Outro transport without specification fails on outroTipoTransporte
   rascunho.condicoesHabitabilidade = 'sim';
@@ -850,17 +855,19 @@ test('Avaliação UHD enforces exact HFF conditional rules: 9 starred fields req
   rascunho.articulacaoOutrasEspecialidades = 'sim';
   rascunho.dispositivosMedicosDisponiveis = 'sim';
   rascunho.estabilidadeClinica = 'sim';
+  rascunho.dataConsentimentoInformado = '2026-12-11';
+  rascunho.justificacaoExcecaoAdmissao = 'Decisão conjunta com a UCI e a família.';
   rascunho.tipoTransporte = 'outro';
   rascunho.outroTipoTransporte = '';
 
-  const simSemOutroTransp = validarRascunhoAvaliacaoUHD(rascunho, 3);
+  const simSemOutroTransp = validarRascunhoAvaliacaoUHD(rascunho, 3, contexto);
   assert.equal(simSemOutroTransp.valido, false);
   assert.ok(simSemOutroTransp.errosPorCampo.outroTipoTransporte);
 
   // Zero beds blocks Admissão = Sim
   rascunho.outroTipoTransporte = 'Viatura institucional ULS';
-  assert.equal(validarRascunhoAvaliacaoUHD(rascunho, 0).valido, false);
-  assert.equal(validarRascunhoAvaliacaoUHD(rascunho, 3).valido, true);
+  assert.equal(validarRascunhoAvaliacaoUHD(rascunho, 0, contexto).valido, false);
+  assert.equal(validarRascunhoAvaliacaoUHD(rascunho, 3, contexto).valido, true);
 });
 
 test('11 official HFF refusal reasons support legacy migration, multi-reason KPI aggregation, and caregiver/autonomous summary', () => {
@@ -904,9 +911,138 @@ test('11 official HFF refusal reasons support legacy migration, multi-reason KPI
   );
 });
 
+function rascunhoElegivel(perfilAtivo = PERFIS_PILOTO[0]) {
+  const candidato = SEED_CANDIDATOS_SU.find((c) => c.id === 'cand-1')!;
+  const decisaoDGS = avaliarCandidatoDGS(candidato);
+  const rascunho = gerarRascunhoAvaliacaoUHD({
+    candidato,
+    decisaoDGS,
+    perfilAtivo,
+    vagasDisponiveis: 3,
+    hojeISO: '2026-12-11',
+  });
+  return { candidato, decisaoDGS, rascunho };
+}
 
+test('Admissão com semáforo vermelho exige médico e justificação, e fica registada', () => {
+  const candidato = SEED_CANDIDATOS_SU.find((c) => c.id === 'cand-5')!;
+  const decisaoDGS = avaliarCandidatoDGS(candidato);
+  assert.equal(decisaoDGS.semaforo, 'vermelho');
+  // Todas as respostas favoráveis: só o semáforo impede a admissão
+  const rascunho = {
+    ...rascunhoElegivel().rascunho,
+    justificacaoExcecaoAdmissao: 'Decisão clínica fundamentada e discutida em equipa.',
+  };
 
+  for (const perfilAtivo of PERFIS_PILOTO) {
+    const autorizado = ['medico_uhd', 'direcao_clinica'].includes(perfilAtivo.role);
+    const com = validarRascunhoAvaliacaoUHD(rascunho, 3, { decisaoDGS, perfilAtivo });
+    assert.equal(com.valido, autorizado, perfilAtivo.role);
+    for (const justificacaoExcecaoAdmissao of ['', ' '.repeat(40), 'ok']) {
+      const sem = validarRascunhoAvaliacaoUHD(
+        { ...rascunho, justificacaoExcecaoAdmissao },
+        3,
+        { decisaoDGS, perfilAtivo }
+      );
+      assert.deepEqual(Object.keys(sem.errosPorCampo), ['justificacaoExcecaoAdmissao']);
+    }
+  }
 
+  const medico = PERFIS_PILOTO.find((p) => p.role === 'medico_uhd')!;
+  const registo = construirRegistoAvaliacaoUHD({
+    candidato,
+    rascunho,
+    decisaoDGS,
+    perfilAtivo: medico,
+    registadoEm: 'Hoje 10:00',
+  });
+  assert.equal(registo.excecaoAdmissao?.motivos.length, decisaoDGS.failedRules.length);
+  assert.equal(registo.excecaoAdmissao?.autorizadoPorMecanografico, medico.numeroMecanografico);
+  assert.equal(registo.excecaoAdmissao?.justificacao, rascunho.justificacaoExcecaoAdmissao);
+});
 
+test('Cada critério respondido Não trava a admissão por não médicos, mesmo com semáforo verde', () => {
+  const { candidato, decisaoDGS, rascunho } = rascunhoElegivel();
+  const contexto = { decisaoDGS, perfilAtivo: PERFIS_PILOTO[0] };
+  assert.equal(decisaoDGS.semaforo, 'verde');
+  assert.equal(validarRascunhoAvaliacaoUHD(rascunho, 3, contexto).valido, true);
+  assert.equal(
+    construirRegistoAvaliacaoUHD({ candidato, rascunho, registadoEm: 'Hoje', ...contexto })
+      .excecaoAdmissao,
+    undefined
+  );
 
+  for (const campo of [
+    'condicoesHabitabilidade',
+    'terapeuticaDisponivel',
+    'mcdtsProgramados',
+    'articulacaoOutrasEspecialidades',
+    'dispositivosMedicosDisponiveis',
+    'estabilidadeClinica',
+  ] as const) {
+    const res = validarRascunhoAvaliacaoUHD({ ...rascunho, [campo]: 'nao' }, 3, contexto);
+    assert.ok(res.errosPorCampo.justificacaoExcecaoAdmissao, campo);
+  }
+});
 
+test('Consentimento informado é obrigatório para admitir, sem exceção médica', () => {
+  const medico = PERFIS_PILOTO.find((p) => p.role === 'medico_uhd')!;
+  const { decisaoDGS, rascunho } = rascunhoElegivel(medico);
+  const res = validarRascunhoAvaliacaoUHD(
+    {
+      ...rascunho,
+      dataConsentimentoInformado: '',
+      justificacaoExcecaoAdmissao: 'Justificação clínica suficientemente longa.',
+    },
+    3,
+    { decisaoDGS, perfilAtivo: medico }
+  );
+  assert.deepEqual(Object.keys(res.errosPorCampo), ['dataConsentimentoInformado']);
+});
+
+test('Sinais vitais em falta ficam por validar e a estabilidade não é pré-preenchida', () => {
+  const { candidato } = rascunhoElegivel();
+  for (const campo of ['pas', 'fc', 'spo2', 'temp', 'lactato'] as const) {
+    for (const valor of [undefined, null, Number.NaN]) {
+      const semValor = {
+        ...candidato,
+        sinaisVitais: { ...candidato.sinaisVitais, [campo]: valor },
+      } as typeof candidato;
+      const decisaoDGS = avaliarCandidatoDGS(semValor);
+      assert.equal(decisaoDGS.semaforo, 'amarelo', `${campo}=${valor}`);
+      assert.equal(decisaoDGS.pendingRules[0].semDados, true);
+      const rascunho = gerarRascunhoAvaliacaoUHD({
+        candidato: semValor,
+        decisaoDGS,
+        perfilAtivo: PERFIS_PILOTO[0],
+        vagasDisponiveis: 3,
+      });
+      assert.equal(rascunho.estabilidadeClinica, '');
+    }
+  }
+});
+
+test('Limpeza do dispositivo remove todos os dados de doentes e mantém o inventário', () => {
+  const estado = {
+    candidatos: SEED_CANDIDATOS_SU,
+    episodios: SEED_EPISODIOS_UHD,
+    amostras: SEED_AMOSTRAS,
+    recusas: SEED_RECUSAS,
+    eventosLog: [{ resumo: 'x' }],
+    conflitos: [{ resumo: 'x' }],
+    monitorizacoes: SEED_MONITORIZACOES_INICIAIS,
+    avaliacoesUHD: [{ nomeDoente: 'x' }],
+    pedidosNaoProgramados: [{ nomeDoente: 'x' }],
+    malaCheckedIds: { a: true },
+    equipamentos: SEED_EQUIPAMENTOS,
+    politicaElegibilidade: POLITICA_DGS_BASE,
+  };
+  const limpo = removerDadosClinicosDispositivo(estado);
+  const texto = JSON.stringify(limpo);
+  for (const { nome, processo } of [...SEED_CANDIDATOS_SU, ...SEED_EPISODIOS_UHD]) {
+    assert.ok(!texto.includes(nome) && !texto.includes(processo), nome);
+  }
+  assert.ok(!texto.includes('nomeDoente') && !texto.includes('episodioId'));
+  assert.equal(limpo.equipamentos.length, SEED_EQUIPAMENTOS.length);
+  assert.equal(limpo.politicaElegibilidade, POLITICA_DGS_BASE);
+});

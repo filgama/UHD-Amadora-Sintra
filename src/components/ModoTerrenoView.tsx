@@ -171,7 +171,7 @@ export function ModoTerrenoView({
   >('');
   const [feedbackLocal, setFeedbackLocal] = useState<string | null>(null);
   const [estadoGpsReal, setEstadoGpsReal] = useState<string | null>(null);
-  const [confirmarLimpezaComPendentes, setConfirmarLimpezaComPendentes] = useState(false);
+  const [confirmarLimpeza, setConfirmarLimpeza] = useState(false);
   const [mostrarSimulador, setMostrarSimulador] = useState(false);
 
   const avaliacaoSyncHFF = useMemo(
@@ -437,13 +437,7 @@ export function ModoTerrenoView({
             <EdsButton
               variant="neutral"
               size="md"
-              onClick={() => {
-                if (eventosOfflinePendentes.length > 0) {
-                  setConfirmarLimpezaComPendentes(true);
-                } else {
-                  onLimparCacheRGPD();
-                }
-              }}
+              onClick={() => setConfirmarLimpeza(true)}
             >
               <Trash2 className="w-4 h-4" aria-hidden="true" />
               Limpar Fim de Turno
@@ -564,7 +558,7 @@ export function ModoTerrenoView({
         )}
 
         {/* Safety Guard when Clearing Shift Data with Pending Events */}
-        {confirmarLimpezaComPendentes && eventosOfflinePendentes.length > 0 && (
+        {confirmarLimpeza && eventosOfflinePendentes.length > 0 && (
           <EdsSystemNotification
             severity="error"
             title={`Existem ${eventosOfflinePendentes.length} registo(s) por sincronizar`}
@@ -574,7 +568,7 @@ export function ModoTerrenoView({
                   variant="primary"
                   size="sm"
                   onClick={() => {
-                    setConfirmarLimpezaComPendentes(false);
+                    setConfirmarLimpeza(false);
                     onAplicarCenarioRedeHFF('rede_hospital_hff', 'interior_hff');
                   }}
                 >
@@ -583,7 +577,7 @@ export function ModoTerrenoView({
                 <EdsButton
                   variant="neutral"
                   size="sm"
-                  onClick={() => setConfirmarLimpezaComPendentes(false)}
+                  onClick={() => setConfirmarLimpeza(false)}
                 >
                   Cancelar
                 </EdsButton>
@@ -593,6 +587,34 @@ export function ModoTerrenoView({
             <span className="text-xs">
               Sincronize na rede do hospital antes de limpar o dispositivo para não perder registos
               clínicos.
+            </span>
+          </EdsSystemNotification>
+        )}
+        {confirmarLimpeza && eventosOfflinePendentes.length === 0 && (
+          <EdsSystemNotification
+            severity="warning"
+            title="Apagar os dados de doentes deste dispositivo?"
+            action={
+              <div className="flex flex-wrap items-center gap-2">
+                <EdsButton
+                  variant="danger"
+                  size="sm"
+                  onClick={() => {
+                    setConfirmarLimpeza(false);
+                    onLimparCacheRGPD();
+                  }}
+                >
+                  Apagar Dados
+                </EdsButton>
+                <EdsButton variant="neutral" size="sm" onClick={() => setConfirmarLimpeza(false)}>
+                  Cancelar
+                </EdsButton>
+              </div>
+            }
+          >
+            <span className="text-xs">
+              Remove doentes, avaliações, visitas, amostras e divergências por resolver em todos os
+              ecrãs. Não pode ser anulado. No piloto, os dados sintéticos repõem-se no Backoffice IT.
             </span>
           </EdsSystemNotification>
         )}

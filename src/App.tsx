@@ -52,7 +52,7 @@ import {
   proximoEstadoEquipamento,
   sincronizarEventosOffline,
 } from './engine/clinicalOps';
-import { POLITICA_DGS_BASE } from './engine/dgsRules';
+import { avaliarCandidatoDGS, POLITICA_DGS_BASE } from './engine/dgsRules';
 import {
   aplicarAlteracaoPolitica,
   autenticarUtilizadorAD,
@@ -60,6 +60,7 @@ import {
   PERFIS_PILOTO,
   podeAcederBackofficeIT,
 } from './engine/policyPermissions';
+import { removerDadosClinicosDispositivo } from './engine/dataRetention';
 import { otimizarRotasVRP } from './engine/geoRouting';
 import {
   avaliarDecisaoSincronizacaoHibrida,
@@ -80,6 +81,7 @@ import {
   LABELS_TIPO_AVALIACAO_UHD,
   normalizarRegistoRecusa,
   SEED_AVALIACOES_UHD_INICIAIS,
+  validarRascunhoAvaliacaoUHD,
 } from './engine/uhdAssessment';
 import { LoginADView } from './components/LoginADView';
 import { RadarSUView } from './components/RadarSUView';
@@ -247,6 +249,7 @@ export default function App() {
   const [notificacao, setNotificacao] = useState<string | null>(null);
   const [themeMode, setThemeMode] = useState<EdsThemeMode>(() => loadInitialTheme());
   const [sideNavCollapsed, setSideNavCollapsed] = useState<boolean>(false);
+  const [limpezasDispositivo, setLimpezasDispositivo] = useState<number>(0);
   const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
 
   // Sync Ethos Design System 2.0 theme mode attribute + Tailwind .dark class
@@ -529,6 +532,18 @@ export default function App() {
     rascunho: RascunhoAvaliacaoUHD,
     equipaRecomendadaId?: string
   ) => {
+    const decisaoDGS = avaliarCandidatoDGS(candidato, state.politicaElegibilidade);
+    const vagasDisponiveis =
+      CAPACIDADE_MAX_CAMAS - state.episodios.filter((e) => e.estado !== 'alta_concluida').length;
+    // Repete a validação do formulário: nenhuma admissão é gravada sem passar por aqui
+    const validacao = validarRascunhoAvaliacaoUHD(rascunho, vagasDisponiveis, {
+      decisaoDGS,
+      perfilAtivo,
+    });
+    if (!validacao.valido) {
+      showToast(Object.values(validacao.errosPorCampo)[0]);
+      return;
+    }
     const hora = nowHHMM();
     const textoMoradaAtualizado =
       comporTextoMorada(rascunho.ruaAvTravessa, rascunho.numeroAndar) ||
@@ -556,10 +571,17 @@ export default function App() {
       const registoAvaliacao = construirRegistoAvaliacaoUHD({
         candidato,
         rascunho,
+        decisaoDGS,
         perfilAtivo,
         episodioId,
         registadoEm: `Hoje ${hora}`,
       });
+
+      const notasExcecao = registoAvaliacao.excecaoAdmissao
+        ? [
+            `${hora} · Admissão por exceção autorizada por ${perfilAtivo.nome}: ${registoAvaliacao.excecaoAdmissao.justificacao}`,
+          ]
+        : [];
 
       const maxOrdem = state.episodios
         .filter((e) => e.equipaId === equipaDestino)
@@ -584,6 +606,7 @@ export default function App() {
               pontoReferencia: pontoRefLimpo ?? episodioExistente.fichaSobrevivencia.pontoReferencia,
             },
             notasEvolucao: [
+              ...notasExcecao,
               `${hora} · ${LABELS_TIPO_AVALIACAO_UHD[registoAvaliacao.tipoAvaliacao]} UHD atualizada por ${perfilAtivo.nome}.`,
               ...episodioExistente.notasEvolucao,
             ],
@@ -641,6 +664,7 @@ export default function App() {
                 ? rascunho.outroTipoTransporte.trim() || undefined
                 : undefined,
             notasEvolucao: [
+              ...notasExcecao,
               `Admitido em UHD às ${hora} (${LABELS_TIPO_AVALIACAO_UHD[registoAvaliacao.tipoAvaliacao]} · ${candidato.moradaInternamento.freguesia}).`,
             ],
           };
@@ -678,6 +702,7 @@ export default function App() {
     const registoAvaliacao = construirRegistoAvaliacaoUHD({
       candidato,
       rascunho,
+      decisaoDGS,
       perfilAtivo,
       registadoEm: `Hoje ${hora}`,
     });
@@ -1353,11 +1378,25 @@ export default function App() {
   };
 
   const handleLimparCacheRGPD = () => {
-    const concluidos = state.episodios.filter((e) => e.visitaConcluidaHoje).length;
+    if (eventosOfflinePendentes.length > 0) {
+      showToast('Sincronize os registos pendentes antes de limpar o dispositivo.');
+      return;
+    }
+    const estadoLimpo = removerDadosClinicosDispositivo(state);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(estadoLimpo));
+    } catch {
+      showToast('Não foi possível apagar os dados deste dispositivo. Contacte a Informática.');
+      return;
+    }
+    setState(estadoLimpo);
     setRotaDescarregadaEm(null);
-    showToast(
-      `Dados do turno limpos no dispositivo (${concluidos} visita(s) já concluídas).`
-    );
+    setEpisodioFocoTerrenoId(null);
+    setCandidatoAjustePinId(null);
+    setUltimoOtimizacao(null);
+    setUltimaSincronizacaoAuto(null);
+    setLimpezasDispositivo((n) => n + 1);
+    showToast('Dados de doentes apagados deste dispositivo.');
   };
 
   const navClinica: {
@@ -1900,6 +1939,7 @@ export default function App() {
 
           {activeTab === 'terreno' && (
             <ModoTerrenoView
+              key={`terreno-${limpezasDispositivo}`}
               perfilAtivo={perfilAtivo}
               fatorTransito={fatorTransito}
               equipas={state.equipas}

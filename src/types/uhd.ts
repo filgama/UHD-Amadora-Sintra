@@ -68,6 +68,8 @@ export interface RegraAvaliada {
   label: string;
   detalhe: string;
   estado: 'passou' | 'pendente' | 'falhou';
+  /** Critério não avaliável por falta de registo do parâmetro no episódio. */
+  semDados?: boolean;
 }
 
 export interface ResultadoDecisaoDGS {
@@ -628,6 +630,8 @@ export interface RascunhoAvaliacaoUHD {
   outroTipoTransporte: string;
   motivosIncumprimento: MotivoIncumprimentoHFF[];
   outrosMotivosTexto: string;
+  /** Fundamentação médica quando se admite apesar de critérios não cumpridos. */
+  justificacaoExcecaoAdmissao: string;
   // Observações & Avaliado por
   observacoes: string;
   avaliadorMedico: AvaliadorUHD;
@@ -641,7 +645,18 @@ export interface RascunhoAvaliacaoUHD {
   };
 }
 
-export interface RegistoAvaliacaoUHD extends Omit<RascunhoAvaliacaoUHD, 'origemAutopreenchimento'> {
+/** Rasto da decisão médica de admitir apesar de critérios não cumpridos. */
+export interface ExcecaoAdmissaoUHD {
+  motivos: string[];
+  justificacao: string;
+  semaforo: SemaforoDGS;
+  policyVersion: string;
+  autorizadoPorNome: string;
+  autorizadoPorMecanografico: string;
+}
+
+export interface RegistoAvaliacaoUHD
+  extends Omit<RascunhoAvaliacaoUHD, 'origemAutopreenchimento' | 'justificacaoExcecaoAdmissao'> {
   id: string;
   candidatoId: string;
   episodioId?: string;
@@ -653,6 +668,7 @@ export interface RegistoAvaliacaoUHD extends Omit<RascunhoAvaliacaoUHD, 'origemA
   registadoPorMecanografico: string;
   tipoAvaliacao: TipoAvaliacaoUHD;
   admissaoUHD: RespostaSimNao;
+  excecaoAdmissao?: ExcecaoAdmissaoUHD;
 }
 
 

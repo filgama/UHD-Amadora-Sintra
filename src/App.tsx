@@ -253,6 +253,11 @@ interface ComandoPendente extends PedidoComando {
   concluir: (resultado: ResultadoComando<unknown> | null) => void;
 }
 
+interface Notificacao {
+  texto: string;
+  erro?: boolean;
+}
+
 interface AreaAutenticadaProps {
   sessaoInicial: SessaoAD;
   estadoInicial: PersistedState;
@@ -298,7 +303,9 @@ function AreaAutenticada({
     kmPoupados: number;
     minutosPoupados: number;
   } | null>(null);
-  const [notificacao, setNotificacao] = useState<string | null>(mensagemInicial ?? null);
+  const [notificacao, setNotificacao] = useState<Notificacao | null>(
+    mensagemInicial ? { texto: mensagemInicial } : null
+  );
   const [sideNavCollapsed, setSideNavCollapsed] = useState<boolean>(false);
   const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
 
@@ -331,9 +338,9 @@ function AreaAutenticada({
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [activeTab]);
 
-  const showToast = (msg: string) => {
-    setNotificacao(msg);
-  };
+  const showToast = (texto: string) => setNotificacao({ texto });
+  /** Os erros ficam presos ao topo do ecrã: quem está a meio de um formulário tem de os ver sem subir a página. */
+  const showErro = (texto: string) => setNotificacao({ texto, erro: true });
 
   const atualizarContagemFila = () => {
     setFilaOfflineCount(filaOffline?.tamanho(sessaoAD.perfil.id) ?? 0);
@@ -382,11 +389,11 @@ function AreaAutenticada({
     try {
       novoEstado = aplicarPedidoLocal(stateRef.current, item, sessaoAD.perfil);
     } catch (e) {
-      showToast(e instanceof ErroComando ? e.message : MSG_REDE);
+      showErro(e instanceof ErroComando ? e.message : MSG_REDE);
       return false;
     }
     if (!filaOffline.enfileirar(item)) {
-      showToast('Sem ligação ao servidor e sem espaço para guardar o registo no dispositivo.');
+      showErro('Sem ligação ao servidor e sem espaço para guardar o registo no dispositivo.');
       return false;
     }
     geracaoEstadoRef.current += 1;
@@ -423,7 +430,7 @@ function AreaAutenticada({
       }
       if (r.paragem === 'sessao') marcarSessaoExpirada();
       if (r.paragem === 'armazenamento') {
-        showToast('Não foi possível atualizar a fila offline no dispositivo (armazenamento indisponível). O envio foi interrompido; os registos por enviar mantêm-se.');
+        showErro('Não foi possível atualizar a fila offline no dispositivo (armazenamento indisponível). O envio foi interrompido; os registos por enviar mantêm-se.');
       }
       if (r.enviados + r.falhados > 0) {
         if (r.ultimo) aplicarEstadoServidor(r.ultimo.estado);
@@ -434,7 +441,7 @@ function AreaAutenticada({
         }
       }
       if (r.falhas.length > 0) {
-        showToast(
+        showErro(
           `${r.falhas.length} registo(s) feito(s) sem rede não foi(ram) aceite(s) pelo servidor. Veja a lista no Modo Terreno.`
         );
       } else if (r.enviados > 0) {
@@ -455,13 +462,15 @@ function AreaAutenticada({
   const enviarComando = async <D,>(pedido: PedidoComando): Promise<ResultadoComando<D> | null> => {
     comandosEmCursoRef.current += 1;
     const falhar = (mensagem: string) => {
-      showToast(mensagem);
+      showErro(mensagem);
       pedido.aoFalhar?.(mensagem);
     };
     try {
       const resultado = await executarComando<D>(pedido.nome, pedido.entrada, pedido.idComando);
       aplicarEstadoServidor(resultado.estado);
       if (resultado.mensagem) showToast(resultado.mensagem);
+      // Um erro antigo no ecrã pareceria ser desta ação, que foi aceite.
+      else setNotificacao((n) => (n?.erro ? null : n));
       return resultado;
     } catch (e) {
       const erro = e instanceof ErroApi ? e : new ErroApi(0, 'desconhecido');
@@ -501,14 +510,19 @@ function AreaAutenticada({
   const comando = <D,>(nome: string, entrada: unknown) =>
     enviarComando<D>({ nome, entrada, idComando: gerarIdComando() });
 
-  // Polling do estado partilhado: a cada 20 s com o separador visível, e logo ao voltar ao separador.
+  // Polling do estado partilhado: a cada 20 s com o separador visível, e logo ao voltar ao separador, ao
+  // continuar depois do aviso de inatividade e ao desbloquear o ecrã.
   // Não corre com o aviso de inatividade, o ecrã bloqueado ou a sessão expirada. Uma leitura sem interação
   // do utilizador desde a anterior vai marcada como automática (`auto`) e não renova a sessão no servidor;
   // se houve interação (ler, rolar, clicar), a leitura conta como atividade, como o bloqueio local.
   const pollingAtivo = estadoBloqueio === 'ativa' && !sessaoExpirada;
   const ultimaLeituraRef = useRef<number>(Date.now());
+  const pollingEsteveParadoRef = useRef(false);
   useEffect(() => {
-    if (!pollingAtivo) return;
+    if (!pollingAtivo) {
+      pollingEsteveParadoRef.current = true;
+      return;
+    }
     let cancelado = false;
     const atualizar = async () => {
       if (document.visibilityState !== 'visible' || comandosEmCursoRef.current > 0) return;
@@ -527,6 +541,11 @@ function AreaAutenticada({
     const aoMudarVisibilidade = () => {
       if (document.visibilityState === 'visible') void atualizar();
     };
+    // No arranque o estado acabou de ser carregado; no regresso pode estar desatualizado.
+    if (pollingEsteveParadoRef.current) {
+      pollingEsteveParadoRef.current = false;
+      void atualizar();
+    }
     const intervalId = window.setInterval(() => void atualizar(), INTERVALO_POLLING_MS);
     document.addEventListener('visibilitychange', aoMudarVisibilidade);
     return () => {
@@ -679,7 +698,6 @@ function AreaAutenticada({
     novaSessao?: SessaoAD
   ) => {
     if (novaSessao) setSessaoAD(novaSessao);
-    const estavaExpirada = sessaoExpirada;
     setSessaoExpirada(false);
     reiniciarTemporizadorAtividade();
     if (metodo === 'pin_terreno') {
@@ -693,8 +711,6 @@ function AreaAutenticada({
       void (async () => {
         for (const p of pendentes) p.concluir(await enviarComando(p));
       })();
-    } else if (estavaExpirada) {
-      void recarregarEstado();
     }
   };
 
@@ -1508,12 +1524,17 @@ function AreaAutenticada({
           <div className="flex-1 min-w-0 flex flex-col pb-20 lg:pb-0">
             {/* Live EDS System Notification Feedback */}
             {notificacao && (
-              <div className="px-4 sm:px-6 pt-4 max-w-[1440px] w-full mx-auto">
+              <div
+                className={`px-4 sm:px-6 pt-4 max-w-[1440px] w-full mx-auto ${
+                  notificacao.erro ? 'sticky top-12 z-30' : ''
+                }`}
+              >
                 <EdsSystemNotification
-                  severity="info"
+                  severity={notificacao.erro ? 'error' : 'info'}
+                  className={notificacao.erro ? 'shadow-[var(--eds-level-03)]' : ''}
                   onDismiss={() => setNotificacao(null)}
                 >
-                  {notificacao}
+                  {notificacao.texto}
                 </EdsSystemNotification>
               </div>
             )}

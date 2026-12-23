@@ -32,6 +32,7 @@ import type {
   EventoClinicoLog,
   PerfilUtilizador,
   RegistoMonitorizacaoVisita,
+  ResultadoEnvio,
   ResultadoSincronizacaoAuto,
   SinaisVitais,
 } from '../types/uhd';
@@ -41,6 +42,7 @@ import {
 } from '../engine/geoRouting';
 import { avaliarDecisaoSincronizacaoHibrida } from '../engine/hospitalSync';
 import { classificarSinaisVitais, LABELS_PROCEDIMENTO } from '../engine/clinicalOps';
+import type { DescricaoRecusado } from '../api/aplicacaoLocal';
 import { MonitorizacaoVisitaForm } from './MonitorizacaoVisitaForm';
 import { HistoricoMonitorizacaoList } from './HistoricoMonitorizacaoList';
 import {
@@ -60,6 +62,11 @@ interface ModoTerrenoViewProps {
   equipamentos: EquipamentoHospitalar[];
   monitorizacoes: RegistoMonitorizacaoVisita[];
   eventosOfflinePendentes: EventoClinicoLog[];
+  /** Ações feitas sem rede, guardadas no dispositivo e ainda por enviar ao servidor. */
+  filaOfflineCount: number;
+  /** Registos feitos sem rede que o servidor não aceitou no reenvio, até o utilizador tomar conhecimento. */
+  recusadosOffline: DescricaoRecusado[];
+  onDispensarRecusado: (idComando: string) => void;
   conflitosAbertosCount: number;
   modoAviao: boolean;
   estadoRedeTerreno: EstadoRedeTerreno;
@@ -87,17 +94,21 @@ interface ModoTerrenoViewProps {
     episodioId: string,
     modo: 'gps_geofence' | 'manual_override',
     distanciaMetros: number
-  ) => void;
-  onRegistarSinaisVitais: (episodioId: string, vitais: SinaisVitais) => void;
-  onRegistarAdministracao: (episodioId: string, nota: string) => void;
-  onRegistarColheitaSangue: (episodioId: string, tipoAnalise: string, refrigerada: boolean) => void;
-  onRegistarAtrasoCascata: (episodioId: string, minutos: 15 | 30 | 60) => void;
-  onRegistarMonitorizacaoVisita: (registo: RegistoMonitorizacaoVisita) => void;
+  ) => Promise<ResultadoEnvio>;
+  onRegistarSinaisVitais: (episodioId: string, vitais: SinaisVitais) => Promise<ResultadoEnvio>;
+  onRegistarAdministracao: (episodioId: string, nota: string) => Promise<ResultadoEnvio>;
+  onRegistarColheitaSangue: (
+    episodioId: string,
+    tipoAnalise: string,
+    refrigerada: boolean
+  ) => Promise<ResultadoEnvio>;
+  onRegistarAtrasoCascata: (episodioId: string, minutos: 15 | 30 | 60) => Promise<ResultadoEnvio>;
+  onRegistarMonitorizacaoVisita: (registo: RegistoMonitorizacaoVisita) => Promise<ResultadoEnvio>;
   onRegistarCheckOut: (
     episodioId: string,
     notaFinal: string,
     acaoEquipamento?: 'recolhido_viatura' | 'recolha_posterior'
-  ) => void;
+  ) => Promise<ResultadoEnvio>;
 }
 
 const ATALHOS_NOTA = [
@@ -115,6 +126,9 @@ export function ModoTerrenoView({
   equipamentos,
   monitorizacoes,
   eventosOfflinePendentes,
+  filaOfflineCount,
+  recusadosOffline,
+  onDispensarRecusado,
   conflitosAbertosCount,
   modoAviao,
   estadoRedeTerreno,
@@ -170,6 +184,29 @@ export function ModoTerrenoView({
     '' | 'recolhido_viatura' | 'recolha_posterior'
   >('');
   const [feedbackLocal, setFeedbackLocal] = useState<string | null>(null);
+  /** Registo de terreno à espera da resposta do servidor (evita submissões repetidas). */
+  const [aEnviar, setAEnviar] = useState(false);
+
+  /**
+   * Envia um registo e só mostra sucesso quando o servidor o gravou ('ok') ou ficou em fila ('em_fila').
+   * Numa falha o erro já foi comunicado pela App e os campos ficam como estavam.
+   */
+  const enviarRegisto = async (
+    envio: () => Promise<ResultadoEnvio>,
+    mensagemOk: string,
+    mensagemFila = `${mensagemOk} (guardado no dispositivo; será enviado ao regressar à rede).`
+  ): Promise<ResultadoEnvio> => {
+    if (aEnviar) return 'falhou';
+    setAEnviar(true);
+    try {
+      const resultado = await envio();
+      if (resultado === 'ok') setFeedbackLocal(mensagemOk);
+      else if (resultado === 'em_fila') setFeedbackLocal(mensagemFila);
+      return resultado;
+    } finally {
+      setAEnviar(false);
+    }
+  };
   const [estadoGpsReal, setEstadoGpsReal] = useState<string | null>(null);
   const [confirmarLimpezaComPendentes, setConfirmarLimpezaComPendentes] = useState(false);
   const [mostrarSimulador, setMostrarSimulador] = useState(false);
@@ -321,8 +358,8 @@ export function ModoTerrenoView({
         minute: '2-digit',
       }),
     };
-    onRegistarSinaisVitais(episodioAtivo.id, sv);
-    setFeedbackLocal(
+    void enviarRegisto(
+      () => onRegistarSinaisVitais(episodioAtivo.id, sv),
       avaliacaoVitaisAtual.nivel === 'desvio_ligeiro'
         ? 'Sinais vitais guardados · Reavaliar em 60 minutos.'
         : avaliacaoVitaisAtual.nivel === 'critico'
@@ -361,6 +398,11 @@ export function ModoTerrenoView({
               <span className="tabular-nums font-semibold text-[var(--eds-text-icon-default)]">
                 {eventosOfflinePendentes.length} por sincronizar
               </span>
+              {filaOfflineCount > 0 && (
+                <span className="tabular-nums font-semibold text-[var(--eds-text-icon-orange)]">
+                  {filaOfflineCount} na fila offline
+                </span>
+              )}
             </div>
           </div>
 
@@ -393,7 +435,7 @@ export function ModoTerrenoView({
             <EdsButton
               variant="primary"
               size="md"
-              disabled={modoAviao || eventosOfflinePendentes.length === 0}
+              disabled={modoAviao || (eventosOfflinePendentes.length === 0 && filaOfflineCount === 0)}
               onClick={onSincronizarLote}
               className="col-span-2 sm:col-span-1 !min-h-[42px] sm:!min-h-9"
             >
@@ -402,6 +444,32 @@ export function ModoTerrenoView({
             </EdsButton>
           </div>
         </div>
+
+        {recusadosOffline.length > 0 && (
+          <div
+            role="alert"
+            className="pt-4 border-t border-[var(--eds-border-subtle-divider)] text-sm"
+          >
+            <p className="font-semibold text-[var(--eds-text-icon-orange)]">
+              {recusadosOffline.length} registo(s) não aceite(s) pelo servidor
+            </p>
+            <p className="text-[var(--eds-text-icon-default)]">
+              Feitos sem rede e recusados no envio. Registe-os de novo se forem necessários.
+            </p>
+            <ul className="mt-2 space-y-2">
+              {recusadosOffline.map((r) => (
+                <li key={r.idComando} className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    <strong>{r.acao}</strong> — {r.doente} — {r.registadoEm}. Motivo: {r.motivo}
+                  </span>
+                  <EdsButton variant="neutral" size="md" onClick={() => onDispensarRecusado(r.idComando)}>
+                    Tomei conhecimento
+                  </EdsButton>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {/* Team Selector & Quick Shift Actions (Unified 36px EDS Control Height & Edge Alignment) */}
         <div className="pt-4 border-t border-[var(--eds-border-subtle-divider)] flex flex-wrap items-center justify-between gap-3">
@@ -857,12 +925,13 @@ export function ModoTerrenoView({
                       <EdsButton
                         variant="primary"
                         size="touch"
+                        disabled={aEnviar}
                         onClick={() =>
-                          onRegistarCheckIn(
+                          void enviarRegisto(() => onRegistarCheckIn(
                             episodioAtivo.id,
                             'gps_geofence',
                             geofenceStatus.distanciaMetros
-                          )
+                          ), 'Chegada registada.')
                         }
                       >
                         <MapPin className="w-4 h-4" aria-hidden="true" />
@@ -872,12 +941,13 @@ export function ModoTerrenoView({
                       <EdsButton
                         variant="secondary"
                         size="touch"
+                        disabled={aEnviar}
                         onClick={() =>
-                          onRegistarCheckIn(
+                          void enviarRegisto(() => onRegistarCheckIn(
                             episodioAtivo.id,
                             'manual_override',
                             geofenceStatus?.distanciaMetros ?? gpsDriftMetros
-                          )
+                          ), 'Chegada manual registada.')
                         }
                       >
                         <AlertTriangle
@@ -904,10 +974,13 @@ export function ModoTerrenoView({
                         key={mins}
                         variant="neutral"
                         size="touch"
-                        onClick={() => {
-                          onRegistarAtrasoCascata(episodioAtivo.id, mins);
-                          setFeedbackLocal(`Atraso de +${mins} min comunicado à Coordenação UHD.`);
-                        }}
+                        disabled={aEnviar}
+                        onClick={() =>
+                          void enviarRegisto(
+                            () => onRegistarAtrasoCascata(episodioAtivo.id, mins),
+                            `Atraso de +${mins} min comunicado à Coordenação UHD.`
+                          )
+                        }
                         className="font-mono-tabular !min-w-[60px]"
                       >
                         +{mins}m
@@ -977,27 +1050,34 @@ export function ModoTerrenoView({
                 </EdsSystemNotification>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <EdsButton variant="primary" size="touch" onClick={handleGravarVitais}>
+                  <EdsButton
+                    variant="primary"
+                    size="touch"
+                    onClick={handleGravarVitais}
+                    disabled={aEnviar}
+                  >
                     Gravar Sinais Vitais
                   </EdsButton>
 
                   <EdsButton
                     variant="secondary"
                     size="touch"
-                    onClick={() => {
-                      onRegistarAdministracao(
-                        episodioAtivo.id,
-                        `Terapêutica administrada: ${episodioAtivo.prescricao.descricao}`
-                      );
-                      setFeedbackLocal(
+                    disabled={aEnviar}
+                    onClick={() =>
+                      void enviarRegisto(
+                        () =>
+                          onRegistarAdministracao(
+                            episodioAtivo.id,
+                            `Terapêutica administrada: ${episodioAtivo.prescricao.descricao}`
+                          ),
                         `Administração terapêutica registada (${
                           estadoRedeTerreno === 'rede_hospital_hff' &&
                           configuracaoIT.sincronizacaoAutomaticaRedeHFF
                             ? 'sincronizado na rede HFF'
                             : 'em fila local até regresso à rede HFF'
                         }).`
-                      );
-                    }}
+                      )
+                    }
                   >
                     <Syringe className="w-4 h-4" aria-hidden="true" />
                     Confirmar Terapêutica EV
@@ -1006,16 +1086,18 @@ export function ModoTerrenoView({
                   <EdsButton
                     variant="neutral"
                     size="touch"
-                    onClick={() => {
-                      onRegistarColheitaSangue(
-                        episodioAtivo.id,
-                        'Hemograma + PCR + Ionograma',
-                        true
-                      );
-                      setFeedbackLocal(
+                    disabled={aEnviar}
+                    onClick={() =>
+                      void enviarRegisto(
+                        () =>
+                          onRegistarColheitaSangue(
+                            episodioAtivo.id,
+                            'Hemograma + PCR + Ionograma',
+                            true
+                          ),
                         'Colheita registada · Cronómetro de estabilidade (180 min refrigerado) iniciado.'
-                      );
-                    }}
+                      )
+                    }
                   >
                     <FlaskConical className="w-4 h-4" aria-hidden="true" />
                     Registar Colheita Sangue
@@ -1093,14 +1175,14 @@ export function ModoTerrenoView({
                     fatorTransito={fatorTransito}
                     modoAviao={modoAviao}
                     notaSugerida={notaEvolucao}
-                    onSubmeter={(registo) => {
-                      onRegistarMonitorizacaoVisita(registo);
-                      setFeedbackLocal(
+                    onSubmeter={(registo) =>
+                      enviarRegisto(
+                        () => onRegistarMonitorizacaoVisita(registo),
                         modoAviao
                           ? 'Monitorização guardada (será enviada ao regressar à rede).'
                           : 'Monitorização registada.'
-                      );
-                    }}
+                      )
+                    }
                   />
                 ) : (
                   <HistoricoMonitorizacaoList
@@ -1158,19 +1240,19 @@ export function ModoTerrenoView({
                 <EdsButton
                   variant="primary"
                   size="touch"
-                  disabled={bloqueioAltaEquipamento}
-                  onClick={() => {
-                    onRegistarCheckOut(
-                      episodioAtivo.id,
-                      notaEvolucao || 'Visita concluída conforme plano de cuidados.',
-                      decisaoEquipAlta || undefined
+                  disabled={bloqueioAltaEquipamento || aEnviar}
+                  onClick={async () => {
+                    const resultado = await enviarRegisto(
+                      () =>
+                        onRegistarCheckOut(
+                          episodioAtivo.id,
+                          notaEvolucao || 'Visita concluída conforme plano de cuidados.',
+                          decisaoEquipAlta || undefined
+                        ),
+                      modoAviao ? 'Visita concluída (guardada para sincronizar).' : 'Visita concluída.'
                     );
-                    setFeedbackLocal(
-                      modoAviao
-                        ? 'Visita concluída (guardada para sincronizar).'
-                        : 'Visita concluída.'
-                    );
-                    setNotaEvolucao('');
+                    // Numa falha a nota de evolução fica para nova tentativa.
+                    if (resultado !== 'falhou') setNotaEvolucao('');
                   }}
                   className="w-full"
                 >

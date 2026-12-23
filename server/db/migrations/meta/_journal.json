@@ -1,0 +1,125 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796997718484,
+      "tag": "0000_base_acesso",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796997736075,
+      "tag": "0001_catalogos",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796998024586,
+      "tag": "0002_equipas",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796998244547,
+      "tag": "0003_doentes_candidatos",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796998505273,
+      "tag": "0004_sinais_vitais_set_null",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796998567807,
+      "tag": "0005_sinais_vitais_doente",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796998584899,
+      "tag": "0006_sinais_vitais_doente_idx",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796998826876,
+      "tag": "0007_episodios_visitas",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796999272283,
+      "tag": "0008_logistica",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796999555368,
+      "tag": "0009_avaliacoes_recusas",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797000678008,
+      "tag": "0010_avaliacoes_dados_jsonb_adicionar",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797000694883,
+      "tag": "0011_avaliacoes_dados_jsonb_remover_colunas",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797001089977,
+      "tag": "0012_monitorizacoes_visita",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797001471556,
+      "tag": "0013_eventos_conflitos",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797001773761,
+      "tag": "0014_politica_elegibilidade",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797033213941,
+      "tag": "0015_episodios_numero_processo_uhd",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797033228833,
+      "tag": "0016_episodios_unificar_doente",
+      "breakpoints": true
+    }
+  ]
+}

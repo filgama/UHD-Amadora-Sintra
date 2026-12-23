@@ -1,0 +1,269 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ErroComando } from '../../../shared/estado';
+import type { EstadoDominio } from '../../../shared/estado';
+import { construirEstadoSeed } from '../estadoInicial';
+import { formatarResumoCuidador, gerarRascunhoAvaliacaoUHD, LABELS_TIPO_AVALIACAO_UHD } from '../../engine/uhdAssessment';
+import { avaliarCandidatoDGS, POLITICA_DGS_BASE } from '../../engine/dgsRules';
+import { PERFIS_PILOTO } from '../../engine/policyPermissions';
+import type { CandidatoSU, RascunhoAvaliacaoUHD } from '../../types/uhd';
+import { COMANDOS } from './index';
+import { ctxTeste } from './testeUtil';
+import { horaHHMM } from './tempo';
+import {
+  atualizarCandidato,
+  cancelarVisitaDoenteSU,
+  confirmarPinCandidato,
+  gerarHL7,
+  simularRegressoSU,
+  submeterAvaliacaoUHD,
+} from './triagem';
+
+const hora = horaHHMM(ctxTeste('medico_uhd').agora);
+
+function rascunhoBase(c: CandidatoSU, over: Partial<RascunhoAvaliacaoUHD> = {}): RascunhoAvaliacaoUHD {
+  const base = gerarRascunhoAvaliacaoUHD({
+    candidato: c,
+    decisaoDGS: avaliarCandidatoDGS(c, POLITICA_DGS_BASE),
+    perfilAtivo: PERFIS_PILOTO[1],
+  } as never);
+  return { ...base, ...over };
+}
+
+function rascunhoAdmissao(c: CandidatoSU): RascunhoAvaliacaoUHD {
+  return rascunhoBase(c, {
+    tipoAvaliacao: 'primeira_avaliacao',
+    admissaoUHD: 'sim',
+    dataConsentimentoInformado: '2026-12-11',
+    contactoDoente: '912345678',
+    cuidadorNaoAplicavelAutonomo: true,
+    condicoesHabitabilidade: 'sim',
+    ruaAvTravessa: 'Rua Teste',
+    numeroAndar: '12 2º Esq',
+    freguesiaLocalidadeCP: 'Amadora, 2700-001',
+    terapeuticaDisponivel: 'sim',
+    mcdtsProgramados: 'sim',
+    articulacaoOutrasEspecialidades: 'sim',
+    dispositivosMedicosDisponiveis: 'sim',
+    estabilidadeClinica: 'sim',
+    dataTransferenciaPrevista: '2026-12-12',
+    tipoTransporte: 'ambulancia_sentado',
+    motivosIncumprimento: [],
+  });
+}
+
+function pendente(estado: EstadoDominio): CandidatoSU {
+  const c = estado.candidatos.find((x) => x.estadoTriagem === 'pendente');
+  assert.ok(c);
+  return c;
+}
+
+test('registo: 6 comandos em COMANDOS', () => {
+  for (const n of ['gerarHL7', 'simularRegressoSU', 'atualizarCandidato', 'submeterAvaliacaoUHD', 'cancelarVisitaDoenteSU', 'confirmarPinCandidato'])
+    assert.equal(COMANDOS[n]?.nome, n);
+  assert.equal(COMANDOS.atualizarCandidato.tipo, 'edicao_registo');
+});
+
+test('gerarHL7: contador = candidatos com hl7Raw; prepend; demo-only', () => {
+  const e = construirEstadoSeed();
+  const n = e.candidatos.filter((c) => c.hl7Raw).length;
+  const r = gerarHL7.executar(e, {}, ctxTeste('informatica_it'));
+  assert.equal(r.estado.candidatos.length, e.candidatos.length + 1);
+  const novo = r.estado.candidatos[0];
+  assert.ok(novo.processo.endsWith(`-${n + 1}`));
+  assert.equal(novo.estadoTriagem, 'pendente');
+  assert.match(r.mensagem!, new RegExp(novo.hl7Tipo.replace('^', '\\^')));
+  assert.equal(novo.hl7Timestamp, horaHHMM(ctxTeste('informatica_it').agora));
+  assert.equal(gerarHL7.permitido(ctxTeste('informatica_it').perfil, ctxTeste('informatica_it')), true);
+  const semDemo = ctxTeste('informatica_it', { modoDemo: false });
+  assert.equal(gerarHL7.permitido(semDemo.perfil, semDemo), false);
+});
+
+test('simularRegressoSU: primeiro episodio ativo -> alerta_su; sem alvo -> mensagem; demo-only', () => {
+  const e = construirEstadoSeed();
+  const ctx = ctxTeste('informatica_it');
+  const alvo = e.episodios.find((x) => x.estado !== 'alta_concluida' && x.estado !== 'alerta_su')!;
+  const r = simularRegressoSU.executar(e, {}, ctx);
+  const ep = r.estado.episodios.find((x) => x.id === alvo.id)!;
+  assert.equal(ep.estado, 'alerta_su');
+  assert.equal(ep.riscoPrioridade, 1);
+  assert.equal(ep.alertaSuDetalhe, `Entrada registada às ${hora} no SU HFF — visita cancelada automaticamente.`);
+  assert.match(r.mensagem!, /ADT\^A04/);
+  const vazio = { ...e, episodios: e.episodios.map((x) => ({ ...x, estado: 'alta_concluida' as const })) };
+  const r2 = simularRegressoSU.executar(vazio, {}, ctx);
+  assert.equal(r2.estado, vazio);
+  assert.match(r2.mensagem!, /Não há doentes UHD elegíveis/);
+  assert.equal(simularRegressoSU.permitido(ctx.perfil, { ...ctx, modoDemo: false }), false);
+});
+
+test('atualizarCandidato: funde validacao e texto/pin da morada; identidade e HL7 vêm do estado', () => {
+  const e = construirEstadoSeed();
+  const c = e.candidatos[0];
+  const entrada = atualizarCandidato.entrada.parse({
+    id: c.id,
+    versao: 1,
+    nome: 'Alterado',
+    processo: 'HFF-X',
+    validacao: { cuidador24h: !c.validacao.cuidador24h, validacoesPersonalizadas: { extra: true } },
+    moradaInternamento: { pinConfirmadoManualmente: true },
+  });
+  assert.equal('nome' in entrada, false);
+  const r = atualizarCandidato.executar(e, entrada, ctxTeste('medico_uhd'));
+  const depois = r.estado.candidatos[0];
+  assert.equal(depois.nome, c.nome);
+  assert.equal(depois.processo, c.processo);
+  assert.deepEqual(depois.validacao, { ...c.validacao, cuidador24h: !c.validacao.cuidador24h, validacoesPersonalizadas: { extra: true } });
+  assert.deepEqual(depois.moradaInternamento, { ...c.moradaInternamento, pinConfirmadoManualmente: true });
+  assert.equal(r.estado.candidatos.length, e.candidatos.length);
+  assert.equal(atualizarCandidato.tipo, 'edicao_registo');
+  assert.equal(atualizarCandidato.entrada.safeParse({ id: c.id }).success, false);
+  assert.equal(atualizarCandidato.entrada.safeParse({ id: c.id, versao: 1, validacao: { contactoValidado: 'sim' } }).success, false);
+});
+
+test('confirmarPinCandidato: igual ao handler do App', () => {
+  const e = construirEstadoSeed();
+  const alvo = e.candidatos[0];
+  const coords = { lat: 38.75, lon: -9.23 };
+  const r = confirmarPinCandidato.executar(e, { candidatoId: alvo.id, coords }, ctxTeste('enfermeiro_uhd'));
+  // Replay do handler atual do App.tsx (handleConfirmarPinCandidato)
+  const esperado = {
+    ...e,
+    candidatos: e.candidatos.map((c) =>
+      c.id === alvo.id
+        ? { ...c, moradaInternamento: { ...c.moradaInternamento, coords, pinConfirmadoManualmente: true } }
+        : c,
+    ),
+  };
+  assert.deepEqual(r.estado, esperado);
+  assert.equal(r.mensagem, 'Pin ajustado manualmente no mapa. Morada desbloqueada para admissão e rota.');
+});
+
+test('cancelarVisitaDoenteSU: episodio -> alta_concluida', () => {
+  const e = construirEstadoSeed();
+  const id = e.episodios[0].id;
+  const r = cancelarVisitaDoenteSU.executar(e, { episodioId: id }, ctxTeste('enfermeiro_uhd'));
+  assert.equal(r.estado.episodios[0].estado, 'alta_concluida');
+  assert.equal(r.mensagem, 'Visita removida da rota de hoje — equipa avisada.');
+});
+
+test('submeterAvaliacaoUHD: admissão cria episódio (replay das transições do App)', () => {
+  const e = construirEstadoSeed();
+  const c = pendente(e);
+  const ctx = ctxTeste('medico_uhd');
+  const rasc = rascunhoAdmissao(c);
+  const r = submeterAvaliacaoUHD.executar(e, { candidatoId: c.id, rascunho: rasc }, ctx);
+  const ep = r.estado.episodios[0];
+  assert.equal(r.estado.episodios.length, e.episodios.length + 1);
+  assert.match(ep.id, /^ep-.+/);
+  assert.equal(r.dados && (r.dados as { episodioId: string }).episodioId, ep.id);
+  assert.equal(ep.candidatoOrigemId, c.id);
+  assert.equal(ep.processo, c.processo.replace('HFF', 'UHD'));
+  assert.equal(ep.estado, 'ativo');
+  assert.equal(ep.riscoPrioridade, 3);
+  assert.equal(ep.diaInternamento, 1);
+  assert.equal(ep.equipaId, e.equipas.find((q) => q.ativa)!.id);
+  assert.equal(ep.prescricao.atualizadoEm, `Hoje ${hora}`);
+  assert.equal(ep.prescricao.atualizadoPor, ctx.perfil.nome);
+  assert.equal(ep.fichaSobrevivencia.andarElevador, '12 2º Esq');
+  assert.equal(ep.moradaInternamento.texto, 'Rua Teste 12 2º Esq');
+  assert.match(ep.notasEvolucao[0], new RegExp(`^Admitido em UHD às ${hora} `));
+  const cand = r.estado.candidatos.find((x) => x.id === c.id)!;
+  assert.equal(cand.estadoTriagem, 'admitido');
+  assert.equal(cand.motivoRecusa, undefined);
+  const av = r.estado.avaliacoesUHD[0];
+  assert.equal(r.estado.avaliacoesUHD.length, e.avaliacoesUHD.length + 1);
+  assert.equal(av.episodioId, ep.id);
+  assert.equal(av.registadoEm, `Hoje ${hora}`);
+  assert.equal(av.registadoPorNome, ctx.perfil.nome);
+  assert.equal(r.estado.recusas.length, e.recusas.length);
+  assert.match(r.mensagem!, new RegExp(`^${c.nome} admitido em cama virtual UHD \\(${LABELS_TIPO_AVALIACAO_UHD[av.tipoAvaliacao]}`));
+  assert.equal(e.episodios.length, construirEstadoSeed().episodios.length); // entrada não mutada
+});
+
+test('submeterAvaliacaoUHD: reavaliação de episódio existente atualiza-o', () => {
+  const e = construirEstadoSeed();
+  const ep0 = e.episodios.find((x) => x.estado !== 'alta_concluida')!;
+  const c = { ...pendente(e), id: ep0.candidatoOrigemId! };
+  const e2 = { ...e, candidatos: [c, ...e.candidatos] };
+  const r = submeterAvaliacaoUHD.executar(e2, { candidatoId: c.id, rascunho: rascunhoAdmissao(c) }, ctxTeste('medico_uhd'));
+  assert.equal(r.estado.episodios.length, e.episodios.length);
+  const ep = r.estado.episodios.find((x) => x.id === ep0.id)!;
+  assert.equal(ep.notasEvolucao.length, ep0.notasEvolucao.length + 1);
+  assert.match(ep.notasEvolucao[0], /atualizada por/);
+  assert.equal(r.estado.avaliacoesUHD[0].episodioId, ep0.id);
+  assert.equal(ep.dataTransferenciaPrevista, '2026-12-12');
+  assert.equal(ep.tipoTransporteAdmissao, 'ambulancia_sentado');
+  assert.equal(ep.outroTipoTransporte, undefined);
+  assert.equal(ep.moradaInternamento.texto, 'Rua Teste 12 2º Esq');
+  assert.deepEqual(ep.fichaSobrevivencia, {
+    ...ep0.fichaSobrevivencia,
+    andarElevador: '12 2º Esq',
+    cuidadorSecundario: formatarResumoCuidador(rascunhoAdmissao(c)),
+    cuidadorPrincipalResumo: formatarResumoCuidador(rascunhoAdmissao(c)),
+    doenteAutonomo: true,
+    pontoReferencia: rascunhoAdmissao(c).pontoReferencia.trim() || ep0.fichaSobrevivencia.pontoReferencia,
+  });
+});
+
+test('submeterAvaliacaoUHD: candidato inexistente -> nao_encontrado; rascunho malformado -> erro zod', () => {
+  const e = construirEstadoSeed();
+  const c = pendente(e);
+  assert.throws(
+    () => submeterAvaliacaoUHD.executar(e, { candidatoId: 'nao-existe', rascunho: rascunhoAdmissao(c) }, ctxTeste('medico_uhd')),
+    (err: unknown) => err instanceof ErroComando && err.codigo === 'nao_encontrado',
+  );
+  const { pontoReferencia: _p, ...semPonto } = rascunhoAdmissao(c);
+  assert.equal(submeterAvaliacaoUHD.entrada.safeParse({ candidatoId: c.id, rascunho: semPonto }).success, false);
+  assert.equal(submeterAvaliacaoUHD.entrada.safeParse({ candidatoId: c.id, rascunho: rascunhoAdmissao(c) }).success, true);
+});
+
+test('horaHHMM: hora de Lisboa, independente do fuso do servidor', () => {
+  assert.equal(horaHHMM(new Date('2026-07-01T09:00:00Z')), '10:00');
+  assert.equal(horaHHMM(new Date('2026-12-11T09:00:00Z')), '09:00');
+});
+
+test('submeterAvaliacaoUHD: recusa cria RegistoRecusa', () => {
+  const e = construirEstadoSeed();
+  const c = pendente(e);
+  const ctx = ctxTeste('medico_uhd');
+  const rasc = rascunhoBase(c, {
+    tipoAvaliacao: 'primeira_avaliacao',
+    admissaoUHD: 'nao',
+    motivosIncumprimento: ['sem_vaga_uhd', 'outros'],
+    outrosMotivosTexto: '  detalhe  ',
+  });
+  const r = submeterAvaliacaoUHD.executar(e, { candidatoId: c.id, rascunho: rasc }, ctx);
+  const rec = r.estado.recusas[0];
+  assert.equal(r.estado.recusas.length, e.recusas.length + 1);
+  assert.match(rec.id, /^rec-.+/);
+  assert.equal(rec.candidatoId, c.id);
+  assert.equal(rec.avaliacaoId, r.estado.avaliacoesUHD[0].id);
+  assert.equal(rec.motivo, 'sem_vaga_uhd');
+  assert.deepEqual(rec.motivos, ['sem_vaga_uhd', 'outros']);
+  assert.equal(rec.outroMotivoTexto, 'detalhe');
+  assert.equal(rec.data, `Hoje ${hora}`);
+  assert.equal(rec.freguesia, c.moradaInternamento.freguesia);
+  const cand = r.estado.candidatos.find((x) => x.id === c.id)!;
+  assert.equal(cand.estadoTriagem, 'recusado');
+  assert.equal(cand.motivoRecusa, 'sem_vaga_uhd');
+  assert.equal(r.estado.episodios.length, e.episodios.length);
+  assert.equal(r.estado.avaliacoesUHD[0].episodioId, undefined);
+  assert.match(r.mensagem!, /de não admissão registada para .* \(2 motivo\(s\) oficiais HFF\)\.$/);
+});
+
+test('submeterAvaliacaoUHD: rascunho inválido -> ErroComando invalido', () => {
+  const e = construirEstadoSeed();
+  const c = pendente(e);
+  const rasc = rascunhoBase(c, { tipoAvaliacao: '', admissaoUHD: '' });
+  assert.throws(
+    () => submeterAvaliacaoUHD.executar(e, { candidatoId: c.id, rascunho: rasc }, ctxTeste('medico_uhd')),
+    (err: unknown) => err instanceof ErroComando && err.codigo === 'invalido' && err.message.length > 0,
+  );
+});
+
+test('permissões: clínicos sim, informática não (exceto demo)', () => {
+  for (const cmd of [atualizarCandidato, submeterAvaliacaoUHD, cancelarVisitaDoenteSU, confirmarPinCandidato]) {
+    assert.equal(cmd.permitido(ctxTeste('enfermeiro_uhd').perfil, ctxTeste('enfermeiro_uhd')), true, cmd.nome);
+    assert.equal(cmd.permitido(ctxTeste('informatica_it').perfil, ctxTeste('informatica_it')), false, cmd.nome);
+  }
+});

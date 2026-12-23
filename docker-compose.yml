@@ -1,0 +1,48 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: uhd
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-uhd}
+      POSTGRES_DB: uhd
+    # Só acessível a partir da própria máquina (desenvolvimento, pg_dump, psql). Em produção pode
+    # remover-se este mapeamento: o serviço `app` fala com a base pela rede interna do compose.
+    ports:
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
+    volumes:
+      - uhd-pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U uhd -d uhd"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    init: true
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_URL: postgres://uhd:${POSTGRES_PASSWORD:-uhd}@db:5432/uhd
+      SESSION_SECRET: ${SESSION_SECRET:?Defina SESSION_SECRET no ficheiro .env (mínimo 32 caracteres)}
+      AUTH_MODO: piloto
+      MODO_DEMO: "true"
+      SEED_DEMO: "true"
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUST_PROXY: ${TRUST_PROXY:-}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/saude"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+volumes:
+  uhd-pgdata:

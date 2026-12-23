@@ -47,8 +47,19 @@ interface AvaliacaoUHDFormProps {
   onSincronizarCandidato: (atualizado: CandidatoSU) => void;
   onConfirmarPinRapido: (candidato: CandidatoSU) => void;
   onAbrirMapaAjustePin: (candidatoId: string) => void;
-  onSubmeter: (rascunho: RascunhoAvaliacaoUHD) => void;
+  /** Pode devolver uma promessa: o botão de submissão fica desativado até ela terminar. */
+  onSubmeter: (rascunho: RascunhoAvaliacaoUHD) => void | Promise<unknown>;
   onCancelar?: () => void;
+}
+
+/** Pausa na escrita após a qual os dados de validação do candidato são enviados ao servidor (um só comando). */
+const ATRASO_SYNC_CANDIDATO_MS = 800;
+
+interface SyncCandidatoPendente {
+  /** Candidato mais recente visto quando a alteração foi feita (usado se o formulário já mudou de candidato). */
+  candidato: CandidatoSU;
+  validacao: Partial<CandidatoSU['validacao']>;
+  moradaTexto?: string;
 }
 
 interface SimNaoRowProps {
@@ -186,7 +197,44 @@ export function AvaliacaoUHDForm({
     })
   );
   const [erros, setErros] = useState<Record<string, string>>({});
+  const [aSubmeter, setASubmeter] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+
+  // Sincronização do candidato: as alterações acumulam-se localmente e seguem num único comando
+  // depois de uma pausa na escrita (ou ao mudar de candidato / fechar o formulário).
+  const candidatoRef = useRef(candidato);
+  candidatoRef.current = candidato;
+  const onSincronizarRef = useRef(onSincronizarCandidato);
+  onSincronizarRef.current = onSincronizarCandidato;
+  const syncPendenteRef = useRef<SyncCandidatoPendente | null>(null);
+  const syncTimerRef = useRef<number | null>(null);
+
+  const enviarSyncPendente = () => {
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+    const pendente = syncPendenteRef.current;
+    if (!pendente) return;
+    syncPendenteRef.current = null;
+    const atual = candidatoRef.current;
+    const base = atual.id === pendente.candidato.id ? atual : pendente.candidato;
+    onSincronizarRef.current({
+      ...base,
+      moradaInternamento:
+        pendente.moradaTexto !== undefined
+          ? { ...base.moradaInternamento, texto: pendente.moradaTexto }
+          : base.moradaInternamento,
+      validacao: { ...base.validacao, ...pendente.validacao },
+    });
+  };
+
+  // Ao trocar de candidato ou desmontar, envia o que ficou por enviar.
+  useEffect(
+    () => () => enviarSyncPendente(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [candidato.id]
+  );
 
   useEffect(() => {
     setRascunho(
@@ -217,20 +265,14 @@ export function AvaliacaoUHDForm({
     parcialValidacao: Partial<CandidatoSU['validacao']>,
     novaMoradaTexto?: string
   ) => {
-    onSincronizarCandidato({
-      ...candidato,
-      moradaInternamento:
-        novaMoradaTexto !== undefined
-          ? {
-              ...candidato.moradaInternamento,
-              texto: novaMoradaTexto,
-            }
-          : candidato.moradaInternamento,
-      validacao: {
-        ...candidato.validacao,
-        ...parcialValidacao,
-      },
-    });
+    const anterior = syncPendenteRef.current;
+    syncPendenteRef.current = {
+      candidato,
+      validacao: { ...anterior?.validacao, ...parcialValidacao },
+      moradaTexto: novaMoradaTexto ?? anterior?.moradaTexto,
+    };
+    if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = window.setTimeout(enviarSyncPendente, ATRASO_SYNC_CANDIDATO_MS);
   };
 
   const handleToggleMotivo = (motivo: MotivoIncumprimentoHFF) => {
@@ -284,7 +326,13 @@ export function AvaliacaoUHDForm({
       return;
     }
     setErros({});
-    onSubmeter(rascunho);
+    if (aSubmeter) return;
+    enviarSyncPendente();
+    const envio = onSubmeter(rascunho);
+    if (envio instanceof Promise) {
+      setASubmeter(true);
+      void envio.finally(() => setASubmeter(false));
+    }
   };
 
   const precisaAjustePin =
@@ -1319,6 +1367,7 @@ export function AvaliacaoUHDForm({
           type="submit"
           size="touch"
           variant={rascunho.admissaoUHD === 'nao' ? 'danger' : 'primary'}
+          disabled={aSubmeter}
         >
           {rascunho.admissaoUHD === 'sim'
             ? rascunho.tipoAvaliacao === 'reavaliacao'

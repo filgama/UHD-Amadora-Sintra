@@ -14,3 +14,20 @@ export function semVersaoEstado<T extends object>(estado: T): T {
   }
   return r as T;
 }
+
+const ehHistorico = (x: { id: string }) => x.id.startsWith('hist-');
+
+/** Estado sem as entidades do histórico de métricas (`seedHistoricoMetricas`, ids `hist-…`). */
+export function semHistoricoMetricas<T extends { candidatos: { id: string }[]; episodios: { id: string }[]; recusas: { id: string }[]; avaliacoesUHD: { id: string }[]; monitorizacoes: { id: string }[]; pedidosNaoProgramados: { id: string }[] }>(estado: T): T {
+  return {
+    ...estado,
+    candidatos: estado.candidatos.filter((x) => !ehHistorico(x)),
+    episodios: estado.episodios.filter((x) => !ehHistorico(x)),
+    recusas: estado.recusas.filter((x) => !ehHistorico(x)),
+    avaliacoesUHD: estado.avaliacoesUHD.filter((x) => !ehHistorico(x)),
+    monitorizacoes: estado.monitorizacoes.filter((x) => !ehHistorico(x)),
+    pedidosNaoProgramados: estado.pedidosNaoProgramados.filter((x) => !ehHistorico(x)),
+  };
+}
+
+export const contarHistorico = (xs: { id: string }[]): number => xs.filter(ehHistorico).length;

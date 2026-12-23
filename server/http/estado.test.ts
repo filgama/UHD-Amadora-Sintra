@@ -3,6 +3,7 @@ import { after, before, describe, it } from 'node:test';
 import { eq } from 'drizzle-orm';
 import { auditoriaAcessos } from '../db/esquema';
 import { estadoSeedDemo } from '../estado/seed';
+import { semHistoricoMetricas } from '../estado/testeUtil';
 import { iniciarServidorTeste, type ServidorTeste } from './testeApp';
 
 describe('GET /api/estado', () => {
@@ -26,7 +27,8 @@ describe('GET /api/estado', () => {
     const r = await s.pedir('/api/estado');
     assert.equal(r.status, 200);
     const estado = await r.json();
-    assert.equal(estado.episodios.length, estadoSeedDemo().episodios.length);
+    assert.equal(estado.episodios.length, estadoSeedDemo().episodios.length + 40); // + histórico de métricas
+    assert.equal(semHistoricoMetricas(estado).episodios.length, estadoSeedDemo().episodios.length);
     const linhas = await s.base.db.select().from(auditoriaAcessos).where(eq(auditoriaAcessos.acao, 'leitura_estado'));
     assert.equal(linhas.length, 1);
     assert.equal(linhas[0]!.utilizadorId, perfil.id);

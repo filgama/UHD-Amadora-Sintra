@@ -10,3 +10,5 @@ export function estadoSeedDemo(): EstadoDominio {
 }
 
 export { PERFIS_PILOTO };
+
+export { doentesHistoricoMetricas } from './seedHistorico';

@@ -60,6 +60,20 @@ test('registarSinaisVitais: crítico gera alerta clínico', () => {
   assert.equal(r.estado.eventosLog[0].tipo, 'sinais_vitais');
 });
 
+test('comandos de terreno recusam um episódio com alta concluída', () => {
+  const s = construirEstadoSeed();
+  s.episodios = s.episodios.map((e) => (e.id === 'ep-3' ? { ...e, estado: 'alta_concluida' as const } : e));
+  const vitais = { pas: 120, pad: 70, fc: 80, spo2: 97, temp: 36.8, registadoEm: 'Agora' };
+  assert.throws(
+    () => registarSinaisVitais.executar(s, parse(registarSinaisVitais, { ...base, episodioId: 'ep-3', vitais }), ctx),
+    (e) => e instanceof ErroComando && e.codigo === 'conflito' && e.message === 'Este episódio já teve alta.',
+  );
+  assert.throws(
+    () => registarCheckIn.executar(s, parse(registarCheckIn, { ...base, episodioId: 'ep-3', modo: 'gps_geofence', distanciaMetros: 5 }), ctx),
+    (e) => e instanceof ErroComando && e.codigo === 'conflito',
+  );
+});
+
 test('registarAdministracao: evento com basePrescricaoVersao do cliente, prescrição inalterada', () => {
   const s = construirEstadoSeed();
   s.episodios = s.episodios.map((e) => (e.id === 'ep-1' ? { ...e, prescricao: { ...e.prescricao, versao: 3 } } : e));
@@ -165,6 +179,17 @@ test('agendar e resolver pedido não programado', () => {
   assert.equal(rs.estado.pedidosNaoProgramados[0].estado, 'resolvida');
   assert.equal(ep(rs.estado, 'ep-3').visitaNaoProgramadaPendente, false);
   assert.throws(() => resolverPedidoNaoProgramado.executar(s, { pedidoId: 'x' }, ctx), (e) => e instanceof ErroComando && e.codigo === 'nao_encontrado');
+});
+
+test('resolver pedido de episódio já com alta: fecha o pedido sem reabrir o episódio', () => {
+  const s0 = construirEstadoSeed();
+  const s1 = registarMonitorizacaoVisita.executar(s0, parse(registarMonitorizacaoVisita, { ...base, episodioId: 'ep-3', contextoOrigem: 'terreno', dados: dadosTel('P4') }), ctx).estado;
+  const s = { ...s1, episodios: s1.episodios.map((e) => (e.id === 'ep-3' ? { ...e, estado: 'alta_concluida' as const } : e)) };
+  const pedido = s.pedidosNaoProgramados[0];
+  assert.throws(() => agendarVisitaNaoProgramada.executar(s, { pedidoId: pedido.id }, ctx), (e) => e instanceof ErroComando && e.codigo === 'conflito');
+  const rs = resolverPedidoNaoProgramado.executar(s, { pedidoId: pedido.id }, ctx);
+  assert.equal(rs.estado.pedidosNaoProgramados[0].estado, 'resolvida');
+  assert.equal(ep(rs.estado, 'ep-3').estado, 'alta_concluida');
 });
 
 const eventoPendenteAntigo = (s: EstadoDominio, id = 'ev-old-1') => ({

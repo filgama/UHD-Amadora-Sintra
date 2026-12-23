@@ -7,6 +7,7 @@ import type { Config } from './config';
 import type { Db } from './db/cliente';
 import { rotasComandos } from './http/comandos';
 import { rotasEstado } from './http/estado';
+import { rotasMetricas } from './http/metricas';
 import { rotasSessao } from './http/sessao';
 
 export interface DepsApp {
@@ -39,6 +40,7 @@ export function criarApp({ db, pool, config, agora = () => new Date(), registo =
   api.use(exigirSessao(db, agora));
   api.use(rotasEstado(db, agora));
   api.use(rotasComandos(db, agora, config.modoDemo, registo));
+  api.use(rotasMetricas(db, agora));
   api.use((_req, res) => {
     res.status(404).json({ erro: 'nao_encontrado' });
   });

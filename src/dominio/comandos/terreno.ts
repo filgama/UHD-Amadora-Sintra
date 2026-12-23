@@ -61,6 +61,8 @@ function instante(entrada: BaseTerreno, ctx: ContextoComando): Date {
 function episodioDe(estado: EstadoDominio, id: string): EpisodioUHD {
   const ep = estado.episodios.find((e) => e.id === id);
   if (!ep) throw new ErroComando('nao_encontrado', `Episódio ${id.slice(0, 100)} não encontrado.`);
+  // Um episódio fechado não volta a ser alterado: gravá-lo reabria-o e apagava `data_alta`.
+  if (ep.estado === 'alta_concluida') throw new ErroComando('conflito', 'Este episódio já teve alta.');
   return ep;
 }
 
@@ -586,7 +588,11 @@ export const resolverPedidoNaoProgramado: DefinicaoComando<{ pedidoId: string }>
   executar(estado, { pedidoId }) {
     const pedido = estado.pedidosNaoProgramados.find((p) => p.id === pedidoId);
     if (!pedido) throw new ErroComando('nao_encontrado', `Pedido ${pedidoId.slice(0, 100)} não encontrado.`);
-    episodioDe(estado, pedido.episodioId);
+    // Sem `episodioDe`: um pedido de um episódio já com alta (ex.: regresso ao SU) tem de poder ser fechado.
+    // Não muda o estado do episódio, por isso não o reabre nem apaga `data_alta`.
+    if (!estado.episodios.some((e) => e.id === pedido.episodioId)) {
+      throw new ErroComando('nao_encontrado', `Episódio ${pedido.episodioId.slice(0, 100)} não encontrado.`);
+    }
     return {
       estado: {
         ...estado,

@@ -52,6 +52,8 @@ export const episodiosUhd = pgTable(
     diagnostico: text('diagnostico').notNull(),
     dataAdmissao: date('data_admissao').notNull(),
     dataAltaPrevista: date('data_alta_prevista').notNull(),
+    /** Dia (Lisboa) em que o episódio passou a `alta_concluida`; nulo noutros estados. Só do servidor. */
+    dataAlta: date('data_alta'),
     estado: estadoEpisodio('estado').notNull(),
     riscoPrioridade: integer('risco_prioridade').notNull(),
     competenciaNecessaria: competenciaClinica('competencia_necessaria').notNull(),

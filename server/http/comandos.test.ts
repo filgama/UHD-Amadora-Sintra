@@ -82,6 +82,18 @@ describe('POST /api/comandos/:nome', () => {
     assert.ok(audit.some((l) => l.entidadeId === 'ep-3' && l.utilizadorId === 'usr-enf'));
   });
 
+  it('registarSinaisVitais num episódio com alta → 409 e data_alta/estado ficam intactos', async () => {
+    const lerEp = async () => (await s.base.pool.query(`select estado, data_alta::text d from episodios_uhd where id = 'hist-ep-000'`)).rows[0];
+    const antes = await lerEp();
+    assert.equal(antes.estado, 'alta_concluida');
+    assert.ok(antes.d);
+    const sinais = await contar('sinais_vitais');
+    const r = await comando(enf, 'registarSinaisVitais', { ...baseTerreno(), episodioId: 'hist-ep-000', vitais: vitais(80) });
+    assert.equal(r.status, 409);
+    assert.deepEqual(await lerEp(), antes);
+    assert.equal(await contar('sinais_vitais'), sinais);
+  });
+
   it('mesmo idComando repetido → 200 e só 1 linha nova em sinais_vitais', async () => {
     const id = randomUUID();
     const entrada = { ...baseTerreno(), episodioId: 'ep-4', vitais: vitais(81) };

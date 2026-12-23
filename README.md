@@ -86,6 +86,22 @@ docker compose cp db:/tmp/avaliacoes.csv ./avaliacoes.csv
 
 O mesmo para `v_monitorizacoes`.
 
+## Métricas
+
+O separador **Métricas** mostra os indicadores do mês escolhido e o acumulado desde 1 de janeiro, em três secções: **Referenciação**, **Produção** e **Visitas e monitorização**. Na secção fechada **Formulários** há uma tabela por pergunta da Avaliação UHD e da Monitorização de visita. Os números são calculados no servidor. O ecrã não se atualiza sozinho: recarrega quando muda o ano ou o mês.
+
+- **Quem vê:** direção clínica, médicos e enfermeiros da UHD. A Informática (IT) não vê (acesso recusado, 403).
+- **Datas:** em hora de Lisboa. Os dias de internamento contam o dia da admissão e não o da alta.
+- **Taxa de ocupação:** dias de internamento ÷ (camas × dias do período). Taxas e médias são recalculadas em cada período e mostram «—» quando não há base de cálculo.
+- **Não admissões:** uma não admissão com vários motivos conta em cada um deles.
+- **Data da alta:** `episodios_uhd.data_alta` é preenchida quando o episódio fica em «alta concluída». Nos episódios antigos foi preenchida com a data da última alteração.
+
+**Excel.** O botão «Exportar Excel» gera `UHD – Métricas – <mês> <ano>.xlsx`, com as folhas «Mês», «Ano» (janeiro a dezembro e a coluna «Acumulado (janeiro–<mês>)») e uma folha por formulário. O ficheiro tem só números agregados, nunca nomes nem números de processo. Cada exportação fica registada na auditoria (`exportar_metricas`).
+
+**Demonstração.** Com `SEED_DEMO=true`, a demonstração inclui 12 meses de histórico fictício para as métricas.
+
+**Lacunas.** Não existe um fluxo de alta: hoje o único caminho para um episódio ficar com alta concluída é o cancelamento da visita por regresso ao SU, pelo que os números de Produção (altas, demora média, dias de internamento, ocupação, internados no fim do mês) só são fiáveis depois de existir o registo da alta. Ainda não são recolhidos o destino da alta (domicílio, transferência, óbito), os reinternamentos nem as visitas por profissional. A lista de indicadores ainda não foi acertada com os mapas oficiais (ACOMP_M_HDOM).
+
 ## Desenvolvimento local
 
 ```bash
@@ -123,3 +139,4 @@ O modo piloto **não valida palavras-passe**. Antes de introduzir dados de doent
 - [ ] HTTPS no proxy inverso, com `COOKIE_SECURE=true` e `TRUST_PROXY` definido.
 - [ ] Porta da base de dados não exposta (remover o mapeamento `ports` do `db`).
 - [ ] Cópias de segurança agendadas e restauro testado.
+- [ ] Criar o registo da alta (hoje só o regresso ao SU fecha um episódio); sem isso os números de Produção nas Métricas não são fiáveis.

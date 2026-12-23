@@ -910,3 +910,12 @@ test('11 official HFF refusal reasons support legacy migration, multi-reason KPI
 
 
 
+
+test('calcularMetricasGestao: dias de cama só somam episódios ativos (alta_concluida não altera)', () => {
+  const base = calcularMetricasGestao(SEED_EPISODIOS_UHD, SEED_CANDIDATOS_SU, SEED_RECUSAS, 14.6).diasCamaLibertadosMes;
+  const modelo = SEED_EPISODIOS_UHD[0]!;
+  const comAlta = [...SEED_EPISODIOS_UHD, { ...modelo, id: 'ep-alta-teste', estado: 'alta_concluida' as const, diaInternamento: 200 }];
+  assert.equal(calcularMetricasGestao(comAlta, SEED_CANDIDATOS_SU, SEED_RECUSAS, 14.6).diasCamaLibertadosMes, base);
+  const comAtivo = [...SEED_EPISODIOS_UHD, { ...modelo, id: 'ep-ativo-teste', estado: 'ativo' as const, diaInternamento: 7 }];
+  assert.equal(calcularMetricasGestao(comAtivo, SEED_CANDIDATOS_SU, SEED_RECUSAS, 14.6).diasCamaLibertadosMes, base + 7);
+});

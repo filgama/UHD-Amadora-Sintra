@@ -6,6 +6,7 @@ import { criarBaseTeste } from '../../test/bdTeste';
 import { ConflitoVersaoError } from '../erros';
 import { AGORA_TESTE, semVersao } from '../testeUtil';
 import { carregarEpisodios, gravarEpisodio } from './episodios';
+import { dataLisboa } from '../datas';
 import { gravarEquipa } from './equipas';
 
 const ctx = { utilizadorId: null, agora: AGORA_TESTE };
@@ -233,3 +234,70 @@ test('episodios: apagar remove episódio, morada e filhos; sinais ficam com epis
     await bd.terminar();
   }
 });
+
+async function dataAlta(bd: { pool: { query: (q: string) => Promise<{ rows: { data_alta: string | null }[] }> } }, id: string) {
+  return (await bd.pool.query(`select data_alta::text data_alta from episodios_uhd where id = '${id}'`)).rows[0].data_alta;
+}
+
+test('episodios: grava data_alta (dia de Lisboa de agora) quando o estado passa a alta_concluida', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await prepararEquipas(bd.db);
+    await gravarEpisodio(bd.db, undefined, SEED_EPISODIOS_UHD[0], ctx);
+    const v1 = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    assert.equal(await dataAlta(bd, v1.id), null);
+    const agora = new Date('2026-03-31T23:30:00Z'); // 2026-04-01 em Lisboa (WEST)
+    await gravarEpisodio(bd.db, v1, { ...v1, estado: 'alta_concluida' }, { utilizadorId: null, agora });
+    assert.equal(await dataAlta(bd, v1.id), '2026-04-01');
+  } finally {
+    await bd.terminar();
+  }
+});
+
+test('episodios: insert de episódio já em alta_concluida grava data_alta', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await prepararEquipas(bd.db);
+    const agora = new Date('2026-03-31T23:30:00Z');
+    await gravarEpisodio(bd.db, undefined, { ...SEED_EPISODIOS_UHD[0], estado: 'alta_concluida' }, { utilizadorId: null, agora });
+    assert.equal(await dataAlta(bd, SEED_EPISODIOS_UHD[0].id), '2026-04-01');
+  } finally {
+    await bd.terminar();
+  }
+});
+
+test('episodios: limpa data_alta quando o episódio sai de alta_concluida', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await prepararEquipas(bd.db);
+    await gravarEpisodio(bd.db, undefined, SEED_EPISODIOS_UHD[0], ctx);
+    const v1 = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    await gravarEpisodio(bd.db, v1, { ...v1, estado: 'alta_concluida' }, ctx);
+    assert.notEqual(await dataAlta(bd, v1.id), null);
+    const v2 = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    await gravarEpisodio(bd.db, v2, { ...v2, estado: 'ativo' }, ctx);
+    assert.equal(await dataAlta(bd, v1.id), null);
+  } finally {
+    await bd.terminar();
+  }
+});
+
+test('episodios: não altera data_alta numa gravação que não muda o estado', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await prepararEquipas(bd.db);
+    await gravarEpisodio(bd.db, undefined, SEED_EPISODIOS_UHD[0], ctx);
+    const v1 = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    await gravarEpisodio(bd.db, v1, { ...v1, estado: 'alta_concluida' }, ctx);
+    const v2 = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+    const outroDia = new Date('2026-05-10T10:00:00Z');
+    await gravarEpisodio(bd.db, v2, { ...v2, diagnostico: 'Outro' }, { utilizadorId: null, agora: outroDia });
+    assert.equal(await dataAlta(bd, v1.id), dataLisboaTeste());
+  } finally {
+    await bd.terminar();
+  }
+});
+
+function dataLisboaTeste() {
+  return dataLisboa(AGORA_TESTE);
+}

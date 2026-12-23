@@ -1,0 +1,31 @@
+ALTER TABLE "avaliacoes_uhd" ADD COLUMN "dados" jsonb;--> statement-breakpoint
+-- Copia o conteúdo por campo para `dados` ('' no domínio = NULL na coluna → '' no JSON), preservando linhas existentes.
+UPDATE "avaliacoes_uhd" a SET "dados" = jsonb_build_object(
+	'dataConsentimentoInformado', COALESCE(a."data_consentimento_informado"::text, ''),
+	'contactoDoente', COALESCE(a."contacto_doente", ''),
+	'cuidadorNaoAplicavelAutonomo', a."cuidador_nao_aplicavel_autonomo",
+	'cuidadorNome', COALESCE(a."cuidador_nome", ''),
+	'cuidadorParentesco', COALESCE(a."cuidador_parentesco"::text, ''),
+	'cuidadorTelefone', COALESCE(a."cuidador_telefone", ''),
+	'cuidadorTelemovel', COALESCE(a."cuidador_telemovel", ''),
+	'condicoesHabitabilidade', COALESCE(a."condicoes_habitabilidade"::text, ''),
+	'condicoesHabitabilidadeJustificacao', COALESCE(a."condicoes_habitabilidade_justificacao", ''),
+	'ruaAvTravessa', COALESCE(a."rua_av_travessa", ''),
+	'numeroAndar', COALESCE(a."numero_andar", ''),
+	'freguesiaLocalidadeCP', COALESCE(a."freguesia_localidade_cp", ''),
+	'pontoReferencia', COALESCE(a."ponto_referencia", ''),
+	'terapeuticaDisponivel', COALESCE(a."terapeutica_disponivel"::text, ''),
+	'terapeuticaJustificacao', COALESCE(a."terapeutica_justificacao", ''),
+	'mcdtsProgramados', COALESCE(a."mcdts_programados"::text, ''),
+	'mcdtsJustificacao', COALESCE(a."mcdts_justificacao", ''),
+	'articulacaoOutrasEspecialidades', COALESCE(a."articulacao_outras_especialidades"::text, ''),
+	'articulacaoJustificacao', COALESCE(a."articulacao_justificacao", ''),
+	'dispositivosMedicosDisponiveis', COALESCE(a."dispositivos_medicos_disponiveis"::text, ''),
+	'dispositivosJustificacao', COALESCE(a."dispositivos_justificacao", ''),
+	'estabilidadeClinica', COALESCE(a."estabilidade_clinica"::text, ''),
+	'tipoTransporte', COALESCE(a."tipo_transporte"::text, ''),
+	'outroTipoTransporte', COALESCE(a."outro_tipo_transporte", ''),
+	'motivosIncumprimento', COALESCE((SELECT jsonb_agg(m."motivo" ORDER BY m."ordem") FROM "avaliacao_motivos_incumprimento" m WHERE m."avaliacao_id" = a."id"), '[]'::jsonb),
+	'outrosMotivosTexto', COALESCE(a."outros_motivos_texto", ''),
+	'observacoes', COALESCE(a."observacoes", '')
+);

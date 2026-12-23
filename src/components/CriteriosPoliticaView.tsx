@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   History,
@@ -28,7 +28,8 @@ interface CriteriosPoliticaViewProps {
   auditoria: EntradaAuditoriaPolitica[];
   perfilAtivo: PerfilUtilizador;
   onTerminarSessao: () => void;
-  onPublicarPolitica: (rascunho: PoliticaElegibilidade, resumoAlteracao: string) => void;
+  /** `policyIdBase`: política ativa sobre a qual o rascunho foi construído (o servidor recusa se entretanto mudou). */
+  onPublicarPolitica: (rascunho: PoliticaElegibilidade, resumoAlteracao: string, policyIdBase: string) => Promise<boolean>;
 }
 
 const PARAMETROS_ADICIONAVEIS: {
@@ -114,6 +115,7 @@ export function CriteriosPoliticaView({
   const podeEditar = podeEditarPoliticaElegibilidade(perfilAtivo);
 
   const [rascunho, setRascunho] = useState<PoliticaElegibilidade>(politicaAtiva);
+  const [policyIdBase, setPolicyIdBase] = useState(politicaAtiva.policyId);
   const [temAlteracoes, setTemAlteracoes] = useState(false);
   const [resumoAlteracao, setResumoAlteracao] = useState('');
   const [erroFormulario, setErroFormulario] = useState<string | null>(null);
@@ -129,10 +131,18 @@ export function CriteriosPoliticaView({
   const [novoCodigoICD, setNovoCodigoICD] = useState('');
   const [novoNomeICD, setNovoNomeICD] = useState('');
 
+  const [aPublicar, setAPublicar] = useState(false);
+
+  // O polling entrega um objeto novo a cada 20 s: só uma política realmente diferente (nova publicação)
+  // substitui o rascunho, e nunca enquanto há alterações por publicar.
+  const chavePolitica = `${politicaAtiva.policyId}|${politicaAtiva.versao ?? ''}|${politicaAtiva.atualizadoEm}`;
+  const chaveAplicadaRef = useRef(chavePolitica);
   useEffect(() => {
+    if (temAlteracoes || chaveAplicadaRef.current === chavePolitica) return;
+    chaveAplicadaRef.current = chavePolitica;
     setRascunho(politicaAtiva);
-    setTemAlteracoes(false);
-  }, [politicaAtiva]);
+    setPolicyIdBase(politicaAtiva.policyId);
+  }, [chavePolitica, temAlteracoes, politicaAtiva]);
 
   const atualizarRascunho = (updater: (prev: PoliticaElegibilidade) => PoliticaElegibilidade) => {
     if (!podeEditar) return;
@@ -250,12 +260,20 @@ export function CriteriosPoliticaView({
     setResumoAlteracao('Reposição integral da norma base DGS-HD-2025.1.');
   };
 
-  const handlePublicar = () => {
-    if (!podeEditar) return;
-    onPublicarPolitica(
-      rascunho,
-      resumoAlteracao.trim() || 'Personalização hospitalar de critérios de elegibilidade UHD.'
-    );
+  const handlePublicar = async () => {
+    if (!podeEditar || aPublicar) return;
+    setAPublicar(true);
+    let publicada = false;
+    try {
+      publicada = await onPublicarPolitica(
+        rascunho,
+        resumoAlteracao.trim() || 'Personalização hospitalar de critérios de elegibilidade UHD.',
+        policyIdBase
+      );
+    } finally {
+      setAPublicar(false);
+    }
+    if (!publicada) return;
     setResumoAlteracao('');
     setTemAlteracoes(false);
   };
@@ -343,13 +361,15 @@ export function CriteriosPoliticaView({
               size="sm"
               onClick={() => {
                 setRascunho(politicaAtiva);
+                setPolicyIdBase(politicaAtiva.policyId);
+                chaveAplicadaRef.current = chavePolitica;
                 setTemAlteracoes(false);
                 setResumoAlteracao('');
               }}
             >
               Descartar
             </EdsButton>
-            <EdsButton variant="primary" size="sm" onClick={handlePublicar}>
+            <EdsButton variant="primary" size="sm" onClick={handlePublicar} disabled={aPublicar}>
               Publicar Nova Versão
             </EdsButton>
           </div>

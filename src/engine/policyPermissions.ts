@@ -231,6 +231,15 @@ export function validarConfiguracaoIT(
   if (!config.endpointAD || !config.endpointAD.trim()) {
     return 'Indique o endpoint LDAPS ou OIDC/ADFS do hospital.';
   }
+  if (!config.grupoADInformaticaIT || !config.grupoADInformaticaIT.trim()) {
+    return 'Indique o grupo AD da Informática (IT) com acesso ao backoffice.';
+  }
+  if (!config.grupoADDirecaoClinica || !config.grupoADDirecaoClinica.trim()) {
+    return 'Indique o grupo AD da Direção Clínica com permissão para editar a política.';
+  }
+  if (config.grupoADInformaticaIT.trim().toLowerCase() === config.grupoADDirecaoClinica.trim().toLowerCase()) {
+    return 'Os grupos AD da Informática (IT) e da Direção Clínica têm de ser diferentes.';
+  }
   if (!config.endpointMirthMLLP || !config.endpointMirthMLLP.trim()) {
     return 'Indique o endereço do canal Mirth Connect / MLLP.';
   }

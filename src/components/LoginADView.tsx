@@ -10,8 +10,9 @@ import {
   Stethoscope,
   UserCheck,
 } from 'lucide-react';
-import type { ConfiguracaoIntegracaoIT, PerfilUtilizador, SessaoAD } from '../types/uhd';
-import { autenticarUtilizadorAD, PERFIS_PILOTO } from '../engine/policyPermissions';
+import type { PerfilUtilizador, SessaoAD } from '../types/uhd';
+import { PERFIS_PILOTO } from '../engine/policyPermissions';
+import { descreverErroAutenticacao, iniciarSessao, iniciarSessaoAcessoRapido } from '../api/cliente';
 import {
   EdsButton,
   EdsSystemNotification,
@@ -20,14 +21,12 @@ import {
 } from './eds/EdsPrimitives';
 
 interface LoginADViewProps {
-  configuracaoIT: ConfiguracaoIntegracaoIT;
   themeMode: EdsThemeMode;
   onChangeThemeMode: (mode: EdsThemeMode) => void;
   onAutenticado: (sessao: SessaoAD) => void;
 }
 
 export function LoginADView({
-  configuracaoIT,
   themeMode,
   onChangeThemeMode,
   onAutenticado,
@@ -36,31 +35,33 @@ export function LoginADView({
   const [palavraPasse, setPalavraPasse] = useState('');
   const [mostrarPasse, setMostrarPasse] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [aAutenticar, setAAutenticar] = useState(false);
+
+  /** O servidor decide (credenciais, grupos AD, perfil); aqui só se mostra o resultado. */
+  const autenticar = async (pedido: () => Promise<SessaoAD>) => {
+    if (aAutenticar) return;
+    setAAutenticar(true);
+    setErro(null);
+    try {
+      onAutenticado(await pedido());
+    } catch (e) {
+      setErro(descreverErroAutenticacao(e));
+    } finally {
+      setAAutenticar(false);
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const res = autenticarUtilizadorAD(
-      identificador,
-      palavraPasse,
-      'AD_CREDENCIAL_DOMINIO',
-      configuracaoIT
-    );
-    if (!res.ok) {
-      setErro(res.erro);
+    if (!identificador.trim() || !palavraPasse) {
+      setErro('Introduza o utilizador e a palavra-passe.');
       return;
     }
-    setErro(null);
-    onAutenticado(res.sessao);
+    void autenticar(() => iniciarSessao(identificador.trim(), palavraPasse));
   };
 
   const handleSimularSSO = (perfil: PerfilUtilizador) => {
-    const res = autenticarUtilizadorAD(perfil.upn, '', 'AD_SSO_OIDC', configuracaoIT);
-    if (!res.ok) {
-      setErro(res.erro);
-      return;
-    }
-    setErro(null);
-    onAutenticado(res.sessao);
+    void autenticar(() => iniciarSessaoAcessoRapido(perfil.upn));
   };
 
   const getRoleMeta = (perfil: PerfilUtilizador) => {
@@ -191,9 +192,15 @@ export function LoginADView({
                 <EdsSystemNotification severity="error">{erro}</EdsSystemNotification>
               )}
 
-              <EdsButton type="submit" variant="primary" size="touch" className="w-full">
+              <EdsButton
+                type="submit"
+                variant="primary"
+                size="touch"
+                className="w-full"
+                disabled={aAutenticar}
+              >
                 <LogIn className="w-4 h-4" />
-                Entrar
+                {aAutenticar ? 'A validar…' : 'Entrar'}
               </EdsButton>
             </form>
 
@@ -251,6 +258,7 @@ export function LoginADView({
                           size="sm"
                           aria-label={`Entrar como ${perfil.nome}`}
                           onClick={() => handleSimularSSO(perfil)}
+                          disabled={aAutenticar}
                         >
                           Entrar
                         </EdsButton>

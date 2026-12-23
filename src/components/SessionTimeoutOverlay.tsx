@@ -20,12 +20,14 @@ import {
   formatarContagemRegressiva,
   PIN_TURNO_PILOTO,
   validarPinTerreno,
-  validarReautenticacaoSessao,
 } from '../engine/sessionTimeout';
+import { descreverErroAutenticacao, iniciarSessao, iniciarSessaoAcessoRapido } from '../api/cliente';
 import { EdsButton, EdsSystemNotification } from './eds/EdsPrimitives';
 
 interface SessionTimeoutOverlayProps {
   estado: EstadoBloqueioSessao;
+  /** O servidor recusou um pedido (401): desbloqueio só por reautenticação AD, nunca pelo PIN local. */
+  sessaoExpirada?: boolean;
   segundosRestantes: number;
   motivoBloqueio: MotivoBloqueioSessao;
   politicaAtiva: PoliticaTimeoutResolvida;
@@ -34,12 +36,14 @@ interface SessionTimeoutOverlayProps {
   modoAviao: boolean;
   onContinuarSessao: () => void;
   onBloquearAgora: () => void;
-  onDesbloqueado: (metodo: 'pin_terreno' | SessaoAD['metodoAuth']) => void;
+  /** `sessao` vem do servidor quando o desbloqueio foi por reautenticação AD. */
+  onDesbloqueado: (metodo: 'pin_terreno' | SessaoAD['metodoAuth'], sessao?: SessaoAD) => void;
   onTerminarSessao: () => void;
 }
 
 export function SessionTimeoutOverlay({
   estado,
+  sessaoExpirada = false,
   segundosRestantes,
   motivoBloqueio,
   politicaAtiva,
@@ -53,6 +57,7 @@ export function SessionTimeoutOverlay({
   const [pinInput, setPinInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [erro, setErro] = useState<string | null>(null);
+  const [aAutenticar, setAAutenticar] = useState(false);
 
   useEffect(() => {
     if (estado !== 'bloqueada') {
@@ -66,7 +71,7 @@ export function SessionTimeoutOverlay({
     return null;
   }
 
-  const isPinTerreno = politicaAtiva.metodoDesbloqueio === 'pin_terreno';
+  const isPinTerreno = !sessaoExpirada && politicaAtiva.metodoDesbloqueio === 'pin_terreno';
 
   const handleSubmitPin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -80,26 +85,40 @@ export function SessionTimeoutOverlay({
     onDesbloqueado('pin_terreno');
   };
 
+  /** Reautenticação no servidor (nova sessão) com a conta do utilizador bloqueado. */
+  const reautenticar = async (
+    metodo: SessaoAD['metodoAuth'],
+    autenticar: () => Promise<SessaoAD>
+  ) => {
+    if (aAutenticar) return;
+    setAAutenticar(true);
+    setErro(null);
+    try {
+      const sessao = await autenticar();
+      if (sessao.perfil.id !== perfilAtivo.id) {
+        setErro('Esta sessão pertence a outro profissional. Use "Terminar Sessão".');
+        return;
+      }
+      setPasswordInput('');
+      onDesbloqueado(metodo, sessao);
+    } catch (falha) {
+      setErro(descreverErroAutenticacao(falha));
+    } finally {
+      setAAutenticar(false);
+    }
+  };
+
   const handleSubmitPassword = (e: React.FormEvent) => {
     e.preventDefault();
-    const res = validarReautenticacaoSessao(
-      perfilAtivo,
-      passwordInput,
-      'AD_CREDENCIAL_DOMINIO'
-    );
-    if (!res.ok) {
-      setErro(res.erro ?? 'Credenciais inválidas.');
+    if (!passwordInput.trim()) {
+      setErro('Introduza a palavra-passe institucional.');
       return;
     }
-    setErro(null);
-    setPasswordInput('');
-    onDesbloqueado('AD_CREDENCIAL_DOMINIO');
+    void reautenticar('AD_CREDENCIAL_DOMINIO', () => iniciarSessao(perfilAtivo.upn, passwordInput));
   };
 
   const handleSsoReauth = () => {
-    setErro(null);
-    setPasswordInput('');
-    onDesbloqueado('AD_SSO_OIDC');
+    void reautenticar('AD_SSO_OIDC', () => iniciarSessaoAcessoRapido(perfilAtivo.upn));
   };
 
   if (estado === 'aviso') {
@@ -161,8 +180,9 @@ export function SessionTimeoutOverlay({
     );
   }
 
-  const motivoTexto =
-    motivoBloqueio === 'bloqueio_manual'
+  const motivoTexto = sessaoExpirada
+    ? 'A sessão expirou no servidor. Introduza a palavra-passe para continuar; o registo em curso é enviado a seguir.'
+    : motivoBloqueio === 'bloqueio_manual'
       ? 'Ecrã bloqueado manualmente.'
       : `Bloqueio automático após ${politicaAtiva.limiteMinutos} min sem atividade.`;
 
@@ -270,9 +290,15 @@ export function SessionTimeoutOverlay({
             {erro && <EdsSystemNotification severity="error">{erro}</EdsSystemNotification>}
 
             <div className="space-y-2">
-              <EdsButton type="submit" variant="primary" size="touch" className="w-full">
+              <EdsButton
+                type="submit"
+                variant="primary"
+                size="touch"
+                className="w-full"
+                disabled={aAutenticar}
+              >
                 <KeyRound className="w-4 h-4" />
-                Desbloquear
+                {aAutenticar ? 'A validar…' : 'Desbloquear'}
               </EdsButton>
               <EdsButton
                 type="button"
@@ -280,6 +306,7 @@ export function SessionTimeoutOverlay({
                 size="touch"
                 onClick={handleSsoReauth}
                 className="w-full"
+                disabled={aAutenticar}
               >
                 <ShieldCheck className="w-4 h-4" />
                 Retomar Sessão (Acesso Rápido)

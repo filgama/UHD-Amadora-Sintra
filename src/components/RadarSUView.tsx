@@ -47,7 +47,7 @@ interface RadarSUViewProps {
     candidato: CandidatoSU,
     rascunho: RascunhoAvaliacaoUHD,
     equipaRecomendadaId?: string
-  ) => void;
+  ) => Promise<boolean>;
   onAbrirMapaAjustePin: (candidatoId: string) => void;
   onAbrirCriterios: () => void;
 }
@@ -586,14 +586,16 @@ export function RadarSUView({
                       onSincronizarCandidato={onAtualizarCandidato}
                       onConfirmarPinRapido={handleConfirmarPinRapido}
                       onAbrirMapaAjustePin={onAbrirMapaAjustePin}
-                      onSubmeter={(rascunho) => {
-                        onSubmeterAvaliacaoUHD(
+                      onSubmeter={async (rascunho) => {
+                        const gravado = await onSubmeterAvaliacaoUHD(
                           itemAtivo.candidato,
                           rascunho,
                           whatIfResult?.candidatoId === itemAtivo.candidato.id
                             ? whatIfResult.equipaRecomendadaId
                             : undefined
                         );
+                        // Falhou (rede, validação, conflito): o formulário fica aberto com o rascunho.
+                        if (!gravado) return;
                         setWhatIfResult(null);
                         setEmReavaliacao(false);
                       }}
@@ -616,7 +618,7 @@ export function RadarSUView({
                           Estado atual no Radar SU:{' '}
                           <strong>
                             {itemAtivo.candidato.estadoTriagem === 'admitido'
-                              ? 'Admitido em Camas Virtuais UHD'
+                              ? 'Admitido em Internados UHD'
                               : 'Não Admitido (disponível para Reavaliação)'}
                           </strong>
                         </span>

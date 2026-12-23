@@ -1,0 +1,1912 @@
+{
+  "id": "dee1caf4-9802-4c5b-ba9f-efd3f1e714db",
+  "prevId": "a2be11cb-aa43-4218-9683-fa05065656f2",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.auditoria_acessos": {
+      "name": "auditoria_acessos",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()::text"
+        },
+        "utilizador_id": {
+          "name": "utilizador_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "acao": {
+          "name": "acao",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entidade": {
+          "name": "entidade",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "entidade_id": {
+          "name": "entidade_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ip": {
+          "name": "ip",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "em": {
+          "name": "em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "auditoria_acessos_utilizador_id_utilizadores_id_fk": {
+          "name": "auditoria_acessos_utilizador_id_utilizadores_id_fk",
+          "tableFrom": "auditoria_acessos",
+          "tableTo": "utilizadores",
+          "columnsFrom": [
+            "utilizador_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.comandos_processados": {
+      "name": "comandos_processados",
+      "schema": "",
+      "columns": {
+        "id_comando": {
+          "name": "id_comando",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "utilizador_id": {
+          "name": "utilizador_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "processado_em": {
+          "name": "processado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "comandos_processados_utilizador_id_utilizadores_id_fk": {
+          "name": "comandos_processados_utilizador_id_utilizadores_id_fk",
+          "tableFrom": "comandos_processados",
+          "tableTo": "utilizadores",
+          "columnsFrom": [
+            "utilizador_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.sessoes": {
+      "name": "sessoes",
+      "schema": "",
+      "columns": {
+        "sid": {
+          "name": "sid",
+          "type": "varchar",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "sess": {
+          "name": "sess",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expire": {
+          "name": "expire",
+          "type": "timestamp (6)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "idx_sessoes_expire": {
+          "name": "idx_sessoes_expire",
+          "columns": [
+            {
+              "expression": "expire",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.utilizador_grupos_ad": {
+      "name": "utilizador_grupos_ad",
+      "schema": "",
+      "columns": {
+        "utilizador_id": {
+          "name": "utilizador_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grupo_ad": {
+          "name": "grupo_ad",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ordem": {
+          "name": "ordem",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "utilizador_grupos_ad_utilizador_id_utilizadores_id_fk": {
+          "name": "utilizador_grupos_ad_utilizador_id_utilizadores_id_fk",
+          "tableFrom": "utilizador_grupos_ad",
+          "tableTo": "utilizadores",
+          "columnsFrom": [
+            "utilizador_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "utilizador_grupos_ad_utilizador_id_grupo_ad_pk": {
+          "name": "utilizador_grupos_ad_utilizador_id_grupo_ad_pk",
+          "columns": [
+            "utilizador_id",
+            "grupo_ad"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.utilizadores": {
+      "name": "utilizadores",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()::text"
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cargo": {
+          "name": "cargo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "upn": {
+          "name": "upn",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sam_account_name": {
+          "name": "sam_account_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "numero_mecanografico": {
+          "name": "numero_mecanografico",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "role_utilizador",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "versao": {
+          "name": "versao",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "criado_em": {
+          "name": "criado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "atualizado_em": {
+          "name": "atualizado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "criado_por": {
+          "name": "criado_por",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "atualizado_por": {
+          "name": "atualizado_por",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "utilizadores_criado_por_utilizadores_id_fk": {
+          "name": "utilizadores_criado_por_utilizadores_id_fk",
+          "tableFrom": "utilizadores",
+          "tableTo": "utilizadores",
+          "columnsFrom": [
+            "criado_por"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "utilizadores_atualizado_por_utilizadores_id_fk": {
+          "name": "utilizadores_atualizado_por_utilizadores_id_fk",
+          "tableFrom": "utilizadores",
+          "tableTo": "utilizadores",
+          "columnsFrom": [
+            "atualizado_por"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "utilizadores_upn_unique": {
+          "name": "utilizadores_upn_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "upn"
+          ]
+        },
+        "utilizadores_sam_account_name_unique": {
+          "name": "utilizadores_sam_account_name_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "sam_account_name"
+          ]
+        },
+        "utilizadores_numero_mecanografico_unique": {
+          "name": "utilizadores_numero_mecanografico_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "numero_mecanografico"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.motivos_incumprimento": {
+      "name": "motivos_incumprimento",
+      "schema": "",
+      "columns": {
+        "codigo": {
+          "name": "codigo",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "descricao": {
+          "name": "descricao",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ordem": {
+          "name": "ordem",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.tipos_procedimento": {
+      "name": "tipos_procedimento",
+      "schema": "",
+      "columns": {
+        "codigo": {
+          "name": "codigo",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "descricao": {
+          "name": "descricao",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.configuracao_it": {
+      "name": "configuracao_it",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "dominio_ad": {
+          "name": "dominio_ad",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "endpoint_ad": {
+          "name": "endpoint_ad",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grupo_ad_direcao_clinica": {
+          "name": "grupo_ad_direcao_clinica",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grupo_ad_informatica_it": {
+          "name": "grupo_ad_informatica_it",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "endpoint_mirth_mllp": {
+          "name": "endpoint_mirth_mllp",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "endpoint_motor_rotas": {
+          "name": "endpoint_motor_rotas",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "endpoint_geocoder_photon": {
+          "name": "endpoint_geocoder_photon",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "raio_geofence_metros": {
+          "name": "raio_geofence_metros",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "retencao_cache_horas": {
+          "name": "retencao_cache_horas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "timeout_clinico_minutos": {
+          "name": "timeout_clinico_minutos",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "timeout_backoffice_it_minutos": {
+          "name": "timeout_backoffice_it_minutos",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "timeout_terreno_pin_minutos": {
+          "name": "timeout_terreno_pin_minutos",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "aviso_pre_timeout_segundos": {
+          "name": "aviso_pre_timeout_segundos",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "endpoint_health_rede_hff": {
+          "name": "endpoint_health_rede_hff",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "raio_geofence_hospital_metros": {
+          "name": "raio_geofence_hospital_metros",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "intervalo_check_rede_segundos": {
+          "name": "intervalo_check_rede_segundos",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sincronizacao_automatica_rede_hff": {
+          "name": "sincronizacao_automatica_rede_hff",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "atualizado_por_rotulo": {
+          "name": "atualizado_por_rotulo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "atualizado_em_rotulo": {
+          "name": "atualizado_em_rotulo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "versao": {
+          "name": "versao",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "criado_em": {
+          "name": "criado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "atualizado_em": {
+          "name": "atualizado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "criado_por": {
+          "name": "criado_por",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "atualizado_por": {
+          "name": "atualizado_por",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "configuracao_it_criado_por_utilizadores_id_fk": {
+          "name": "configuracao_it_criado_por_utilizadores_id_fk",
+          "tableFrom": "configuracao_it",
+          "tableTo": "utilizadores",
+          "columnsFrom": [
+            "criado_por"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "configuracao_it_atualizado_por_utilizadores_id_fk": {
+          "name": "configuracao_it_atualizado_por_utilizadores_id_fk",
+          "tableFrom": "configuracao_it",
+          "tableTo": "utilizadores",
+          "columnsFrom": [
+            "atualizado_por"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "configuracao_it_linha_unica": {
+          "name": "configuracao_it_linha_unica",
+          "value": "\"configuracao_it\".\"id\" = 1"
+        },
+        "configuracao_it_dominio_ad": {
+          "name": "configuracao_it_dominio_ad",
+          "value": "length(trim(\"configuracao_it\".\"dominio_ad\")) > 0"
+        },
+        "configuracao_it_endpoint_ad": {
+          "name": "configuracao_it_endpoint_ad",
+          "value": "length(trim(\"configuracao_it\".\"endpoint_ad\")) > 0"
+        },
+        "configuracao_it_endpoint_mirth": {
+          "name": "configuracao_it_endpoint_mirth",
+          "value": "length(trim(\"configuracao_it\".\"endpoint_mirth_mllp\")) > 0"
+        },
+        "configuracao_it_endpoint_rotas": {
+          "name": "configuracao_it_endpoint_rotas",
+          "value": "length(trim(\"configuracao_it\".\"endpoint_motor_rotas\")) > 0"
+        },
+        "configuracao_it_endpoint_health": {
+          "name": "configuracao_it_endpoint_health",
+          "value": "length(trim(\"configuracao_it\".\"endpoint_health_rede_hff\")) > 0"
+        },
+        "configuracao_it_raio_geofence": {
+          "name": "configuracao_it_raio_geofence",
+          "value": "\"configuracao_it\".\"raio_geofence_metros\" between 50 and 500"
+        },
+        "configuracao_it_retencao_cache": {
+          "name": "configuracao_it_retencao_cache",
+          "value": "\"configuracao_it\".\"retencao_cache_horas\" between 1 and 72"
+        },
+        "configuracao_it_timeout_clinico": {
+          "name": "configuracao_it_timeout_clinico",
+          "value": "\"configuracao_it\".\"timeout_clinico_minutos\" between 5 and 120"
+        },
+        "configuracao_it_timeout_backoffice": {
+          "name": "configuracao_it_timeout_backoffice",
+          "value": "\"configuracao_it\".\"timeout_backoffice_it_minutos\" between 5 and 60"
+        },
+        "configuracao_it_timeout_terreno": {
+          "name": "configuracao_it_timeout_terreno",
+          "value": "\"configuracao_it\".\"timeout_terreno_pin_minutos\" between 5 and 60"
+        },
+        "configuracao_it_aviso_timeout": {
+          "name": "configuracao_it_aviso_timeout",
+          "value": "\"configuracao_it\".\"aviso_pre_timeout_segundos\" between 15 and 180"
+        },
+        "configuracao_it_raio_hospital": {
+          "name": "configuracao_it_raio_hospital",
+          "value": "\"configuracao_it\".\"raio_geofence_hospital_metros\" between 100 and 1000"
+        },
+        "configuracao_it_intervalo_rede": {
+          "name": "configuracao_it_intervalo_rede",
+          "value": "\"configuracao_it\".\"intervalo_check_rede_segundos\" between 10 and 300"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.equipa_competencias": {
+      "name": "equipa_competencias",
+      "schema": "",
+      "columns": {
+        "equipa_id": {
+          "name": "equipa_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "competencia": {
+          "name": "competencia",
+          "type": "competencia_clinica",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ordem": {
+          "name": "ordem",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "equipa_competencias_equipa_id_equipas_id_fk": {
+          "name": "equipa_competencias_equipa_id_equipas_id_fk",
+          "tableFrom": "equipa_competencias",
+          "tableTo": "equipas",
+          "columnsFrom": [
+            "equipa_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "equipa_competencias_equipa_id_competencia_pk": {
+          "name": "equipa_competencias_equipa_id_competencia_pk",
+          "columns": [
+            "equipa_id",
+            "competencia"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.equipa_membros": {
+      "name": "equipa_membros",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()::text"
+        },
+        "equipa_id": {
+          "name": "equipa_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ordem": {
+          "name": "ordem",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "utilizador_id": {
+          "name": "utilizador_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "equipa_membros_equipa_ordem": {
+          "name": "equipa_membros_equipa_ordem",
+          "columns": [
+            {
+              "expression": "equipa_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "ordem",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "equipa_membros_equipa_id_equipas_id_fk": {
+          "name": "equipa_membros_equipa_id_equipas_id_fk",
+          "tableFrom": "equipa_membros",
+          "tableTo": "equipas",
+          "columnsFrom": [
+            "equipa_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "equipa_membros_utilizador_id_utilizadores_id_fk": {
+          "name": "equipa_membros_utilizador_id_utilizadores_id_fk",
+          "tableFrom": "equipa_membros",
+          "tableTo": "utilizadores",
+          "columnsFrom": [
+            "utilizador_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.equipas": {
+      "name": "equipas",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()::text"
+        },
+        "ordem_insercao": {
+          "name": "ordem_insercao",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "equipas_ordem_insercao_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "viatura": {
+          "name": "viatura",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "turno": {
+          "name": "turno",
+          "type": "turno_equipa",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hora_saida": {
+          "name": "hora_saida",
+          "type": "time",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hora_fim_turno": {
+          "name": "hora_fim_turno",
+          "type": "time",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ativa": {
+          "name": "ativa",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "telefone": {
+          "name": "telefone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ultima_lat": {
+          "name": "ultima_lat",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ultima_lon": {
+          "name": "ultima_lon",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "versao": {
+          "name": "versao",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "criado_em": {
+          "name": "criado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "atualizado_em": {
+          "name": "atualizado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "criado_por": {
+          "name": "criado_por",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "atualizado_por": {
+          "name": "atualizado_por",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "equipas_criado_por_utilizadores_id_fk": {
+          "name": "equipas_criado_por_utilizadores_id_fk",
+          "tableFrom": "equipas",
+          "tableTo": "utilizadores",
+          "columnsFrom": [
+            "criado_por"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "equipas_atualizado_por_utilizadores_id_fk": {
+          "name": "equipas_atualizado_por_utilizadores_id_fk",
+          "tableFrom": "equipas",
+          "tableTo": "utilizadores",
+          "columnsFrom": [
+            "atualizado_por"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "equipas_nome": {
+          "name": "equipas_nome",
+          "value": "length(trim(\"equipas\".\"nome\")) > 0"
+        },
+        "equipas_ultima_lat": {
+          "name": "equipas_ultima_lat",
+          "value": "\"equipas\".\"ultima_lat\" between -90 and 90"
+        },
+        "equipas_ultima_lon": {
+          "name": "equipas_ultima_lon",
+          "value": "\"equipas\".\"ultima_lon\" between -180 and 180"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.doentes": {
+      "name": "doentes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()::text"
+        },
+        "processo": {
+          "name": "processo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "data_nascimento": {
+          "name": "data_nascimento",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sexo": {
+          "name": "sexo",
+          "type": "sexo_doente",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "morada_fiscal_hl7": {
+          "name": "morada_fiscal_hl7",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "versao": {
+          "name": "versao",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "criado_em": {
+          "name": "criado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "atualizado_em": {
+          "name": "atualizado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "criado_por": {
+          "name": "criado_por",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "atualizado_por": {
+          "name": "atualizado_por",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "doentes_criado_por_utilizadores_id_fk": {
+          "name": "doentes_criado_por_utilizadores_id_fk",
+          "tableFrom": "doentes",
+          "tableTo": "utilizadores",
+          "columnsFrom": [
+            "criado_por"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "doentes_atualizado_por_utilizadores_id_fk": {
+          "name": "doentes_atualizado_por_utilizadores_id_fk",
+          "tableFrom": "doentes",
+          "tableTo": "utilizadores",
+          "columnsFrom": [
+            "atualizado_por"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "doentes_processo_unique": {
+          "name": "doentes_processo_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "processo"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "doentes_processo": {
+          "name": "doentes_processo",
+          "value": "length(trim(\"doentes\".\"processo\")) > 0"
+        },
+        "doentes_nome": {
+          "name": "doentes_nome",
+          "value": "length(trim(\"doentes\".\"nome\")) > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.moradas_internamento": {
+      "name": "moradas_internamento",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()::text"
+        },
+        "texto": {
+          "name": "texto",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "codigo_postal": {
+          "name": "codigo_postal",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "freguesia": {
+          "name": "freguesia",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "concelho": {
+          "name": "concelho",
+          "type": "concelho_morada",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lat": {
+          "name": "lat",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lon": {
+          "name": "lon",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "confianca_geocoder": {
+          "name": "confianca_geocoder",
+          "type": "confianca_geocoder",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "pin_confirmado_manualmente": {
+          "name": "pin_confirmado_manualmente",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "moradas_internamento_lat": {
+          "name": "moradas_internamento_lat",
+          "value": "\"moradas_internamento\".\"lat\" between -90 and 90"
+        },
+        "moradas_internamento_lon": {
+          "name": "moradas_internamento_lon",
+          "value": "\"moradas_internamento\".\"lon\" between -180 and 180"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.candidato_procedimentos": {
+      "name": "candidato_procedimentos",
+      "schema": "",
+      "columns": {
+        "candidato_id": {
+          "name": "candidato_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "procedimento": {
+          "name": "procedimento",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ordem": {
+          "name": "ordem",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "candidato_procedimentos_candidato_id_candidatos_su_id_fk": {
+          "name": "candidato_procedimentos_candidato_id_candidatos_su_id_fk",
+          "tableFrom": "candidato_procedimentos",
+          "tableTo": "candidatos_su",
+          "columnsFrom": [
+            "candidato_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "candidato_procedimentos_procedimento_tipos_procedimento_codigo_fk": {
+          "name": "candidato_procedimentos_procedimento_tipos_procedimento_codigo_fk",
+          "tableFrom": "candidato_procedimentos",
+          "tableTo": "tipos_procedimento",
+          "columnsFrom": [
+            "procedimento"
+          ],
+          "columnsTo": [
+            "codigo"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "candidato_procedimentos_candidato_id_procedimento_pk": {
+          "name": "candidato_procedimentos_candidato_id_procedimento_pk",
+          "columns": [
+            "candidato_id",
+            "procedimento"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.candidato_validacoes_personalizadas": {
+      "name": "candidato_validacoes_personalizadas",
+      "schema": "",
+      "columns": {
+        "candidato_id": {
+          "name": "candidato_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "chave": {
+          "name": "chave",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ordem": {
+          "name": "ordem",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valor": {
+          "name": "valor",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "candidato_validacoes_personalizadas_candidato_id_candidatos_su_id_fk": {
+          "name": "candidato_validacoes_personalizadas_candidato_id_candidatos_su_id_fk",
+          "tableFrom": "candidato_validacoes_personalizadas",
+          "tableTo": "candidatos_su",
+          "columnsFrom": [
+            "candidato_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "candidato_validacoes_personalizadas_candidato_id_chave_pk": {
+          "name": "candidato_validacoes_personalizadas_candidato_id_chave_pk",
+          "columns": [
+            "candidato_id",
+            "chave"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.candidatos_su": {
+      "name": "candidatos_su",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()::text"
+        },
+        "ordem_insercao": {
+          "name": "ordem_insercao",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "candidatos_su_ordem_insercao_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "doente_id": {
+          "name": "doente_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "morada_id": {
+          "name": "morada_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "diagnostico": {
+          "name": "diagnostico",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "codigo_diagnostico": {
+          "name": "codigo_diagnostico",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "criterio_exclusao_absoluta": {
+          "name": "criterio_exclusao_absoluta",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "janela_inicio": {
+          "name": "janela_inicio",
+          "type": "time",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "janela_fim": {
+          "name": "janela_fim",
+          "type": "time",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "competencia_necessaria": {
+          "name": "competencia_necessaria",
+          "type": "competencia_clinica",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "duracao_visita_min": {
+          "name": "duracao_visita_min",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "estado_triagem": {
+          "name": "estado_triagem",
+          "type": "estado_triagem",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "motivo_recusa": {
+          "name": "motivo_recusa",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cuidador_24h": {
+          "name": "cuidador_24h",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "condicoes_habitacao": {
+          "name": "condicoes_habitacao",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "consentimento_informado": {
+          "name": "consentimento_informado",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "contacto_validado": {
+          "name": "contacto_validado",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "telefone_contacto": {
+          "name": "telefone_contacto",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "observacoes_validacao": {
+          "name": "observacoes_validacao",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "versao": {
+          "name": "versao",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "criado_em": {
+          "name": "criado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "atualizado_em": {
+          "name": "atualizado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "criado_por": {
+          "name": "criado_por",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "atualizado_por": {
+          "name": "atualizado_por",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "candidatos_su_doente": {
+          "name": "candidatos_su_doente",
+          "columns": [
+            {
+              "expression": "doente_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "candidatos_su_doente_id_doentes_id_fk": {
+          "name": "candidatos_su_doente_id_doentes_id_fk",
+          "tableFrom": "candidatos_su",
+          "tableTo": "doentes",
+          "columnsFrom": [
+            "doente_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "candidatos_su_morada_id_moradas_internamento_id_fk": {
+          "name": "candidatos_su_morada_id_moradas_internamento_id_fk",
+          "tableFrom": "candidatos_su",
+          "tableTo": "moradas_internamento",
+          "columnsFrom": [
+            "morada_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "candidatos_su_motivo_recusa_motivos_incumprimento_codigo_fk": {
+          "name": "candidatos_su_motivo_recusa_motivos_incumprimento_codigo_fk",
+          "tableFrom": "candidatos_su",
+          "tableTo": "motivos_incumprimento",
+          "columnsFrom": [
+            "motivo_recusa"
+          ],
+          "columnsTo": [
+            "codigo"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "candidatos_su_criado_por_utilizadores_id_fk": {
+          "name": "candidatos_su_criado_por_utilizadores_id_fk",
+          "tableFrom": "candidatos_su",
+          "tableTo": "utilizadores",
+          "columnsFrom": [
+            "criado_por"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "candidatos_su_atualizado_por_utilizadores_id_fk": {
+          "name": "candidatos_su_atualizado_por_utilizadores_id_fk",
+          "tableFrom": "candidatos_su",
+          "tableTo": "utilizadores",
+          "columnsFrom": [
+            "atualizado_por"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "candidatos_su_duracao": {
+          "name": "candidatos_su_duracao",
+          "value": "\"candidatos_su\".\"duracao_visita_min\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.mensagens_hl7": {
+      "name": "mensagens_hl7",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()::text"
+        },
+        "candidato_id": {
+          "name": "candidato_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tipo": {
+          "name": "tipo",
+          "type": "tipo_hl7",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hora": {
+          "name": "hora",
+          "type": "time",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bruto": {
+          "name": "bruto",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "mensagens_hl7_candidato_id_candidatos_su_id_fk": {
+          "name": "mensagens_hl7_candidato_id_candidatos_su_id_fk",
+          "tableFrom": "mensagens_hl7",
+          "tableTo": "candidatos_su",
+          "columnsFrom": [
+            "candidato_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "mensagens_hl7_candidato_id_unique": {
+          "name": "mensagens_hl7_candidato_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "candidato_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.sinais_vitais": {
+      "name": "sinais_vitais",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()::text"
+        },
+        "ordem_insercao": {
+          "name": "ordem_insercao",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "sinais_vitais_ordem_insercao_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "candidato_id": {
+          "name": "candidato_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "episodio_id": {
+          "name": "episodio_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pas": {
+          "name": "pas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "pad": {
+          "name": "pad",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fc": {
+          "name": "fc",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "spo2": {
+          "name": "spo2",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "temp": {
+          "name": "temp",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lactato": {
+          "name": "lactato",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pcr": {
+          "name": "pcr",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "registado_em_rotulo": {
+          "name": "registado_em_rotulo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "registado_em": {
+          "name": "registado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "sinais_vitais_candidato": {
+          "name": "sinais_vitais_candidato",
+          "columns": [
+            {
+              "expression": "candidato_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "registado_em",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sinais_vitais_episodio": {
+          "name": "sinais_vitais_episodio",
+          "columns": [
+            {
+              "expression": "episodio_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "registado_em",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sinais_vitais_candidato_id_candidatos_su_id_fk": {
+          "name": "sinais_vitais_candidato_id_candidatos_su_id_fk",
+          "tableFrom": "sinais_vitais",
+          "tableTo": "candidatos_su",
+          "columnsFrom": [
+            "candidato_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "sinais_vitais_pas": {
+          "name": "sinais_vitais_pas",
+          "value": "\"sinais_vitais\".\"pas\" between 40 and 300"
+        },
+        "sinais_vitais_pad": {
+          "name": "sinais_vitais_pad",
+          "value": "\"sinais_vitais\".\"pad\" between 20 and 200"
+        },
+        "sinais_vitais_fc": {
+          "name": "sinais_vitais_fc",
+          "value": "\"sinais_vitais\".\"fc\" between 20 and 250"
+        },
+        "sinais_vitais_spo2": {
+          "name": "sinais_vitais_spo2",
+          "value": "\"sinais_vitais\".\"spo2\" between 50 and 100"
+        },
+        "sinais_vitais_temp": {
+          "name": "sinais_vitais_temp",
+          "value": "\"sinais_vitais\".\"temp\" between 30 and 45"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {
+    "public.competencia_clinica": {
+      "name": "competencia_clinica",
+      "schema": "public",
+      "values": [
+        "enfermeiro_especialista",
+        "medico",
+        "assistente_social"
+      ]
+    },
+    "public.role_utilizador": {
+      "name": "role_utilizador",
+      "schema": "public",
+      "values": [
+        "enfermeiro_uhd",
+        "medico_uhd",
+        "direcao_clinica",
+        "informatica_it"
+      ]
+    },
+    "public.sexo_doente": {
+      "name": "sexo_doente",
+      "schema": "public",
+      "values": [
+        "M",
+        "F"
+      ]
+    },
+    "public.turno_equipa": {
+      "name": "turno_equipa",
+      "schema": "public",
+      "values": [
+        "Manha",
+        "Tarde"
+      ]
+    },
+    "public.concelho_morada": {
+      "name": "concelho_morada",
+      "schema": "public",
+      "values": [
+        "Amadora",
+        "Sintra",
+        "Outro"
+      ]
+    },
+    "public.confianca_geocoder": {
+      "name": "confianca_geocoder",
+      "schema": "public",
+      "values": [
+        "alta",
+        "baixa"
+      ]
+    },
+    "public.estado_triagem": {
+      "name": "estado_triagem",
+      "schema": "public",
+      "values": [
+        "pendente",
+        "admitido",
+        "recusado"
+      ]
+    },
+    "public.tipo_hl7": {
+      "name": "tipo_hl7",
+      "schema": "public",
+      "values": [
+        "ADT^A04",
+        "ADT^A08",
+        "ORU^R01"
+      ]
+    }
+  },
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

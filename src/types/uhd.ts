@@ -1,3 +1,5 @@
+import type { RegistoAlta } from '../../shared/alta';
+
 export type SemaforoDGS = 'verde' | 'amarelo' | 'vermelho';
 
 export type CompetenciaClinica =
@@ -60,6 +62,8 @@ export interface SinaisVitais {
   lactato?: number; // mmol/L
   pcr?: number; // mg/dL
   registadoEm: string;
+  /** Instante ISO da medição; só existe nas leituras registadas na app com hora própria. */
+  medidoEm?: string;
 }
 
 export interface RegraAvaliada {
@@ -117,9 +121,12 @@ export interface SessaoAD {
   autenticadoEm: string;
   metodoAuth: 'AD_SSO_OIDC' | 'AD_CREDENCIAL_DOMINIO';
   dominio: string;
+  /** MODO_DEMO do servidor (simulações de demonstração no cliente). Ausente = `false`. */
+  modoDemo?: boolean;
 }
 
 export interface ConfiguracaoIntegracaoIT {
+  versao?: number;
   dominioAD: string;
   endpointAD: string;
   grupoADDirecaoClinica: string;
@@ -233,6 +240,7 @@ export interface EntradaAuditoriaPolitica {
 }
 
 export interface PoliticaElegibilidade {
+  versao?: number;
   policyId: string;
   nome: string;
   normaReferencia: string;
@@ -256,6 +264,7 @@ export interface FichaSobrevivencia {
 }
 
 export interface CandidatoSU {
+  versao?: number;
   id: string;
   processo: string;
   nome: string;
@@ -288,7 +297,20 @@ export interface PrescricaoAtiva {
   atualizadoEm: string;
 }
 
+export type PerfilNota = 'medico' | 'enfermeiro' | 'outro';
+
+/** As notas antigas (e as do seed) só têm `texto`. */
+export interface NotaEvolucao {
+  texto: string;
+  autorId?: string;
+  autorNome?: string;
+  perfil?: PerfilNota;
+  /** Instante ISO. */
+  criadaEm?: string;
+}
+
 export interface EpisodioUHD {
+  versao?: number;
   id: string;
   processo: string;
   nome: string;
@@ -321,7 +343,9 @@ export interface EpisodioUHD {
   loneWorkerOverdue?: boolean;
   reavaliacaoAte?: string;
   alertaSuDetalhe?: string;
-  notasEvolucao: string[];
+  /** Registo do fim do internamento; ausente nas altas anteriores a este registo. */
+  alta?: RegistoAlta;
+  notasEvolucao: NotaEvolucao[];
   candidatoOrigemId?: string;
   dataTransferenciaPrevista?: string;
   tipoTransporteAdmissao?: TipoTransporteUHD;
@@ -329,6 +353,7 @@ export interface EpisodioUHD {
 }
 
 export interface EquipaTurno {
+  versao?: number;
   id: string;
   nome: string;
   viatura: string;
@@ -398,6 +423,7 @@ export type EstadoAmostra =
   | 'entregue_laboratorio';
 
 export interface AmostraBiologica {
+  versao?: number;
   id: string;
   episodioId: string;
   nomeDoente: string;
@@ -417,6 +443,7 @@ export type EstadoEquipamento =
   | 'pronto';
 
 export interface EquipamentoHospitalar {
+  versao?: number;
   id: string;
   codigoPatrimonio: string;
   nome: string;
@@ -428,6 +455,7 @@ export interface EquipamentoHospitalar {
 }
 
 export interface EventoClinicoLog {
+  versao?: number;
   id: string;
   episodioId: string;
   equipaId: string;
@@ -450,6 +478,7 @@ export interface EventoClinicoLog {
 }
 
 export interface ConflitoSync {
+  versao?: number;
   id: string;
   episodioId: string;
   nomeDoente: string;
@@ -461,6 +490,7 @@ export interface ConflitoSync {
 }
 
 export interface RegistoRecusa {
+  versao?: number;
   id: string;
   candidatoId?: string;
   avaliacaoId?: string;
@@ -542,6 +572,7 @@ export interface RascunhoMonitorizacaoVisita {
 }
 
 export interface RegistoMonitorizacaoVisita {
+  versao?: number;
   id: string;
   episodioId: string;
   nomeDoente: string;
@@ -559,6 +590,7 @@ export interface RegistoMonitorizacaoVisita {
 }
 
 export interface PedidoVisitaNaoProgramada {
+  versao?: number;
   id: string;
   episodioId: string;
   nomeDoente: string;
@@ -657,6 +689,7 @@ export interface ExcecaoAdmissaoUHD {
 
 export interface RegistoAvaliacaoUHD
   extends Omit<RascunhoAvaliacaoUHD, 'origemAutopreenchimento' | 'justificacaoExcecaoAdmissao'> {
+  versao?: number;
   id: string;
   candidatoId: string;
   episodioId?: string;
@@ -672,3 +705,9 @@ export interface RegistoAvaliacaoUHD
 }
 
 
+
+/**
+ * Resultado de enviar um registo ao servidor, para a vista decidir o feedback e se limpa o formulário.
+ * `em_fila`: guardado no dispositivo para envio posterior (fila offline dos comandos de terreno, Task 16).
+ */
+export type ResultadoEnvio = 'ok' | 'em_fila' | 'falhou';

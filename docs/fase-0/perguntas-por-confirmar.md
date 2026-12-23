@@ -1,0 +1,236 @@
+# Perguntas por confirmar — decisões da equipa ou da ULS
+
+Fase 0 · «Conhecer o trabalho real»
+
+Este documento lista o que **só a equipa ou a ULS podem decidir**. Cada ponto diz porque importa à aplicação, o que já se sabe, as opções (quando as há) e quem deve responder. Nada aqui é decisão tomada.
+
+Legenda do que já se sabe: **[Confirmado]** li a fonte · **[Inferência]** conclusão minha a validar · **[Desconhecido]** nada se sabe publicamente sobre esta unidade.
+
+Antes de decidir, ler `enquadramento-e-boas-praticas.md`.
+
+## Resumo
+
+| # | Tema | Quem decide | Bloqueia |
+|---|---|---|---|
+| 1 | Registo clínico oficial | Direção clínica, informática (SPMS/ULS) | O que a app pode guardar (Fases 1 a 3) |
+| 2 | Quem dá a alta | Coordenação médica | Registo de alta (Fase 1) |
+| 3 | Destinos de alta | Coordenação, ULS | Registo de alta e Métricas (Fase 1) |
+| 4 | Campos da reunião da manhã | Equipa | Modo reunião (Fase 3) |
+| 5 | Reunião semanal multidisciplinar | Coordenação e equipa | Âmbito da Fase 3 |
+| 6 | Proteção de dados (RGPD) e impressão | Encarregado de proteção de dados, direção | Resumo impresso, notas (Fases 1 e 3) |
+| 7 | Quem vê o quê | Direção, informática | Perfis e «O meu dia» (Fase 4) |
+| 8 | Indicadores e extrações oficiais | Direção, gestão da ULS | Métricas |
+| 9 | Notas e hábitos de registo | Médicos e enfermeiros | Notas com autor (Fase 1) |
+
+---
+
+## 1. Onde fica o registo clínico oficial e o que a aplicação pode guardar
+
+**Porque importa.** Define se a aplicação é só coordenação ou se o que lá se escreve tem de ser replicado no sistema do hospital. Decide se se podem guardar notas clínicas, sinais vitais e prescrição, e se o profissional teria de escrever tudo duas vezes.
+
+**O que já se sabe.**
+- A norma exige «processo individual eletrónico, baseado nos sistemas de informação em uso no hospital» para registos clínicos, prescrição de MCDT e nota de alta (Norma DGS 020/2018, ponto 11; Despacho 9323-A/2018, art. 16.º). [Confirmado]
+- O Despacho 10401/2025 atribui à SPMS a adequação dos sistemas de informação da HD. [Confirmado]
+- Qual é o sistema usado nesta unidade (SClínico ou outro): **[Desconhecido]**.
+
+**Perguntas.**
+- Qual é o sistema do processo clínico dos doentes da UHD? Todos os profissionais têm acesso?
+- O que se regista lá, e o que fica só em papel ou no caderno?
+- Há alguma integração entre esse sistema e esta aplicação (a aplicação já usa mensagens HL7 do hospital para candidatos)?
+- A direção ou a informática aceitam uma ferramenta de coordenação fora desse sistema? Quem aprova?
+
+**Opções (a validar).**
+| Opção | Efeito |
+|---|---|
+| A. A app é só coordenação: sem texto clínico livre, só decisões e tarefas | Mais simples e mais fácil de aprovar; a equipa continua a escrever o clínico no sistema oficial |
+| B. A app guarda notas curtas de coordenação, claramente marcadas como «não substituem o registo clínico» | Útil na reunião; precisa de regra sobre o que pode lá estar |
+| C. A app guarda registo clínico e envia ao sistema oficial | Exige integração; fora do âmbito atual |
+
+**Quem responde.** Direção clínica, informática da ULS.
+
+---
+
+## 2. Quem dá a alta
+
+**Porque importa.** O registo de alta (Fase 1) tem de saber quem pode registá-la e se precisa de assinatura ou validação.
+
+**O que já se sabe.**
+- A norma diz que a UHD é responsável pela gestão do processo «desde a admissão à alta» e que no dia da alta clínica deve haver **visita interdisciplinar (médico e enfermeiro)**; a nota de alta é redigida «conforme o pressuposto legal» (Norma DGS 020/2018, ponto 8e-f). [Confirmado]
+- A norma **não diz** que profissão assina a alta. [Confirmado como ausência]
+- Na prática, quem decide e assina nesta unidade: **[Desconhecido]**. Inferência: tipicamente um médico, mas tem de se confirmar.
+
+**Perguntas.**
+- Quem decide a alta? Quem a assina? Quem a comunica ao doente?
+- A alta é decidida na reunião da manhã ou durante a visita?
+- O enfermeiro pode propor a alta? O assistente social?
+- Há alguma checklist da alta (domicílio, transporte, medicação, CSP)?
+
+**Opções.**
+| Opção | Efeito |
+|---|---|
+| Só o médico regista a alta na app | Simples; a app tem o perfil `medico_uhd` |
+| Qualquer profissional regista «alta prevista»; só o médico confirma | Fiel ao circuito de planeamento e confirmação |
+| Registo na app sem valor legal; o oficial no sistema do hospital | Depende da pergunta 1 |
+
+**Quem responde.** Coordenador médico.
+
+---
+
+## 3. Destinos de alta
+
+**Porque importa.** A Fase 1 pede «destino» como campo do registo de alta; as Métricas dependem de categorias estáveis (por exemplo, readmissão e mortalidade).
+
+**O que já se sabe.**
+- A norma distingue três encerramentos: **alta clínica, transferência, óbito** (ponto 8f). O retorno ao hospital tem duas causas: **desejo do doente/familiar** ou **agravamento clínico** (ponto 8g). [Confirmado]
+- À alta, a norma e o algoritmo falam de: sem necessidade de continuidade de cuidados; com continuidade (USF, UCSP, ECSCP, ECCI, ERPI, consulta externa, rede de cuidados continuados, equipa comunitária de cuidados paliativos); retorno ao internamento convencional; óbito. [Confirmado]
+- Os indicadores nacionais incluem reinternamento na UHD (30 dias, 3 e 6 meses), readmissão ao hospital (menos de 72 h e mais de 72 h) e mortalidade. [Confirmado]
+- **Não há lista oficial fechada de destinos** nos textos que li. Que lista usa esta unidade: **[Desconhecido]**.
+
+**Perguntas.**
+- Que destinos usam hoje, com as palavras da equipa?
+- Há codificação imposta pela ULS ou por sistemas oficiais (por exemplo, para os mapas ACOMP_M_HDOM)?
+- «Regresso ao hospital» distingue-se por causa (agravamento vs. vontade do doente) e por destino (enfermaria, SU)?
+- Como se regista a transferência para outra unidade?
+
+**Proposta de partida (a validar, não decidida).**
+Domicílio sem continuidade · Domicílio com seguimento nos cuidados de saúde primários · Rede de cuidados continuados · Cuidados paliativos comunitários · Consulta externa · Regresso ao hospital por agravamento · Regresso ao hospital por vontade do doente · Transferência para outra unidade · Óbito · Outro (com texto livre).
+
+**Quem responde.** Coordenação da UHD, com a direção.
+
+---
+
+## 4. Campos da folha da reunião da manhã
+
+**Porque importa.** Se a app não tiver os campos da folha, a equipa continua a usar o papel. Se tiver campos a mais, torna-se mais lenta do que o papel.
+
+**O que já se sabe.**
+- A norma prevê reunião clínica diária onde se definem o número e o tipo de visitas (Despacho 9323-A/2018, art. 13.º; Norma DGS 020/2018, 8e). [Confirmado]
+- Os campos da folha: **[Desconhecido]**; é o objetivo de `modelo-folha-reuniao.md`.
+
+**Perguntas.**
+- Quais são os campos? Quais são obrigatórios e quais ocasionais?
+- Quanto tempo leva a reunião e quanto tempo por doente?
+- Que informação lhe falta hoje durante a reunião?
+- Quem escreve? Em que momento?
+- A folha é guardada? Por quanto tempo? Por quem?
+
+**Opções (depois de ver a folha).**
+| Opção | Efeito |
+|---|---|
+| Reproduzir os campos da folha tal como estão | Adoção rápida; pode herdar defeitos do papel |
+| Reproduzir só os campos usados em todas as reuniões; o resto fica na ficha | Mais rápido; precisa de validação do que é «essencial» |
+| Reunião com ecrã partilhado e uma pessoa a registar | Depende do que há na sala |
+
+**Quem responde.** Médicos e enfermeiros que fazem a reunião.
+
+---
+
+## 5. Reunião semanal multidisciplinar
+
+**Porque importa.** Se existir, decide se a Fase 3 tem de suportar dois tipos de reunião (diária e semanal), com participantes, pontos e atas diferentes.
+
+**O que já se sabe.**
+- A norma portuguesa não descreve reunião semanal. Só refere «reuniões diárias no serviço» (algoritmo da Norma 020/2018). [Confirmado]
+- No NHS England, a orientação para infeção respiratória refere reuniões multidisciplinares pelo menos semanais sobre a recuperação e o percurso seguinte [confirmado por fonte secundária].
+- Na UHD Amadora-Sintra: **[Desconhecido]**.
+
+**Perguntas.**
+- Existe reunião semanal? Quem participa (inclui assistente social, farmácia, nutrição, outras especialidades)?
+- O que se discute que não se discute na diária (casos longos, altas difíceis, casos sociais, indicadores)?
+- Fica registada? Em que formato?
+- Faria sentido tê-la na app, ou é mais útil só a diária?
+
+**Opções.**
+| Opção | Efeito |
+|---|---|
+| Só a reunião diária na Fase 3 | Menor âmbito; resolve o uso diário |
+| Diária e semanal com a mesma lista de doentes, vistas diferentes | Mais útil, mais trabalho |
+| Semanal fora da app | Sem custo; a app não ajuda aos casos complexos |
+
+**Quem responde.** Coordenação e equipa.
+
+---
+
+## 6. Proteção de dados (RGPD) e o que se pode imprimir
+
+**Porque importa.** O plano prevê um resumo da reunião que pode ser impresso. Papel com dados de saúde é um risco: perde-se, esquece-se na viatura, fica numa sala. Também decide o que pode estar no ecrã da sala de reuniões.
+
+**O que já se sabe.**
+- Dados de saúde são categoria especial no RGPD; o tratamento tem de ter base legal, minimização e segurança. [Conhecimento geral; não pesquisei a política desta ULS]
+- Política da ULS sobre impressão, aplicações externas ao processo clínico e avaliação de impacto: **[Desconhecido]**.
+- A norma admite um processo em papel complementar com critérios, prescrição, consentimento e checklist (ponto 11b). [Confirmado]
+
+**Perguntas.**
+- Quem é o encarregado de proteção de dados da ULS? Esta aplicação já passou por avaliação (por exemplo, avaliação de impacto)?
+- Que dados de doentes podem estar no resumo impresso: nome completo, iniciais, número de processo, diagnóstico?
+- Onde e durante quanto tempo se guardam as folhas? Como se destroem?
+- O resumo pode sair da sala de reuniões, ir na viatura, ser fotografado?
+- A aplicação pode ser aberta num ecrã partilhado na sala?
+- Quanto tempo se guardam as decisões da reunião na app?
+
+**Opções para a impressão.**
+| Opção | Efeito |
+|---|---|
+| Não imprimir; ecrã partilhado na sala | Sem papel; precisa de ecrã e de regra para ecrãs partilhados |
+| Imprimir só com cama e iniciais, sem diagnóstico | Menor risco; menos útil |
+| Imprimir completo, com regras de guarda e destruição | Mais útil; maior risco e mais regras |
+
+**Quem responde.** Encarregado de proteção de dados e direção.
+
+---
+
+## 7. Quem pode ver o quê
+
+**Porque importa.** A Fase 4 («O meu dia») e as notas clínicas dependem de perfis e permissões. A aplicação já tem quatro perfis (`enfermeiro_uhd`, `medico_uhd`, `direcao_clinica`, `informatica_it`); é preciso saber se chegam e o que cada um vê.
+
+**O que já se sabe.**
+- Os perfis existem no código; o que cada perfil deve ver, não foi definido com a equipa. [Desconhecido]
+- A aplicação usa sessão com Active Directory e timeouts; isso ajuda mas não define permissões por perfil.
+
+**Perguntas.**
+- O assistente social, o nutricionista e a farmácia usam a app? Precisam de perfil próprio?
+- A direção vê dados individuais de doentes ou só agregados?
+- A informática vê dados clínicos ou só configuração?
+- Um enfermeiro vê todos os doentes ou só os da sua equipa?
+- Alguém precisa de acesso de leitura sem poder editar (internos, estudantes)?
+- Quem pode apagar ou corrigir uma nota?
+
+**Quem responde.** Direção e informática.
+
+---
+
+## 8. Indicadores e extrações oficiais
+
+**Porque importa.** As Métricas substituem o Excel manual. Se a ULS já reporta indicadores por outro canal, a app tem de usar as mesmas definições ou criará números diferentes.
+
+**O que já se sabe.**
+- Indicadores nacionais: tempo médio de internamento, reinternamentos, readmissões, mortalidade, número médio de visitas diárias, % elegíveis/admitidos, satisfação (Despacho 9323-A/2018, art. 19.º; Norma 020/2018). [Confirmado]
+- Os indicadores do CRI de HD estão no anexo II da Portaria n.º 310/2024/1, que **não li**. [Lacuna]
+- Se esta UHD está organizada em CRI e que mapa oficial reporta: **[Desconhecido]**.
+
+**Perguntas.**
+- Que indicadores são pedidos à UHD e com que definição? Quem os extrai e de onde?
+- A UHD faz parte de um CRI? Os incentivos dependem destes números?
+- Os mapas oficiais (por exemplo ACOMP_M_HDOM) já cobrem tudo? O plano deixa-os para outro trabalho.
+
+**Quem responde.** Direção e gestão da ULS.
+
+---
+
+## 9. Notas e hábitos de registo
+
+**Porque importa.** A Fase 1 quer notas com autor, data e tipo (médica ou de enfermagem). Isto só ajuda se não duplicar o que já se escreve no sistema oficial.
+
+**Perguntas.**
+- O que escrevem hoje depois de uma visita, e onde?
+- Duplicam informação entre papel, sistema do hospital e app?
+- Que tipos de nota faz sentido distinguir?
+- Uma nota na app pode ser lida pela equipa toda?
+
+**Quem responde.** Médicos e enfermeiros.
+
+---
+
+## Como recolher as respostas
+
+Para cada pergunta, registar: **quem respondeu** (função, sem nome), **data**, **resposta nas palavras dele**, **se é consenso ou opinião individual** e **quem mais devia confirmar**. Se houver respostas diferentes, manter as duas.

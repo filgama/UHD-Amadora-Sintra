@@ -21,6 +21,7 @@ import type {
   SlotProfissionalHFF,
   TipoEquipaAvaliacao,
   TipoVisitaPresencial,
+  ResultadoEnvio,
 } from '../types/uhd';
 import {
   DIRETORIO_PROFISSIONAIS_UHD,
@@ -48,8 +49,11 @@ interface MonitorizacaoVisitaFormProps {
   fatorTransito?: number;
   modoAviao?: boolean;
   notaSugerida?: string;
-  onSubmeter: (registo: RegistoMonitorizacaoVisita) => void;
+  /** Resolve com o resultado do envio; o formulário só confirma a gravação quando não falhou. */
+  onSubmeter: (registo: RegistoMonitorizacaoVisita) => Promise<ResultadoEnvio>;
   onCancelar?: () => void;
+  /** O episódio já não aceita registos: o que está escrito fica visível, sem gravar. */
+  bloqueado?: boolean;
 }
 
 export function MonitorizacaoVisitaForm({
@@ -62,6 +66,7 @@ export function MonitorizacaoVisitaForm({
   notaSugerida = '',
   onSubmeter,
   onCancelar,
+  bloqueado = false,
 }: MonitorizacaoVisitaFormProps) {
   const [rascunho, setRascunho] = useState<RascunhoMonitorizacaoVisita>(() =>
     gerarRascunhoMonitorizacao({
@@ -81,25 +86,7 @@ export function MonitorizacaoVisitaForm({
   const [erros, setErros] = useState<string[]>([]);
   const [errosPorCampo, setErrosPorCampo] = useState<Record<string, string>>({});
   const [ultimoGuardado, setUltimoGuardado] = useState<string | null>(null);
-
-  useEffect(() => {
-    setRascunho(
-      gerarRascunhoMonitorizacao({
-        contexto,
-        episodio,
-        perfilAtivo,
-        equipaTurno,
-        fatorTransito,
-        notaInicial: notaSugerida,
-      })
-    );
-    setTipoEquipaPresManual(false);
-    setTipoEquipaTelManual(false);
-    setErros([]);
-    setErrosPorCampo({});
-    setUltimoGuardado(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [episodio.id, contexto, equipaTurno?.id]);
+  const [aSubmeter, setASubmeter] = useState(false);
 
   const limparErroCampo = (campo: string) => {
     setErrosPorCampo((prev) => {
@@ -252,8 +239,9 @@ export function MonitorizacaoVisitaForm({
     return ativos.length > 0 ? ativos : SLOTS_PROFISSIONAIS_HFF.slice(0, 4);
   }, [mostrarTodosTel, rascunho.telefonica.equipa]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (aSubmeter || bloqueado) return;
     const validacao = validarRascunhoMonitorizacao(rascunho);
     if (!validacao.valido) {
       setErros(validacao.erros);
@@ -294,9 +282,16 @@ export function MonitorizacaoVisitaForm({
       observacoes: rascunho.observacoes.trim(),
     };
 
-    onSubmeter(registo);
+    setASubmeter(true);
+    let resultado: ResultadoEnvio;
+    try {
+      resultado = await onSubmeter(registo);
+    } finally {
+      setASubmeter(false);
+    }
+    if (resultado === 'falhou') return;
     setUltimoGuardado(
-      modoAviao
+      modoAviao || resultado === 'em_fila'
         ? `Monitorização guardada na cache offline às ${agoraHora} (pendente de sincronização).`
         : `Monitorização de visita registada às ${agoraHora}.`
     );
@@ -887,7 +882,7 @@ export function MonitorizacaoVisitaForm({
               >
                 <span className="text-xs">
                   Ao gravar com <strong>{rascunho.telefonica.nivelPrevencao}</strong>, será criado
-                  automaticamente um alerta operacional em <strong>Camas Virtuais</strong> com
+                  automaticamente um alerta operacional em <strong>Internados UHD</strong> com
                   sugestão de inserção de{' '}
                   <strong>
                     visita não programada (
@@ -1017,7 +1012,7 @@ export function MonitorizacaoVisitaForm({
             Cancelar
           </EdsButton>
         )}
-        <EdsButton type="submit" variant="primary" size={btnSize}>
+        <EdsButton type="submit" variant="primary" size={btnSize} disabled={aSubmeter || bloqueado}>
           {modoAviao ? 'Gravar Monitorização (Offline)' : 'Gravar Monitorização de Visita'}
         </EdsButton>
       </div>

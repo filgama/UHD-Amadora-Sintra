@@ -447,7 +447,7 @@ export function validarRascunhoAvaliacaoUHD(
   if (rascunho.admissaoUHD === 'sim') {
     if (vagasDisponiveis <= 0) {
       erros.admissaoUHD =
-        'Não existem vagas disponíveis em Camas Virtuais UHD para confirmar nova admissão.';
+        'Não existem vagas disponíveis em Internados UHD para confirmar nova admissão.';
     }
 
     if (!rascunho.dataConsentimentoInformado) {
@@ -555,6 +555,8 @@ export function construirRegistoAvaliacaoUHD(params: {
   perfilAtivo: PerfilUtilizador;
   episodioId?: string;
   registadoEm: string;
+  /** Id explícito (comandos puros); por omissão gera um id local. */
+  id?: string;
 }): RegistoAvaliacaoUHD {
   const { candidato, rascunho, decisaoDGS, perfilAtivo, episodioId, registadoEm } = params;
   const {
@@ -565,7 +567,7 @@ export function construirRegistoAvaliacaoUHD(params: {
   const motivosExcecao = listarMotivosExcecaoAdmissao(rascunho, decisaoDGS);
   return {
     ...dadosLimpos,
-    id: `aval-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    id: params.id ?? `aval-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     candidatoId: candidato.id,
     episodioId,
     processo: candidato.processo,

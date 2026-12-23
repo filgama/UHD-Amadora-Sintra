@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -195,18 +195,21 @@ export function EdsSystemNotification({
         title ? 'items-start' : 'items-center'
       } justify-between gap-3 ${styles.wrap} ${className}`}
     >
-      <div className={`flex ${title ? 'items-start' : 'items-center'} gap-2.5 min-w-0`}>
-        <Icon
-          className={`w-4 h-4 shrink-0 ${title ? 'mt-0.5' : ''} ${styles.icon}`}
-          aria-hidden="true"
-        />
-        <div className="text-sm leading-5 min-w-0 space-y-0.5">
-          {title && <div className="font-semibold text-[var(--eds-text-icon-default)]">{title}</div>}
-          <div className="text-[var(--eds-text-icon-default)]">{children}</div>
+      {/* Sem largura para o texto (16rem) e as ações lado a lado, as ações passam para baixo. */}
+      <div className={`flex flex-1 flex-wrap ${title ? 'items-start' : 'items-center'} justify-between gap-3 min-w-0`}>
+        <div className={`flex flex-[1_1_16rem] ${title ? 'items-start' : 'items-center'} gap-2.5 min-w-0`}>
+          <Icon
+            className={`w-4 h-4 shrink-0 ${title ? 'mt-0.5' : ''} ${styles.icon}`}
+            aria-hidden="true"
+          />
+          <div className="text-sm leading-5 min-w-0 space-y-0.5">
+            {title && <div className="font-semibold text-[var(--eds-text-icon-default)]">{title}</div>}
+            <div className="text-[var(--eds-text-icon-default)]">{children}</div>
+          </div>
         </div>
+        {action && <div className="flex flex-wrap items-center gap-2 max-w-full">{action}</div>}
       </div>
-      <div className="flex items-center gap-2 shrink-0">
-        {action}
+      <div className="flex items-center gap-2 shrink-0 empty:hidden">
         {onDismiss && (
           <button
             type="button"
@@ -385,8 +388,21 @@ export function EdsTabs<T extends string = string>({
   ariaLabel = 'Secções',
   className = '',
 }: EdsTabsProps<T>) {
+  const listaRef = useRef<HTMLDivElement>(null);
+  // Em ecrãs estreitos a lista desliza: o separador escolhido tem de ficar à vista.
+  useEffect(() => {
+    const lista = listaRef.current;
+    const ativo = lista?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!lista || !ativo) return;
+    const l = lista.getBoundingClientRect();
+    const a = ativo.getBoundingClientRect();
+    if (a.left < l.left) lista.scrollLeft -= l.left - a.left;
+    else if (a.right > l.right) lista.scrollLeft += a.right - l.right;
+  }, [activeId]);
+
   return (
     <div
+      ref={listaRef}
       role="tablist"
       aria-label={ariaLabel}
       className={`flex items-center gap-1 border-b border-[var(--eds-border-subtle-divider)] overflow-x-auto ${className}`}

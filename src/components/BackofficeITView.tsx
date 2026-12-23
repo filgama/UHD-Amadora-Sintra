@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -50,7 +50,8 @@ interface BackofficeITViewProps {
   onVoltarRadar: () => void;
   onGerarHL7: () => void;
   onSimularRegressoSU: () => void;
-  onGuardarConfiguracaoIT: (novaConfig: ConfiguracaoIntegracaoIT) => void;
+  /** Resolve `true` quando o servidor gravou. */
+  onGuardarConfiguracaoIT: (novaConfig: ConfiguracaoIntegracaoIT) => Promise<boolean>;
   onReporDadosPiloto: () => void;
   onSimularAvisoTimeout: () => void;
   onBloquearSessaoAgora: () => void;
@@ -90,9 +91,35 @@ export function BackofficeITView({
   const [draftConfig, setDraftConfig] = useState<ConfiguracaoIntegracaoIT>(configuracaoIT);
   const [erroConfig, setErroConfig] = useState<string | null>(null);
 
+  const [temAlteracoesConfig, setTemAlteracoesConfig] = useState(false);
+  const [aGuardarConfig, setAGuardarConfig] = useState(false);
+
+  const editarDraftConfig = (
+    alterar: (prev: ConfiguracaoIntegracaoIT) => ConfiguracaoIntegracaoIT
+  ) => {
+    setDraftConfig(alterar);
+    setTemAlteracoesConfig(true);
+  };
+
+  // O polling entrega um objeto novo a cada 20 s: o rascunho só acompanha uma versão nova da configuração
+  // quando não há alterações por guardar. Com alterações, mantém a versão de origem — se entretanto outro
+  // utilizador gravou, guardar dá 409 em vez de sobrescrever.
+  const versaoAplicadaRef = useRef(configuracaoIT.versao);
   useEffect(() => {
+    if (temAlteracoesConfig || versaoAplicadaRef.current === configuracaoIT.versao) return;
+    versaoAplicadaRef.current = configuracaoIT.versao;
     setDraftConfig(configuracaoIT);
-  }, [configuracaoIT]);
+  }, [configuracaoIT, temAlteracoesConfig]);
+
+  const configDesatualizada =
+    temAlteracoesConfig && draftConfig.versao !== configuracaoIT.versao;
+
+  const handleDescartarConfig = () => {
+    versaoAplicadaRef.current = configuracaoIT.versao;
+    setDraftConfig(configuracaoIT);
+    setTemAlteracoesConfig(false);
+    setErroConfig(null);
+  };
 
   const mensagensFiltradas = useMemo(() => {
     const q = pesquisaHL7.trim().toLowerCase();
@@ -171,8 +198,9 @@ export function BackofficeITView({
     URL.revokeObjectURL(url);
   };
 
-  const handleSubmitConfig = (e: React.FormEvent) => {
+  const handleSubmitConfig = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (aGuardarConfig) return;
     const erro = validarConfiguracaoIT(draftConfig);
     if (erro) {
       setErroConfig(erro);
@@ -185,11 +213,17 @@ export function BackofficeITView({
       hour: '2-digit',
       minute: '2-digit',
     });
-    onGuardarConfiguracaoIT({
-      ...draftConfig,
-      atualizadoPor: `${perfilAtivo.nome} (IT)`,
-      atualizadoEm: agora,
-    });
+    setAGuardarConfig(true);
+    try {
+      const gravado = await onGuardarConfiguracaoIT({
+        ...draftConfig,
+        atualizadoPor: `${perfilAtivo.nome} (IT)`,
+        atualizadoEm: agora,
+      });
+      if (gravado) setTemAlteracoesConfig(false);
+    } finally {
+      setAGuardarConfig(false);
+    }
   };
 
   return (
@@ -212,7 +246,7 @@ export function BackofficeITView({
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <EdsButton variant="danger" size="sm" onClick={onSimularRegressoSU}>
             <ShieldAlert className="w-4 h-4" aria-hidden="true" />
-            Simular ADT^A04 (Doente UHD no SU)
+            Simular ADT^A04 (Doente UHD a caminho do hospital)
           </EdsButton>
           <EdsButton variant="primary" size="sm" onClick={onGerarHL7}>
             <Plus className="w-4 h-4" aria-hidden="true" />
@@ -437,7 +471,7 @@ export function BackofficeITView({
                     type="text"
                     value={draftConfig.dominioAD}
                     onChange={(e) =>
-                      setDraftConfig((prev) => ({ ...prev, dominioAD: e.target.value }))
+                      editarDraftConfig((prev) => ({ ...prev, dominioAD: e.target.value }))
                     }
                     className="eds-input w-full px-3 py-2 text-xs font-mono-tabular"
                   />
@@ -455,7 +489,7 @@ export function BackofficeITView({
                     type="text"
                     value={draftConfig.endpointAD}
                     onChange={(e) =>
-                      setDraftConfig((prev) => ({ ...prev, endpointAD: e.target.value }))
+                      editarDraftConfig((prev) => ({ ...prev, endpointAD: e.target.value }))
                     }
                     className="eds-input w-full px-3 py-2 text-xs font-mono-tabular"
                   />
@@ -473,7 +507,7 @@ export function BackofficeITView({
                     type="text"
                     value={draftConfig.grupoADDirecaoClinica}
                     onChange={(e) =>
-                      setDraftConfig((prev) => ({
+                      editarDraftConfig((prev) => ({
                         ...prev,
                         grupoADDirecaoClinica: e.target.value,
                       }))
@@ -494,7 +528,7 @@ export function BackofficeITView({
                     type="text"
                     value={draftConfig.grupoADInformaticaIT}
                     onChange={(e) =>
-                      setDraftConfig((prev) => ({
+                      editarDraftConfig((prev) => ({
                         ...prev,
                         grupoADInformaticaIT: e.target.value,
                       }))
@@ -516,7 +550,7 @@ export function BackofficeITView({
                   type="text"
                   value={draftConfig.endpointMirthMLLP}
                   onChange={(e) =>
-                    setDraftConfig((prev) => ({ ...prev, endpointMirthMLLP: e.target.value }))
+                    editarDraftConfig((prev) => ({ ...prev, endpointMirthMLLP: e.target.value }))
                   }
                   className="eds-input w-full px-3 py-2 text-xs font-mono-tabular"
                 />
@@ -534,7 +568,7 @@ export function BackofficeITView({
                   type="text"
                   value={draftConfig.endpointMotorRotas}
                   onChange={(e) =>
-                    setDraftConfig((prev) => ({ ...prev, endpointMotorRotas: e.target.value }))
+                    editarDraftConfig((prev) => ({ ...prev, endpointMotorRotas: e.target.value }))
                   }
                   className="eds-input w-full px-3 py-2 text-xs font-mono-tabular"
                 />
@@ -552,7 +586,7 @@ export function BackofficeITView({
                   type="text"
                   value={draftConfig.endpointGeocoderPhoton}
                   onChange={(e) =>
-                    setDraftConfig((prev) => ({
+                    editarDraftConfig((prev) => ({
                       ...prev,
                       endpointGeocoderPhoton: e.target.value,
                     }))
@@ -576,7 +610,7 @@ export function BackofficeITView({
                     max={500}
                     value={draftConfig.raioGeofenceMetros}
                     onChange={(e) =>
-                      setDraftConfig((prev) => ({
+                      editarDraftConfig((prev) => ({
                         ...prev,
                         raioGeofenceMetros: Number(e.target.value),
                       }))
@@ -599,7 +633,7 @@ export function BackofficeITView({
                     max={72}
                     value={draftConfig.retencaoCacheHoras}
                     onChange={(e) =>
-                      setDraftConfig((prev) => ({
+                      editarDraftConfig((prev) => ({
                         ...prev,
                         retencaoCacheHoras: Number(e.target.value),
                       }))
@@ -637,7 +671,7 @@ export function BackofficeITView({
                       max={120}
                       value={draftConfig.timeoutClinicoMinutos}
                       onChange={(e) =>
-                        setDraftConfig((prev) => ({
+                        editarDraftConfig((prev) => ({
                           ...prev,
                           timeoutClinicoMinutos: Number(e.target.value),
                         }))
@@ -663,7 +697,7 @@ export function BackofficeITView({
                       max={60}
                       value={draftConfig.timeoutBackofficeITMinutos}
                       onChange={(e) =>
-                        setDraftConfig((prev) => ({
+                        editarDraftConfig((prev) => ({
                           ...prev,
                           timeoutBackofficeITMinutos: Number(e.target.value),
                         }))
@@ -689,7 +723,7 @@ export function BackofficeITView({
                       max={60}
                       value={draftConfig.timeoutTerrenoPinMinutos}
                       onChange={(e) =>
-                        setDraftConfig((prev) => ({
+                        editarDraftConfig((prev) => ({
                           ...prev,
                           timeoutTerrenoPinMinutos: Number(e.target.value),
                         }))
@@ -715,7 +749,7 @@ export function BackofficeITView({
                       max={180}
                       value={draftConfig.avisoPreTimeoutSegundos}
                       onChange={(e) =>
-                        setDraftConfig((prev) => ({
+                        editarDraftConfig((prev) => ({
                           ...prev,
                           avisoPreTimeoutSegundos: Number(e.target.value),
                         }))
@@ -754,7 +788,7 @@ export function BackofficeITView({
                     type="url"
                     value={draftConfig.endpointHealthRedeHFF}
                     onChange={(e) =>
-                      setDraftConfig((prev) => ({
+                      editarDraftConfig((prev) => ({
                         ...prev,
                         endpointHealthRedeHFF: e.target.value,
                       }))
@@ -778,7 +812,7 @@ export function BackofficeITView({
                       max={1000}
                       value={draftConfig.raioGeofenceHospitalMetros}
                       onChange={(e) =>
-                        setDraftConfig((prev) => ({
+                        editarDraftConfig((prev) => ({
                           ...prev,
                           raioGeofenceHospitalMetros: Number(e.target.value),
                         }))
@@ -804,7 +838,7 @@ export function BackofficeITView({
                       max={300}
                       value={draftConfig.intervaloCheckRedeSegundos}
                       onChange={(e) =>
-                        setDraftConfig((prev) => ({
+                        editarDraftConfig((prev) => ({
                           ...prev,
                           intervaloCheckRedeSegundos: Number(e.target.value),
                         }))
@@ -826,7 +860,7 @@ export function BackofficeITView({
                     type="checkbox"
                     checked={draftConfig.sincronizacaoAutomaticaRedeHFF}
                     onChange={(e) =>
-                      setDraftConfig((prev) => ({
+                      editarDraftConfig((prev) => ({
                         ...prev,
                         sincronizacaoAutomaticaRedeHFF: e.target.checked,
                       }))
@@ -849,14 +883,28 @@ export function BackofficeITView({
                 </p>
               )}
 
+              {configDesatualizada && (
+                <EdsSystemNotification severity="warning">
+                  Outro utilizador gravou entretanto a configuração (versão {configuracaoIT.versao}). Descarte as
+                  suas alterações para continuar a partir da versão atual.
+                </EdsSystemNotification>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--eds-border-subtle-divider)]">
                 <span className="text-[11px] text-[var(--eds-text-icon-label)]">
                   Última gravação: {configuracaoIT.atualizadoPor} ({configuracaoIT.atualizadoEm})
                 </span>
-                <EdsButton type="submit" variant="primary" size="sm">
-                  <Save className="w-3.5 h-3.5" aria-hidden="true" />
-                  Guardar Configuração Técnica
-                </EdsButton>
+                <div className="flex items-center gap-2">
+                  {temAlteracoesConfig && (
+                    <EdsButton variant="neutral" size="sm" onClick={handleDescartarConfig}>
+                      Descartar alterações
+                    </EdsButton>
+                  )}
+                  <EdsButton type="submit" variant="primary" size="sm" disabled={aGuardarConfig}>
+                    <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                    Guardar Configuração Técnica
+                  </EdsButton>
+                </div>
               </div>
             </form>
           </section>

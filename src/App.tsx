@@ -2,87 +2,64 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
+  Table2,
   BedDouble,
   BriefcaseMedical,
+  Loader2,
   Lock,
   LogOut,
   Map as MapIcon,
   Menu,
+  RefreshCw,
   Server,
   SlidersHorizontal,
   Smartphone,
   X,
 } from 'lucide-react';
 import type {
-  AmostraBiologica,
   CandidatoSU,
   CenarioLocalizacaoTerreno,
   ConfiguracaoIntegracaoIT,
-  ConflitoSync,
   Coordenadas,
-  EntradaAuditoriaPolitica,
   EpisodioUHD,
-  EquipaTurno,
-  EquipamentoHospitalar,
   EstadoBloqueioSessao,
   EstadoRedeTerreno,
-  EventoClinicoLog,
   MotivoBloqueioSessao,
-  PedidoVisitaNaoProgramada,
   PoliticaElegibilidade,
   RascunhoAvaliacaoUHD,
-  RegistoAvaliacaoUHD,
   RegistoMonitorizacaoVisita,
-  RegistoRecusa,
+  ResultadoEnvio,
   ResultadoSincronizacaoAuto,
   SessaoAD,
   SinaisVitais,
 } from './types/uhd';
+import type { EstadoDominio as PersistedState, ResultadoComando } from '../shared/estado';
+import { ErroComando } from '../shared/estado';
+import { criarFilaOffline, type FilaOffline, type PedidoFila, type PedidoRecusado } from './api/filaOffline';
+import { aplicarPedidoLocal, descreverRecusado, reaplicarFila } from './api/aplicacaoLocal';
 import {
-  SEED_AMOSTRAS,
-  SEED_CANDIDATOS_SU,
-  SEED_EPISODIOS_UHD,
-  SEED_EQUIPAMENTOS,
-  SEED_EQUIPAS,
-  SEED_RECUSAS,
-} from './data/seedAmadoraSintra';
-import {
-  classificarSinaisVitais,
-  gerarCandidatoHL7,
-  proximoEstadoEquipamento,
-  sincronizarEventosOffline,
-} from './engine/clinicalOps';
-import { avaliarCandidatoDGS, POLITICA_DGS_BASE } from './engine/dgsRules';
-import {
-  aplicarAlteracaoPolitica,
-  autenticarUtilizadorAD,
-  CONFIG_INTEGRACAO_IT_BASE,
-  PERFIS_PILOTO,
-  podeAcederBackofficeIT,
-} from './engine/policyPermissions';
-import { removerDadosClinicosDispositivo } from './engine/dataRetention';
-import { otimizarRotasVRP } from './engine/geoRouting';
+  ErroApi,
+  executarComando,
+  gerarIdComando,
+  obterEstado,
+  obterSessao,
+  terminarSessao,
+} from './api/cliente';
+import { calcularAlteracoes, entradaAtualizarCandidato } from './api/alteracoesRegisto';
+import { versaoBasePrescricaoTerreno } from './api/versaoPrescricaoTerreno';
+import { CAPACIDADE_MAX_CAMAS } from '../shared/constantes';
+import type { EntradaRegistarAlta } from './dominio/comandos/alta';
+import type { ResumoSincronizacao } from './dominio/comandos/terreno';
+import type { ResumoOtimizacao } from './dominio/comandos/rotas';
+import { podeAcederBackofficeIT } from './engine/policyPermissions';
 import {
   avaliarDecisaoSincronizacaoHibrida,
   COORDS_CENARIOS_TERRENO,
 } from './engine/hospitalSync';
 import {
-  avaliarEscalonamentoP2P4,
-  SEED_MONITORIZACOES_INICIAIS,
-} from './engine/visitMonitoring';
-import {
   avaliarEstadoInatividade,
   resolverPoliticaTimeoutAtiva,
 } from './engine/sessionTimeout';
-import {
-  comporTextoMorada,
-  construirRegistoAvaliacaoUHD,
-  formatarResumoCuidador,
-  LABELS_TIPO_AVALIACAO_UHD,
-  normalizarRegistoRecusa,
-  SEED_AVALIACOES_UHD_INICIAIS,
-  validarRascunhoAvaliacaoUHD,
-} from './engine/uhdAssessment';
 import { LoginADView } from './components/LoginADView';
 import { RadarSUView } from './components/RadarSUView';
 import { CamasCapacidadeView } from './components/CamasCapacidadeView';
@@ -91,6 +68,7 @@ import { MalaLogisticaView } from './components/MalaLogisticaView';
 import { ModoTerrenoView } from './components/ModoTerrenoView';
 import { CriteriosPoliticaView } from './components/CriteriosPoliticaView';
 import { GestaoImpactoView } from './components/GestaoImpactoView';
+import { MetricasView } from './components/MetricasView';
 import { BackofficeITView } from './components/BackofficeITView';
 import { SessionTimeoutOverlay } from './components/SessionTimeoutOverlay';
 import {
@@ -120,116 +98,190 @@ type ActiveTab =
   | 'terreno'
   | 'criterios'
   | 'gestao'
+  | 'metricas'
   | 'backoffice';
 
-const STORAGE_KEY = 'uhd_amadora_sintra_pilot_v1';
-const CAPACIDADE_MAX_CAMAS = 10;
+/** Atualização periódica do estado partilhado (além do regresso ao separador). */
+const INTERVALO_POLLING_MS = 20_000;
 
-interface PersistedState {
-  candidatos: CandidatoSU[];
-  episodios: EpisodioUHD[];
-  equipas: EquipaTurno[];
-  amostras: AmostraBiologica[];
-  equipamentos: EquipamentoHospitalar[];
-  recusas: RegistoRecusa[];
-  eventosLog: EventoClinicoLog[];
-  conflitos: ConflitoSync[];
-  monitorizacoes: RegistoMonitorizacaoVisita[];
-  avaliacoesUHD: RegistoAvaliacaoUHD[];
-  pedidosNaoProgramados: PedidoVisitaNaoProgramada[];
-  malaCheckedIds: Record<string, boolean>;
-  kmPoupadosHoje: number;
-  politicaElegibilidade: PoliticaElegibilidade;
-  auditoriaPolitica: EntradaAuditoriaPolitica[];
-  configuracaoIT: ConfiguracaoIntegracaoIT;
-}
+/** Fila dos comandos de terreno feitos sem rede (localStorage; indisponível fora do browser). */
+const filaOffline: FilaOffline | null =
+  typeof window !== 'undefined' && window.localStorage ? criarFilaOffline(window.localStorage) : null;
 
-function buildCleanSeedState(): PersistedState {
-  return {
-    candidatos: SEED_CANDIDATOS_SU,
-    episodios: SEED_EPISODIOS_UHD,
-    equipas: SEED_EQUIPAS,
-    amostras: SEED_AMOSTRAS,
-    equipamentos: SEED_EQUIPAMENTOS,
-    recusas: SEED_RECUSAS,
-    eventosLog: [],
-    conflitos: [],
-    monitorizacoes: SEED_MONITORIZACOES_INICIAIS,
-    avaliacoesUHD: SEED_AVALIACOES_UHD_INICIAIS,
-    pedidosNaoProgramados: [],
-    malaCheckedIds: {},
-    kmPoupadosHoje: 14.6,
-    politicaElegibilidade: POLITICA_DGS_BASE,
-    auditoriaPolitica: [],
-    configuracaoIT: CONFIG_INTEGRACAO_IT_BASE,
-  };
-}
+/** Comandos de terreno que se podem guardar na fila offline (os que devolvem `ResultadoEnvio`). */
+const COMANDOS_FILAVEIS = new Set([
+  'registarCheckIn',
+  'registarSinaisVitais',
+  'registarAdministracao',
+  'registarColheitaSangue',
+  'registarAtrasoCascata',
+  'registarCheckOut',
+  'registarMonitorizacaoVisita',
+]);
 
-function loadInitialState(): PersistedState {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<PersistedState>;
-      if (parsed.episodios && parsed.candidatos && parsed.equipas) {
-        return {
-          candidatos: parsed.candidatos,
-          episodios: parsed.episodios,
-          equipas: parsed.equipas,
-          amostras: parsed.amostras ?? SEED_AMOSTRAS,
-          equipamentos: parsed.equipamentos ?? SEED_EQUIPAMENTOS,
-          recusas: (parsed.recusas ?? SEED_RECUSAS).map(normalizarRegistoRecusa),
-          eventosLog: parsed.eventosLog ?? [],
-          conflitos: parsed.conflitos ?? [],
-          monitorizacoes: parsed.monitorizacoes ?? SEED_MONITORIZACOES_INICIAIS,
-          avaliacoesUHD: parsed.avaliacoesUHD ?? SEED_AVALIACOES_UHD_INICIAIS,
-          pedidosNaoProgramados: parsed.pedidosNaoProgramados ?? [],
-          malaCheckedIds: parsed.malaCheckedIds ?? {},
-          kmPoupadosHoje: parsed.kmPoupadosHoje ?? 14.6,
-          politicaElegibilidade: parsed.politicaElegibilidade ?? POLITICA_DGS_BASE,
-          auditoriaPolitica: parsed.auditoriaPolitica ?? [],
-          configuracaoIT: {
-            ...CONFIG_INTEGRACAO_IT_BASE,
-            ...(parsed.configuracaoIT ?? {}),
-          },
-        };
-      }
-    }
-  } catch {
-    // Fallback to clean seed
-  }
-  return buildCleanSeedState();
-}
+/** Estado do servidor + a fila offline do utilizador por cima. */
+const comFila = (estado: PersistedState, perfil: SessaoAD['perfil']): PersistedState =>
+  reaplicarFila(estado, filaOffline?.itens(perfil.id) ?? [], perfil);
 
-function resolveOptionalAutostartSession(config: ConfiguracaoIntegracaoIT): SessaoAD | null {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('autostart') === '1') {
-      const res = autenticarUtilizadorAD(
-        PERFIS_PILOTO[0].upn,
-        '',
-        'AD_SSO_OIDC',
-        config
-      );
-      if (res.ok) return res.sessao;
-    }
-  } catch {
-    // Ignore URL parsing issues
-  }
-  return null;
-}
+const MSG_CONFLITO = 'Este registo foi alterado por outro utilizador. Os dados foram atualizados.';
+const MSG_REDE =
+  'Sem ligação ao servidor: o registo não foi enviado. Os dados do formulário foram mantidos — tente novamente quando houver rede.';
 
 function nowHHMM(): string {
   return new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
 }
 
+/** Texto do toast para um erro de comando que não tem tratamento próprio (400/403/5xx). */
+function mensagemErroComando(erro: ErroApi): string {
+  if (erro.mensagem) return erro.mensagem;
+  if (erro.estado === 403) return 'Permissão negada para esta ação.';
+  if (erro.estado === 400) {
+    const primeiro = Array.isArray(erro.detalhes)
+      ? (erro.detalhes[0] as { message?: unknown } | undefined)?.message
+      : undefined;
+    return typeof primeiro === 'string' ? `Dados inválidos: ${primeiro}` : 'Dados inválidos. Reveja o formulário.';
+  }
+  return 'Erro inesperado no servidor. Tente novamente.';
+}
+
+type FaseApp =
+  | { tipo: 'a_verificar' }
+  | { tipo: 'login' }
+  | { tipo: 'a_carregar'; sessao: SessaoAD | null }
+  | { tipo: 'erro'; sessao: SessaoAD | null }
+  | { tipo: 'pronto'; sessao: SessaoAD; estado: PersistedState; mensagemInicial?: string };
+
+/** Arranque: sessão (servidor) → estado partilhado → área clínica. O tema é a única preferência local. */
 export default function App() {
-  const [state, setState] = useState<PersistedState>(() => loadInitialState());
-  const [sessaoAD, setSessaoAD] = useState<SessaoAD | null>(() =>
-    resolveOptionalAutostartSession(loadInitialState().configuracaoIT)
+  const [themeMode, setThemeMode] = useState<EdsThemeMode>(() => loadInitialTheme());
+  const [fase, setFase] = useState<FaseApp>({ tipo: 'a_verificar' });
+
+  // Sync Ethos Design System 2.0 theme mode attribute + Tailwind .dark class
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-eds-theme-mode', themeMode);
+    root.classList.toggle('dark', themeMode === 'dark');
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, themeMode);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [themeMode]);
+
+  const carregar = useCallback(async (sessaoConhecida: SessaoAD | null, mensagemInicial?: string) => {
+    setFase({ tipo: 'a_carregar', sessao: sessaoConhecida });
+    try {
+      const sessao = sessaoConhecida ?? (await obterSessao());
+      if (!sessao) {
+        setFase({ tipo: 'login' });
+        return;
+      }
+      const estado = await obterEstado();
+      setFase({ tipo: 'pronto', sessao, estado, mensagemInicial });
+    } catch (e) {
+      if (e instanceof ErroApi && e.estado === 401) {
+        setFase({ tipo: 'login' });
+        return;
+      }
+      setFase({ tipo: 'erro', sessao: sessaoConhecida });
+    }
+  }, []);
+
+  useEffect(() => {
+    void carregar(null);
+  }, [carregar]);
+
+  if (fase.tipo === 'login') {
+    return (
+      <LoginADView
+        themeMode={themeMode}
+        onChangeThemeMode={setThemeMode}
+        onAutenticado={(sessao) => void carregar(sessao, `Bem-vindo(a), ${sessao.perfil.nome}.`)}
+      />
+    );
+  }
+
+  if (fase.tipo === 'pronto') {
+    return (
+      <AreaAutenticada
+        key={fase.sessao.perfil.id}
+        sessaoInicial={fase.sessao}
+        estadoInicial={fase.estado}
+        mensagemInicial={fase.mensagemInicial}
+        themeMode={themeMode}
+        onChangeThemeMode={setThemeMode}
+        onSessaoTerminada={() => setFase({ tipo: 'login' })}
+      />
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[var(--eds-background-fill-02)] text-[var(--eds-text-icon-default)] flex items-center justify-center p-4">
+      {fase.tipo === 'erro' ? (
+        <div
+          role="alert"
+          className="w-full max-w-md bg-[var(--eds-background-modal-window)] border border-[var(--eds-border-container-default)] rounded-[var(--eds-shape-large)] shadow-[var(--eds-level-02)] p-6 space-y-4"
+        >
+          <h1 className="eds-h3 font-bold">Não foi possível carregar os dados da UHD</h1>
+          <p className="text-sm text-[var(--eds-text-icon-label)] leading-5">
+            O servidor não respondeu. Verifique a ligação à rede e tente novamente.
+          </p>
+          <EdsButton variant="primary" size="touch" className="w-full" onClick={() => void carregar(fase.sessao)}>
+            <RefreshCw className="w-4 h-4" />
+            Tentar novamente
+          </EdsButton>
+        </div>
+      ) : (
+        <div role="status" className="inline-flex items-center gap-2 text-sm text-[var(--eds-text-icon-label)]">
+          <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />A carregar dados da UHD…
+        </div>
+      )}
+    </div>
   );
-  const [activeTab, setActiveTab] = useState<ActiveTab>('radar');
+}
+
+interface PedidoComando {
+  nome: string;
+  entrada: unknown;
+  /** Gerado uma vez por ação do utilizador; a repetição após desbloqueio reutiliza-o (idempotência no servidor). */
+  idComando: string;
+  /** Recebe a mensagem mostrada no toast quando o comando falha, para quem a queira repetir junto do formulário. */
+  aoFalhar?: (mensagem: string) => void;
+}
+
+interface ComandoPendente extends PedidoComando {
+  concluir: (resultado: ResultadoComando<unknown> | null) => void;
+}
+
+interface AreaAutenticadaProps {
+  sessaoInicial: SessaoAD;
+  estadoInicial: PersistedState;
+  mensagemInicial?: string;
+  themeMode: EdsThemeMode;
+  onChangeThemeMode: (mode: EdsThemeMode) => void;
+  onSessaoTerminada: () => void;
+}
+
+function AreaAutenticada({
+  sessaoInicial,
+  estadoInicial,
+  mensagemInicial,
+  themeMode,
+  onChangeThemeMode: setThemeMode,
+  onSessaoTerminada,
+}: AreaAutenticadaProps) {
+  const [state, setState] = useState<PersistedState>(() => comFila(estadoInicial, sessaoInicial.perfil));
+  const [sessaoAD, setSessaoAD] = useState<SessaoAD>(sessaoInicial);
+  const [recusadosOffline, setRecusadosOffline] = useState<PedidoRecusado[]>(
+    () => filaOffline?.recusados(sessaoInicial.perfil.id) ?? []
+  );
+  const [filaOfflineCount, setFilaOfflineCount] = useState<number>(
+    () => filaOffline?.tamanho(sessaoInicial.perfil.id) ?? 0
+  );
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
+    podeAcederBackofficeIT(sessaoInicial.perfil) ? 'backoffice' : 'radar'
+  );
   const [fatorTransito, setFatorTransito] = useState<number>(1.1);
-  const [hl7Counter, setHl7Counter] = useState<number>(0);
   const [estadoRedeTerreno, setEstadoRedeTerreno] = useState<EstadoRedeTerreno>('4g_rua');
   const [cenarioLocalizacao, setCenarioLocalizacao] =
     useState<CenarioLocalizacaoTerreno>('em_rota_amadora');
@@ -246,23 +298,9 @@ export default function App() {
     kmPoupados: number;
     minutosPoupados: number;
   } | null>(null);
-  const [notificacao, setNotificacao] = useState<string | null>(null);
-  const [themeMode, setThemeMode] = useState<EdsThemeMode>(() => loadInitialTheme());
+  const [notificacao, setNotificacao] = useState<string | null>(mensagemInicial ?? null);
   const [sideNavCollapsed, setSideNavCollapsed] = useState<boolean>(false);
-  const [limpezasDispositivo, setLimpezasDispositivo] = useState<number>(0);
   const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
-
-  // Sync Ethos Design System 2.0 theme mode attribute + Tailwind .dark class
-  useEffect(() => {
-    const root = document.documentElement;
-    root.setAttribute('data-eds-theme-mode', themeMode);
-    root.classList.toggle('dark', themeMode === 'dark');
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, themeMode);
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [themeMode]);
 
   // Session Timeout (RGPD) in-memory state — preserves mounted forms during lock
   const ultimaAtividadeRef = useRef<number>(Date.now());
@@ -273,14 +311,21 @@ export default function App() {
   );
   const [motivoBloqueio, setMotivoBloqueio] =
     useState<MotivoBloqueioSessao>('inatividade_clinica');
+  /** O servidor respondeu 401: só a reautenticação AD (não o PIN local) desbloqueia. */
+  const [sessaoExpirada, setSessaoExpirada] = useState<boolean>(false);
 
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [state]);
+  // Estado partilhado com o servidor
+  const comandosEmCursoRef = useRef(0);
+  /** Incrementa sempre que o estado vem de um comando/recarga: um polling iniciado antes é descartado. */
+  const geracaoEstadoRef = useRef(0);
+  /** Comandos recusados com 401, repetidos (mesmo idComando) depois do desbloqueio. */
+  const pendentesRef = useRef<ComandoPendente[]>([]);
+  /** Estado mais recente (também o acabado de chegar de um comando, antes de o React voltar a renderizar). */
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  /** Envios de edição em curso por candidato (série). */
+  const filaCandidatoRef = useRef(new Map<string, Promise<void>>());
+  const autoSyncEmCursoRef = useRef(false);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -289,6 +334,239 @@ export default function App() {
   const showToast = (msg: string) => {
     setNotificacao(msg);
   };
+
+  const atualizarContagemFila = () => {
+    setFilaOfflineCount(filaOffline?.tamanho(sessaoAD.perfil.id) ?? 0);
+    setRecusadosOffline(filaOffline?.recusados(sessaoAD.perfil.id) ?? []);
+  };
+
+  /** Estado vindo do servidor (com as ações ainda na fila offline por cima). */
+  const aplicarEstadoServidor = (estado: PersistedState) => {
+    const completo = comFila(estado, sessaoAD.perfil);
+    geracaoEstadoRef.current += 1;
+    stateRef.current = completo;
+    setState(completo);
+  };
+
+  const marcarSessaoExpirada = () => {
+    setSessaoExpirada(true);
+    setSegundosRestantesTimeout(0);
+    setEstadoBloqueio('bloqueada');
+  };
+
+  const recarregarEstado = async () => {
+    try {
+      aplicarEstadoServidor(await obterEstado());
+    } catch (e) {
+      if (e instanceof ErroApi && e.estado === 401) marcarSessaoExpirada();
+    }
+  };
+
+  /**
+   * Guarda um comando de terreno na fila offline e aplica-o já ao estado local (mesma `executar` do servidor), para o
+   * ecrã refletir a ação. `false` (nada guardado, erro já comunicado) se o comando não é válido ou a storage falha.
+   * O pedido segue com `modoAviao: true`/`estadoRede: 'offline'`: o dispositivo está sem rede, e os eventos ficam
+   * `criadoOffline` e por sincronizar.
+   */
+  const enfileirarPedido = (pedido: PedidoComando): boolean => {
+    if (!filaOffline) return false;
+    const entrada = { ...(pedido.entrada as Record<string, unknown>), modoAviao: true, estadoRede: 'offline' };
+    const item: PedidoFila = {
+      idComando: pedido.idComando,
+      nome: pedido.nome,
+      entrada,
+      criadoEm: new Date().toISOString(),
+      utilizadorId: sessaoAD.perfil.id,
+    };
+    let novoEstado: PersistedState;
+    try {
+      novoEstado = aplicarPedidoLocal(stateRef.current, item, sessaoAD.perfil);
+    } catch (e) {
+      showToast(e instanceof ErroComando ? e.message : MSG_REDE);
+      return false;
+    }
+    if (!filaOffline.enfileirar(item)) {
+      showToast('Sem ligação ao servidor e sem espaço para guardar o registo no dispositivo.');
+      return false;
+    }
+    geracaoEstadoRef.current += 1;
+    stateRef.current = novoEstado;
+    setState(novoEstado);
+    atualizarContagemFila();
+    showToast('Sem ligação: registo guardado no dispositivo e enviado quando houver rede.');
+    return true;
+  };
+
+  /** Reenvio em curso (um só de cada vez; quem chega a meio recebe a mesma promessa). */
+  const reenvioRef = useRef<Promise<void> | null>(null);
+
+  /**
+   * Reenvia a fila offline deste utilizador (FIFO, mesmo idComando). Pára no primeiro erro de rede; os recusados
+   * (4xx) saem da fila e são listados; 401 mantém a fila e pede a reautenticação. No fim o estado vem da última
+   * resposta e é refrescado com `obterEstado()`.
+   */
+  const reenviarFilaOffline = (): Promise<void> => {
+    if (reenvioRef.current) return reenvioRef.current;
+    if (!filaOffline || filaOffline.tamanho(sessaoAD.perfil.id) === 0) return Promise.resolve();
+    if (modoAviao || (typeof navigator !== 'undefined' && navigator.onLine === false)) return Promise.resolve();
+    const execucao = (async () => {
+      comandosEmCursoRef.current += 1;
+      let r;
+      try {
+        r = await filaOffline.reenviarFila(
+          (p) => executarComando(p.nome, p.entrada, p.idComando),
+          sessaoAD.perfil.id
+        );
+      } finally {
+        comandosEmCursoRef.current -= 1;
+        atualizarContagemFila();
+      }
+      if (r.paragem === 'sessao') marcarSessaoExpirada();
+      if (r.paragem === 'armazenamento') {
+        showToast('Não foi possível atualizar a fila offline no dispositivo (armazenamento indisponível). O envio foi interrompido; os registos por enviar mantêm-se.');
+      }
+      if (r.enviados + r.falhados > 0) {
+        if (r.ultimo) aplicarEstadoServidor(r.ultimo.estado);
+        try {
+          aplicarEstadoServidor(await obterEstado());
+        } catch (e) {
+          if (e instanceof ErroApi && e.estado === 401) marcarSessaoExpirada();
+        }
+      }
+      if (r.falhas.length > 0) {
+        showToast(
+          `${r.falhas.length} registo(s) feito(s) sem rede não foi(ram) aceite(s) pelo servidor. Veja a lista no Modo Terreno.`
+        );
+      } else if (r.enviados > 0) {
+        showToast(`${r.enviados} registo(s) feito(s) sem rede enviado(s) para o servidor.`);
+      }
+    })().finally(() => {
+      reenvioRef.current = null;
+    });
+    reenvioRef.current = execucao;
+    return execucao;
+  };
+
+  /**
+   * Envia um comando e aplica o estado devolvido. Devolve o resultado, ou `null` se falhou (o erro já foi
+   * comunicado). Num 401 a promessa só resolve depois do desbloqueio, com o resultado da repetição — o
+   * formulário que a aguarda mantém o rascunho entretanto.
+   */
+  const enviarComando = async <D,>(pedido: PedidoComando): Promise<ResultadoComando<D> | null> => {
+    comandosEmCursoRef.current += 1;
+    const falhar = (mensagem: string) => {
+      showToast(mensagem);
+      pedido.aoFalhar?.(mensagem);
+    };
+    try {
+      const resultado = await executarComando<D>(pedido.nome, pedido.entrada, pedido.idComando);
+      aplicarEstadoServidor(resultado.estado);
+      if (resultado.mensagem) showToast(resultado.mensagem);
+      return resultado;
+    } catch (e) {
+      const erro = e instanceof ErroApi ? e : new ErroApi(0, 'desconhecido');
+      if (erro.estado === 401) {
+        marcarSessaoExpirada();
+        return new Promise<ResultadoComando<D> | null>((resolver) => {
+          pendentesRef.current.push({
+            ...pedido,
+            concluir: resolver as ComandoPendente['concluir'],
+          });
+        });
+      }
+      if (erro.codigo === 'rede') {
+        // Comandos de terreno: guarda na fila e aplica localmente (o chamador vê 'em_fila' pelo idComando).
+        if (!(COMANDOS_FILAVEIS.has(pedido.nome) && enfileirarPedido(pedido))) falhar(MSG_REDE);
+        return null;
+      }
+      if (erro.estado === 409) {
+        // Só o conflito de versão é «alterado por outro utilizador»; os outros explicam-se na mensagem do servidor.
+        falhar(erro.codigo === 'conflito' && erro.mensagem ? erro.mensagem : MSG_CONFLITO);
+        void recarregarEstado();
+        return null;
+      }
+      if (erro.estado === 404) {
+        falhar(erro.mensagem ?? 'O registo já não existe. Os dados foram atualizados.');
+        void recarregarEstado();
+        return null;
+      }
+      falhar(mensagemErroComando(erro));
+      return null;
+    } finally {
+      comandosEmCursoRef.current -= 1;
+    }
+  };
+
+  /** Uma ação do utilizador = um idComando. */
+  const comando = <D,>(nome: string, entrada: unknown) =>
+    enviarComando<D>({ nome, entrada, idComando: gerarIdComando() });
+
+  // Polling do estado partilhado: a cada 20 s com o separador visível, e logo ao voltar ao separador.
+  // Não corre com o aviso de inatividade, o ecrã bloqueado ou a sessão expirada. Uma leitura sem interação
+  // do utilizador desde a anterior vai marcada como automática (`auto`) e não renova a sessão no servidor;
+  // se houve interação (ler, rolar, clicar), a leitura conta como atividade, como o bloqueio local.
+  const pollingAtivo = estadoBloqueio === 'ativa' && !sessaoExpirada;
+  const ultimaLeituraRef = useRef<number>(Date.now());
+  useEffect(() => {
+    if (!pollingAtivo) return;
+    let cancelado = false;
+    const atualizar = async () => {
+      if (document.visibilityState !== 'visible' || comandosEmCursoRef.current > 0) return;
+      const geracao = geracaoEstadoRef.current;
+      const houveInteracao = ultimaAtividadeRef.current > ultimaLeituraRef.current;
+      ultimaLeituraRef.current = Date.now();
+      try {
+        const estado = await obterEstado({ auto: !houveInteracao });
+        if (cancelado || comandosEmCursoRef.current > 0 || geracao !== geracaoEstadoRef.current) return;
+        setState(comFila(estado, sessaoAD.perfil));
+      } catch (e) {
+        if (!cancelado && e instanceof ErroApi && e.estado === 401) marcarSessaoExpirada();
+        // Outras falhas (rede): mantém o estado atual e tenta no próximo ciclo.
+      }
+    };
+    const aoMudarVisibilidade = () => {
+      if (document.visibilityState === 'visible') void atualizar();
+    };
+    const intervalId = window.setInterval(() => void atualizar(), INTERVALO_POLLING_MS);
+    document.addEventListener('visibilitychange', aoMudarVisibilidade);
+    return () => {
+      cancelado = true;
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', aoMudarVisibilidade);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pollingAtivo]);
+
+  // Reenvio da fila offline: ao carregar, ao voltar a rede (evento `online`, saída do modo offline, rede HFF) e ao
+  // reautenticar. Itens de outro utilizador ficam guardados (só o próprio os envia).
+  useEffect(() => {
+    if (!filaOffline) return;
+    const outros = filaOffline.tamanho() - filaOffline.tamanho(sessaoAD.perfil.id);
+    if (outros > 0) {
+      showToast(
+        `Há ${outros} registo(s) offline de outro utilizador neste dispositivo; só são enviados quando essa pessoa iniciar sessão.`
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (sessaoExpirada || estadoRedeTerreno === 'offline') return;
+    void reenviarFilaOffline();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estadoRedeTerreno, sessaoExpirada]);
+
+  useEffect(() => {
+    const aoVoltarRede = () => void reenviarFilaOffline();
+    window.addEventListener('online', aoVoltarRede);
+    return () => window.removeEventListener('online', aoVoltarRede);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modoAviao, sessaoAD.perfil.id]);
+
+  const recusadosDescritos = useMemo(
+    () => recusadosOffline.map((p) => descreverRecusado(p, state.episodios)),
+    [recusadosOffline, state.episodios]
+  );
 
   const eventosOfflinePendentes = useMemo(
     () => state.eventosLog.filter((e) => !e.sincronizado),
@@ -315,8 +593,9 @@ export default function App() {
     return Math.max(12, Math.round(bytes / 1024));
   }, [state.episodios]);
 
-  const perfilAtivo = sessaoAD?.perfil ?? PERFIS_PILOTO[0];
-  const podeAcederIT = sessaoAD ? podeAcederBackofficeIT(sessaoAD.perfil) : false;
+  const perfilAtivo = sessaoAD.perfil;
+  const podeAcederIT = podeAcederBackofficeIT(sessaoAD.perfil);
+  const podeVerMetricas = perfilAtivo.role !== 'informatica_it';
 
   const politicaTimeoutAtiva = useMemo(
     () =>
@@ -336,8 +615,6 @@ export default function App() {
 
   // Monitor real user interaction (throttled) and wall-clock timestamps across sleep/tab switches
   useEffect(() => {
-    if (!sessaoAD) return;
-
     const registarAtividade = () => {
       if (estadoBloqueio !== 'ativa') return;
       const agora = Date.now();
@@ -381,7 +658,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', avaliarAgora);
       window.clearInterval(intervalId);
     };
-  }, [sessaoAD, estadoBloqueio, politicaTimeoutAtiva]);
+  }, [estadoBloqueio, politicaTimeoutAtiva]);
 
   const handleSimularAvisoTimeout = () => {
     const avisoSeg = politicaTimeoutAtiva.avisoSegundos;
@@ -397,939 +674,328 @@ export default function App() {
     setEstadoBloqueio('bloqueada');
   };
 
-  const handleDesbloqueadoSessao = (metodo: 'pin_terreno' | SessaoAD['metodoAuth']) => {
+  const handleDesbloqueadoSessao = (
+    metodo: 'pin_terreno' | SessaoAD['metodoAuth'],
+    novaSessao?: SessaoAD
+  ) => {
+    if (novaSessao) setSessaoAD(novaSessao);
+    const estavaExpirada = sessaoExpirada;
+    setSessaoExpirada(false);
     reiniciarTemporizadorAtividade();
     if (metodo === 'pin_terreno') {
       showToast('Ecrã desbloqueado. Visita e registos mantidos.');
     } else {
       showToast('Sessão retomada. Formulários em curso mantidos.');
     }
+    const pendentes = pendentesRef.current;
+    pendentesRef.current = [];
+    if (pendentes.length > 0) {
+      void (async () => {
+        for (const p of pendentes) p.concluir(await enviarComando(p));
+      })();
+    } else if (estavaExpirada) {
+      void recarregarEstado();
+    }
   };
 
-  const handleAutenticado = (sessao: SessaoAD) => {
-    setSessaoAD(sessao);
+  const handleTerminarSessao = async () => {
+    const pendentes = pendentesRef.current;
+    pendentesRef.current = [];
+    pendentes.forEach((p) => p.concluir(null));
+    try {
+      await terminarSessao();
+    } catch {
+      // Sem rede ou sessão já expirada: o servidor expira-a sozinho.
+    }
+    onSessaoTerminada();
+  };
+
+  const handleGuardarConfiguracaoIT = async (
+    novaConfig: ConfiguracaoIntegracaoIT
+  ): Promise<boolean> => {
+    // A versão é a do rascunho (a que o utilizador começou a editar): se outro gravou entretanto → 409.
+    const r = await comando('guardarConfiguracaoIT', {
+      ...novaConfig,
+      versao: novaConfig.versao ?? state.configuracaoIT.versao,
+    });
+    if (!r) return false;
+    // Os timeouts podem ter mudado: recomeça a contagem de inatividade.
     ultimaAtividadeRef.current = Date.now();
     setEstadoBloqueio('ativa');
-    if (podeAcederBackofficeIT(sessao.perfil)) {
-      setActiveTab('backoffice');
-    } else {
-      setActiveTab('radar');
-    }
-    showToast(`Bem-vindo(a), ${sessao.perfil.nome}.`);
+    return true;
   };
 
-  const handleTerminarSessao = () => {
-    setSessaoAD(null);
-    setEstadoBloqueio('ativa');
-    setActiveTab('radar');
-    setNotificacao(null);
-    setUltimaSincronizacaoAuto(null);
-  };
-
-  const handleGuardarConfiguracaoIT = (novaConfig: ConfiguracaoIntegracaoIT) => {
-    if (!podeAcederIT) {
-      showToast('Permissão negada: apenas a Informática Hospitalar pode alterar endpoints.');
-      return;
-    }
-    setState((prev) => ({
-      ...prev,
-      configuracaoIT: novaConfig,
-    }));
-    ultimaAtividadeRef.current = Date.now();
-    setEstadoBloqueio('ativa');
-    showToast(
-      `Configuração IT guardada (Rede HFF: raio ${novaConfig.raioGeofenceHospitalMetros} m · Auto-sync ${
-        novaConfig.sincronizacaoAutomaticaRedeHFF ? 'ativo' : 'manual'
-      } · Timeouts ${novaConfig.timeoutClinicoMinutos}m/${novaConfig.timeoutBackofficeITMinutos}m/${novaConfig.timeoutTerrenoPinMinutos}m).`
-    );
-  };
-
-  const handleReporDadosPiloto = () => {
-    if (!podeAcederIT) return;
-    setState(buildCleanSeedState());
-    setHl7Counter(0);
+  const handleReporDadosPiloto = async () => {
+    const r = await comando('reporDadosPiloto', {});
+    if (!r) return;
     setUltimoOtimizacao(null);
     setEstadoRedeTerreno('4g_rua');
     setCenarioLocalizacao('em_rota_amadora');
     setCoordsDispositivo(COORDS_CENARIOS_TERRENO.em_rota_amadora);
     setUltimaSincronizacaoAuto(null);
-    showToast('Dados sintéticos do piloto repostos para o estado inicial.');
   };
 
-  const handlePublicarPolitica = (
+  const handlePublicarPolitica = async (
     rascunho: PoliticaElegibilidade,
-    resumoAlteracao: string
-  ) => {
-    const res = aplicarAlteracaoPolitica(
-      state.politicaElegibilidade,
-      rascunho,
-      perfilAtivo,
-      resumoAlteracao
-    );
-    if (!res.ok) {
-      showToast(res.erro);
-      return;
-    }
-    setState((prev) => ({
-      ...prev,
-      politicaElegibilidade: res.politicaPublicada,
-      auditoriaPolitica: [res.entradaAuditoria, ...prev.auditoriaPolitica],
-    }));
-    showToast(
-      `Política ${res.politicaPublicada.policyId} publicada por ${perfilAtivo.nome}. Radar SU reavaliado imediatamente.`
-    );
-  };
+    resumoAlteracao: string,
+    policyIdBase: string
+  ): Promise<boolean> => Boolean(await comando('publicarPolitica', { rascunho, resumoAlteracao, policyIdBase }));
 
-  // --- Handlers: Backoffice IT HL7 Ingestion ---
-  const handleGerarHL7 = () => {
-    const novo = gerarCandidatoHL7(hl7Counter);
-    setHl7Counter((c) => c + 1);
-    setState((prev) => ({
-      ...prev,
-      candidatos: [novo, ...prev.candidatos],
-    }));
-    showToast(
-      `Mensagem ${novo.hl7Tipo} ingerida no canal Mirth e encaminhada para o Radar SU (${novo.nome}).`
-    );
-  };
+  // --- Handlers: Backoffice IT (demo) ---
+  const handleGerarHL7 = () => void comando('gerarHL7', {});
 
   // Edge Case #4: Active UHD patient returns to the Emergency Department
-  const handleSimularRegressoSU = () => {
-    const alvo = state.episodios.find(
-      (e) => e.estado !== 'alta_concluida' && e.estado !== 'alerta_su'
-    );
-    if (!alvo) {
-      showToast('Não há doentes UHD elegíveis para simular regresso ao SU.');
-      return;
-    }
-    setState((prev) => ({
-      ...prev,
-      episodios: prev.episodios.map((e) =>
-        e.id === alvo.id
-          ? {
-              ...e,
-              estado: 'alerta_su',
-              riscoPrioridade: 1,
-              alertaSuDetalhe: `Entrada registada às ${nowHHMM()} no SU HFF — visita cancelada automaticamente.`,
-            }
-          : e
-      ),
-    }));
-    showToast(
-      `Evento ADT^A04 processado: ${alvo.nome} sinalizado em Camas Virtuais para cancelamento automático da visita.`
-    );
+  const handleSimularRegressoSU = () => void comando('simularRegressoSU', {});
+
+  // --- Handlers: Radar SU ---
+  /**
+   * Edição do candidato (sincronização da avaliação, confirmação do pin). Os envios do mesmo candidato
+   * seguem em série; cada um leva só os campos editáveis que o utilizador mudou (validação e texto/pin da
+   * morada), que o servidor funde no candidato guardado, com a versão do candidato mais recente conhecido
+   * (já com o resultado do envio anterior) — edições seguidas do mesmo utilizador não geram 409 entre si.
+   */
+  const handleAtualizarCandidato = (atualizado: CandidatoSU): Promise<boolean> => {
+    const id = atualizado.id;
+    const base = stateRef.current.candidatos.find((c) => c.id === id) ?? atualizado;
+    const alteracoes = calcularAlteracoes(base, atualizado);
+    if (!entradaAtualizarCandidato(id, base.versao, alteracoes)) return Promise.resolve(true);
+    const anterior = filaCandidatoRef.current.get(id) ?? Promise.resolve();
+    const envio = anterior.then(async () => {
+      const recente = stateRef.current.candidatos.find((c) => c.id === id) ?? atualizado;
+      return Boolean(await comando('atualizarCandidato', entradaAtualizarCandidato(id, recente.versao, alteracoes)));
+    });
+    const fim = envio.then(() => undefined);
+    filaCandidatoRef.current.set(id, fim);
+    void fim.then(() => {
+      if (filaCandidatoRef.current.get(id) === fim) filaCandidatoRef.current.delete(id);
+    });
+    return envio;
   };
 
-  const handleAtualizarCandidato = (atualizado: CandidatoSU) => {
-    setState((prev) => ({
-      ...prev,
-      candidatos: prev.candidatos.map((c) => (c.id === atualizado.id ? atualizado : c)),
-    }));
-  };
-
-  const handleSubmeterAvaliacaoUHD = (
+  const handleSubmeterAvaliacaoUHD = async (
     candidato: CandidatoSU,
     rascunho: RascunhoAvaliacaoUHD,
     equipaRecomendadaId?: string
-  ) => {
-    const decisaoDGS = avaliarCandidatoDGS(candidato, state.politicaElegibilidade);
-    const vagasDisponiveis =
-      CAPACIDADE_MAX_CAMAS - state.episodios.filter((e) => e.estado !== 'alta_concluida').length;
-    // Repete a validação do formulário: nenhuma admissão é gravada sem passar por aqui
-    const validacao = validarRascunhoAvaliacaoUHD(rascunho, vagasDisponiveis, {
-      decisaoDGS,
-      perfilAtivo,
-    });
-    if (!validacao.valido) {
-      showToast(Object.values(validacao.errosPorCampo)[0]);
-      return;
-    }
-    const hora = nowHHMM();
-    const textoMoradaAtualizado =
-      comporTextoMorada(rascunho.ruaAvTravessa, rascunho.numeroAndar) ||
-      candidato.moradaInternamento.texto;
-    const moradaAtualizada = {
-      ...candidato.moradaInternamento,
-      texto: textoMoradaAtualizado,
-    };
-    const cuidadorResumo = formatarResumoCuidador(rascunho);
-    const pontoRefLimpo = rascunho.pontoReferencia.trim() || undefined;
-
-    if (rascunho.admissaoUHD === 'sim') {
-      const episodioExistente = state.episodios.find(
-        (e) => e.candidatoOrigemId === candidato.id && e.estado !== 'alta_concluida'
-      );
-
-      const equipaDestino =
-        equipaRecomendadaId ??
-        episodioExistente?.equipaId ??
-        state.equipas.find((e) => e.ativa)?.id ??
-        state.equipas[0]?.id ??
-        'eq-a';
-
-      const episodioId = episodioExistente?.id ?? `ep-${Date.now()}`;
-      const registoAvaliacao = construirRegistoAvaliacaoUHD({
-        candidato,
+  ): Promise<boolean> => {
+    // A sincronização do candidato ainda em fila segue antes da avaliação (que também altera o candidato).
+    await filaCandidatoRef.current.get(candidato.id);
+    return Boolean(
+      await comando('submeterAvaliacaoUHD', {
+        candidatoId: candidato.id,
         rascunho,
-        decisaoDGS,
-        perfilAtivo,
-        episodioId,
-        registadoEm: `Hoje ${hora}`,
-      });
+        equipaRecomendadaId,
+      })
+    );
+  };
 
-      const notasExcecao = registoAvaliacao.excecaoAdmissao
-        ? [
-            `${hora} · Admissão por exceção autorizada por ${perfilAtivo.nome}: ${registoAvaliacao.excecaoAdmissao.justificacao}`,
-          ]
-        : [];
+  // --- Handlers: Internados UHD & Capacidade ---
+  const handleToggleEquipaAtiva = (equipaId: string) =>
+    void comando('toggleEquipaAtiva', { equipaId });
 
-      const maxOrdem = state.episodios
-        .filter((e) => e.equipaId === equipaDestino)
-        .reduce((max, e) => Math.max(max, e.ordemNaRota), 0);
-
-      const novoOuAtualizadoEpisodio: EpisodioUHD = episodioExistente
-        ? {
-            ...episodioExistente,
-            moradaInternamento: moradaAtualizada,
-            dataTransferenciaPrevista: rascunho.dataTransferenciaPrevista || undefined,
-            tipoTransporteAdmissao: rascunho.tipoTransporte || undefined,
-            outroTipoTransporte:
-              rascunho.tipoTransporte === 'outro'
-                ? rascunho.outroTipoTransporte.trim() || undefined
-                : undefined,
-            fichaSobrevivencia: {
-              ...episodioExistente.fichaSobrevivencia,
-              andarElevador: rascunho.numeroAndar.trim() || episodioExistente.fichaSobrevivencia.andarElevador,
-              cuidadorSecundario: cuidadorResumo,
-              cuidadorPrincipalResumo: cuidadorResumo,
-              doenteAutonomo: rascunho.cuidadorNaoAplicavelAutonomo,
-              pontoReferencia: pontoRefLimpo ?? episodioExistente.fichaSobrevivencia.pontoReferencia,
-            },
-            notasEvolucao: [
-              ...notasExcecao,
-              `${hora} · ${LABELS_TIPO_AVALIACAO_UHD[registoAvaliacao.tipoAvaliacao]} UHD atualizada por ${perfilAtivo.nome}.`,
-              ...episodioExistente.notasEvolucao,
-            ],
-          }
-        : {
-            id: episodioId,
-            candidatoOrigemId: candidato.id,
-            processo: candidato.processo.replace('HFF', 'UHD'),
-            nome: candidato.nome,
-            idade: candidato.idade,
-            sexo: candidato.sexo,
-            diagnostico: candidato.diagnostico,
-            diaInternamento: 1,
-            previsaoAltaDias: 4,
-            altaHoje: false,
-            estado: 'ativo',
-            riscoPrioridade: 3,
-            moradaFiscalHL7: candidato.moradaFiscalHL7,
-            moradaInternamento: moradaAtualizada,
-            fichaSobrevivencia: {
-              codigoPredio: 'Confirmar na 1ª visita',
-              andarElevador: rascunho.numeroAndar.trim() || 'Confirmar acesso',
-              estacionamento: 'Moderado',
-              notaEstacionamento: pontoRefLimpo
-                ? `Referência: ${pontoRefLimpo}`
-                : 'Validado na avaliação de admissão UHD.',
-              campainha: 'Funcional',
-              animais: 'Sem registo',
-              cuidadorSecundario: cuidadorResumo,
-              cuidadorPrincipalResumo: cuidadorResumo,
-              doenteAutonomo: rascunho.cuidadorNaoAplicavelAutonomo,
-              pontoReferencia: pontoRefLimpo,
-            },
-            sinaisVitaisAtuais: candidato.sinaisVitais,
-            procedimentos: candidato.procedimentosPrevistos,
-            prescricao: {
-              versao: 1,
-              descricao: `Plano admissão UHD (${candidato.codigoDiagnostico})`,
-              janelaInicio: candidato.janelaHorariaSugerida.inicio,
-              janelaFim: candidato.janelaHorariaSugerida.fim,
-              atualizadoPor: perfilAtivo.nome,
-              atualizadoEm: `Hoje ${hora}`,
-            },
-            competenciaNecessaria: candidato.competenciaNecessaria,
-            duracaoVisitaMin: candidato.duracaoVisitaMin,
-            equipaId: equipaDestino,
-            ordemNaRota: maxOrdem + 1,
-            visitaConcluidaHoje: false,
-            tempoPrevistoMin: candidato.duracaoVisitaMin,
-            atrasoAcumuladoMin: 0,
-            dataTransferenciaPrevista: rascunho.dataTransferenciaPrevista || undefined,
-            tipoTransporteAdmissao: rascunho.tipoTransporte || undefined,
-            outroTipoTransporte:
-              rascunho.tipoTransporte === 'outro'
-                ? rascunho.outroTipoTransporte.trim() || undefined
-                : undefined,
-            notasEvolucao: [
-              ...notasExcecao,
-              `Admitido em UHD às ${hora} (${LABELS_TIPO_AVALIACAO_UHD[registoAvaliacao.tipoAvaliacao]} · ${candidato.moradaInternamento.freguesia}).`,
-            ],
-          };
-
-      setState((prev) => ({
-        ...prev,
-        candidatos: prev.candidatos.map((c) =>
-          c.id === candidato.id
-            ? {
-                ...c,
-                moradaInternamento: moradaAtualizada,
-                estadoTriagem: 'admitido',
-                motivoRecusa: undefined,
-              }
-            : c
-        ),
-        episodios: episodioExistente
-          ? prev.episodios.map((e) => (e.id === episodioId ? novoOuAtualizadoEpisodio : e))
-          : [novoOuAtualizadoEpisodio, ...prev.episodios],
-        avaliacoesUHD: [
-          registoAvaliacao,
-          ...prev.avaliacoesUHD.map((a) =>
-            a.candidatoId === candidato.id && !a.episodioId ? { ...a, episodioId } : a
-          ),
-        ],
-      }));
-
-      showToast(
-        `${candidato.nome} admitido em cama virtual UHD (${LABELS_TIPO_AVALIACAO_UHD[registoAvaliacao.tipoAvaliacao]} registada com dados para o Terreno).`
-      );
-      return;
+  const handleOtimizarRotas = async () => {
+    const r = await comando<ResumoOtimizacao>('otimizarRotas', { fatorTransito });
+    if (r?.dados) {
+      setUltimoOtimizacao({ kmPoupados: r.dados.kmPoupados, minutosPoupados: r.dados.minutosPoupados });
     }
+  };
 
-    // Não Admissão UHD -> guarda avaliação cronológica + registo de recusa com os 11 motivos oficiais
-    const registoAvaliacao = construirRegistoAvaliacaoUHD({
-      candidato,
-      rascunho,
-      decisaoDGS,
-      perfilAtivo,
-      registadoEm: `Hoje ${hora}`,
+  const handleResolverLoneWorker = (episodioId: string) =>
+    void comando('resolverLoneWorker', { episodioId });
+
+  /** Comando de um formulário que só fecha se o servidor aceitar: `null` se aceitou, senão o motivo. */
+  const comandoComRecusa = async (
+    nome: string,
+    entrada: unknown,
+    idComando = gerarIdComando(),
+    /** Confirma no estado devolvido que o efeito existe (um reenvio pode receber a resposta antiga). */
+    verificar?: (estado: ResultadoComando<unknown>['estado']) => string | null
+  ): Promise<string | null> => {
+    let motivo = 'O registo não foi aceite.';
+    const r = await enviarComando({
+      nome,
+      entrada,
+      idComando,
+      aoFalhar: (mensagem) => {
+        motivo = mensagem;
+      },
     });
-    const motivosSelecionados = registoAvaliacao.motivosIncumprimento;
-    const motivoPrincipal = motivosSelecionados[0] ?? 'outros';
+    return r ? (verificar?.(r.estado) ?? null) : motivo;
+  };
 
-    const registoRecusa: RegistoRecusa = {
-      id: `rec-${Date.now()}`,
-      candidatoId: candidato.id,
-      avaliacaoId: registoAvaliacao.id,
-      candidatoNome: candidato.nome,
-      diagnostico: candidato.diagnostico,
-      freguesia: candidato.moradaInternamento.freguesia,
-      motivo: motivoPrincipal,
-      motivos: motivosSelecionados,
-      outroMotivoTexto: registoAvaliacao.outrosMotivosTexto || undefined,
-      data: `Hoje ${hora}`,
-    };
-
-    setState((prev) => ({
-      ...prev,
-      candidatos: prev.candidatos.map((c) =>
-        c.id === candidato.id
-          ? {
-              ...c,
-              moradaInternamento: moradaAtualizada,
-              estadoTriagem: 'recusado',
-              motivoRecusa: motivoPrincipal,
-            }
-          : c
-      ),
-      recusas: [registoRecusa, ...prev.recusas],
-      avaliacoesUHD: [registoAvaliacao, ...prev.avaliacoesUHD],
-    }));
-
-    showToast(
-      `${LABELS_TIPO_AVALIACAO_UHD[registoAvaliacao.tipoAvaliacao]} de não admissão registada para ${candidato.nome} (${motivosSelecionados.length} motivo(s) oficiais HFF).`
+  const handleRegistarAlta = (entrada: EntradaRegistarAlta, idComando: string) =>
+    comandoComRecusa('registarAlta', entrada, idComando, (estado) =>
+      estado.episodios.find((e) => e.id === entrada.episodioId)?.estado === 'alta_concluida'
+        ? null
+        : 'Esta alta foi entretanto anulada. Feche a janela e, se for o caso, registe-a de novo.'
     );
-  };
+  const handleAnularAlta = (episodioId: string) => comandoComRecusa('anularAlta', { episodioId });
 
-  // --- Handlers: Camas Virtuais & Capacidade ---
-  const handleToggleEquipaAtiva = (equipaId: string) => {
-    setState((prev) => ({
-      ...prev,
-      equipas: prev.equipas.map((eq) =>
-        eq.id === equipaId ? { ...eq, ativa: !eq.ativa } : eq
-      ),
-    }));
-  };
-
-  const handleOtimizarRotas = () => {
-    const res = otimizarRotasVRP(state.equipas, state.episodios, fatorTransito);
-    setState((prev) => ({
-      ...prev,
-      episodios: res.episodiosOtimizados,
-      kmPoupadosHoje: Number((prev.kmPoupadosHoje + res.kmPoupados).toFixed(1)),
-    }));
-    setUltimoOtimizacao({
-      kmPoupados: res.kmPoupados,
-      minutosPoupados: res.minutosPoupados,
-    });
-    const detalheJanelas =
-      res.violacoesResolvidas > 0
-        ? ` · ${res.violacoesResolvidas} conflito(s) de janela resolvido(s)`
-        : '';
-    showToast(
-      `Rotas otimizadas (${res.rotasDepois.length} equipas ativas · -${res.kmPoupados} km / -${res.minutosPoupados} min${detalheJanelas}).`
-    );
-  };
-
-  const handleResolverLoneWorker = (episodioId: string) => {
-    setState((prev) => ({
-      ...prev,
-      episodios: prev.episodios.map((e) =>
-        e.id === episodioId ? { ...e, loneWorkerOverdue: false } : e
-      ),
-    }));
-    showToast('Contacto com a equipa confirmado.');
-  };
-
-  const handleCancelarVisitaDoenteSU = (episodioId: string) => {
-    setState((prev) => ({
-      ...prev,
-      episodios: prev.episodios.map((e) =>
-        e.id === episodioId ? { ...e, estado: 'alta_concluida' } : e
-      ),
-    }));
-    showToast('Visita removida da rota de hoje — equipa avisada.');
-  };
-
-  const handleAlterarPrescricaoServidor = (episodioId: string) => {
-    setState((prev) => ({
-      ...prev,
-      episodios: prev.episodios.map((e) =>
-        e.id === episodioId
-          ? {
-              ...e,
-              prescricao: {
-                ...e.prescricao,
-                versao: e.prescricao.versao + 1,
-                descricao: `${e.prescricao.descricao} (dose ajustada)`,
-                atualizadoPor: 'Dr. Tiago Mendes (Coordenação UHD)',
-                atualizadoEm: `Hoje ${nowHHMM()}`,
-              },
-            }
-          : e
-      ),
-    }));
-    showToast('Prescrição atualizada. A equipa será alertada se houver divergência.');
-  };
+  const handleAlterarPrescricaoServidor = (episodioId: string) =>
+    void comando('alterarPrescricaoServidor', { episodioId });
 
   const handleResolverConflito = (
     conflitoId: string,
     decisao: 'manter_servidor_anexar_registo' | 'validar_administracao_terreno'
-  ) => {
-    setState((prev) => ({
-      ...prev,
-      conflitos: prev.conflitos.map((c) =>
-        c.id === conflitoId ? { ...c, resolvido: true, resolucao: decisao } : c
-      ),
-    }));
-    showToast('Divergência de prescrição resolvida.');
-  };
+  ) => void comando('resolverConflito', { conflitoId, decisao });
 
   // --- Handlers: Mapa GIS & Rotas ---
-  const handleTransferirDoenteEquipa = (episodioId: string, novaEquipaId: string) => {
-    setState((prev) => {
-      const maxOrdem = prev.episodios
-        .filter((e) => e.equipaId === novaEquipaId && e.id !== episodioId)
-        .reduce((m, e) => Math.max(m, e.ordemNaRota), 0);
-      return {
-        ...prev,
-        episodios: prev.episodios.map((e) =>
-          e.id === episodioId ? { ...e, equipaId: novaEquipaId, ordemNaRota: maxOrdem + 1 } : e
-        ),
-      };
-    });
-    showToast('Doente transferido de viatura com recálculo imediato de ETAs e mala.');
-  };
+  const handleTransferirDoenteEquipa = (episodioId: string, novaEquipaId: string) =>
+    void comando('transferirDoenteEquipa', { episodioId, novaEquipaId });
 
-  const handleReordenarParagem = (episodioId: string, direcao: 'up' | 'down') => {
-    setState((prev) => {
-      const alvo = prev.episodios.find((e) => e.id === episodioId);
-      if (!alvo) return prev;
-      const mesmaEquipa = prev.episodios
-        .filter(
-          (e) =>
-            e.equipaId === alvo.equipaId &&
-            e.estado !== 'alta_concluida' &&
-            e.estado !== 'alerta_su'
-        )
-        .sort((a, b) => a.ordemNaRota - b.ordemNaRota);
+  const handleReordenarParagem = (episodioId: string, direcao: 'up' | 'down') =>
+    void comando('reordenarParagem', { episodioId, direcao });
 
-      const idx = mesmaEquipa.findIndex((e) => e.id === episodioId);
-      const swapIdx = direcao === 'up' ? idx - 1 : idx + 1;
-      if (idx < 0 || swapIdx < 0 || swapIdx >= mesmaEquipa.length) return prev;
-
-      const reordered = [...mesmaEquipa];
-      [reordered[idx], reordered[swapIdx]] = [reordered[swapIdx], reordered[idx]];
-      const ordemMap = new Map(reordered.map((ep, i) => [ep.id, i + 1]));
-
-      return {
-        ...prev,
-        episodios: prev.episodios.map((e) =>
-          ordemMap.has(e.id) ? { ...e, ordemNaRota: ordemMap.get(e.id)! } : e
-        ),
-      };
-    });
-  };
-
-  const handleConfirmarPinCandidato = (candidatoId: string, coords: Coordenadas) => {
-    setState((prev) => ({
-      ...prev,
-      candidatos: prev.candidatos.map((c) =>
-        c.id === candidatoId
-          ? {
-              ...c,
-              moradaInternamento: {
-                ...c.moradaInternamento,
-                coords,
-                pinConfirmadoManualmente: true,
-              },
-            }
-          : c
-      ),
-    }));
+  const handleConfirmarPinCandidato = async (candidatoId: string, coords: Coordenadas) => {
+    const r = await comando('confirmarPinCandidato', { candidatoId, coords });
+    if (!r) return;
     setCandidatoAjustePinId(null);
     setActiveTab('radar');
-    showToast('Pin ajustado manualmente no mapa. Morada desbloqueada para admissão e rota.');
   };
 
   // --- Handlers: Mala & Logística Inversa ---
-  const handleToggleItemMala = (itemKey: string) => {
-    setState((prev) => ({
-      ...prev,
-      malaCheckedIds: {
-        ...prev.malaCheckedIds,
-        [itemKey]: !prev.malaCheckedIds[itemKey],
-      },
-    }));
-  };
+  const handleToggleItemMala = (itemKey: string) =>
+    void comando('toggleItemMala', { itemId: itemKey });
 
-  const handleEntregarAmostraLab = (amostraId: string) => {
-    setState((prev) => ({
-      ...prev,
-      amostras: prev.amostras.map((a) =>
-        a.id === amostraId
-          ? { ...a, estado: 'entregue_laboratorio', entregueEm: nowHHMM() }
-          : a
-      ),
-    }));
-    showToast('Entrega de amostra biológica confirmada no laboratório HFF.');
-  };
+  const handleEntregarAmostraLab = (amostraId: string) =>
+    void comando('entregarAmostraLab', { amostraId });
 
-  const handleAvancarEstadoEquipamento = (equipamentoId: string) => {
-    setState((prev) => ({
-      ...prev,
-      equipamentos: prev.equipamentos.map((eqp) => {
-        if (eqp.id !== equipamentoId) return eqp;
-        const next = proximoEstadoEquipamento(eqp.estado);
-        return {
-          ...eqp,
-          estado: next,
-          episodioId: next === 'pronto' ? undefined : eqp.episodioId,
-          nomeDoente: next === 'pronto' ? undefined : eqp.nomeDoente,
-          ultimaAtualizacao: `Hoje ${nowHHMM()}`,
-        };
-      }),
-    }));
-  };
+  const handleAvancarEstadoEquipamento = (equipamentoId: string) =>
+    void comando('avancarEstadoEquipamento', { equipamentoId });
 
   // --- Handlers: Modo Terreno Offline-First ---
-  const appendFieldEvent = (
-    episodio: EpisodioUHD,
-    tipo: EventoClinicoLog['tipo'],
-    resumo: string,
-    payload: Record<string, unknown>,
-    basePrescricaoVersaoOverride?: number,
-    sincronizadoOverride?: boolean
-  ) => {
-    const sincronizadoImediato =
-      sincronizadoOverride ??
-      (estadoRedeTerreno === 'rede_hospital_hff' &&
-        state.configuracaoIT.sincronizacaoAutomaticaRedeHFF);
-    const ev: EventoClinicoLog = {
-      id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      episodioId: episodio.id,
-      equipaId: episodio.equipaId,
-      tipo,
-      timestamp: nowHHMM(),
-      criadoOffline: modoAviao,
-      sincronizado: sincronizadoImediato,
-      basePrescricaoVersao: basePrescricaoVersaoOverride ?? episodio.prescricao.versao,
-      payload,
-      resumo,
-    };
-    setState((prev) => ({
-      ...prev,
-      eventosLog: [ev, ...prev.eventosLog],
-    }));
+  /** Contexto do clique: hora real, rede/modo avião (auditoria) e versão da prescrição vista pela equipa. */
+  const contextoTerreno = (ep: EpisodioUHD, basePrescricaoVersao = ep.prescricao.versao) => ({
+    registadoEm: new Date().toISOString(),
+    estadoRede: estadoRedeTerreno,
+    modoAviao,
+    basePrescricaoVersao,
+  });
+
+  const episodioPorId = (episodioId: string) => state.episodios.find((e) => e.id === episodioId);
+
+  /**
+   * Comando de terreno com o resultado que a vista usa para o feedback: 'ok' (confirmado pelo servidor),
+   * 'em_fila' (sem rede: aplicado localmente e guardado na fila offline para reenvio) ou 'falhou' (recusado).
+   */
+  const comandoTerreno = async (nome: string, entrada: unknown): Promise<ResultadoEnvio> => {
+    const pedido: PedidoComando = { nome, entrada, idComando: gerarIdComando() };
+    // Sem rede (ou com ações anteriores ainda por enviar, para manter a ordem): vai direto para a fila.
+    const semRede = modoAviao || (typeof navigator !== 'undefined' && navigator.onLine === false);
+    if (semRede || (filaOffline?.tamanho(sessaoAD.perfil.id) ?? 0) > 0) {
+      if (!enfileirarPedido(pedido)) return 'falhou';
+      if (!semRede) void reenviarFilaOffline();
+      return 'em_fila';
+    }
+    if (await enviarComando(pedido)) return 'ok';
+    return filaOffline?.itens(sessaoAD.perfil.id).some((p) => p.idComando === pedido.idComando) ? 'em_fila' : 'falhou';
   };
 
-  const handleRegistarCheckIn = (
+  const handleRegistarCheckIn = async (
     episodioId: string,
     modo: 'gps_geofence' | 'manual_override',
     distanciaMetros: number
-  ) => {
-    const ep = state.episodios.find((e) => e.id === episodioId);
-    if (!ep) return;
-    const hora = nowHHMM();
-    setState((prev) => ({
-      ...prev,
-      episodios: prev.episodios.map((e) =>
-        e.id === episodioId
-          ? { ...e, checkInAt: hora, checkInModo: modo, loneWorkerOverdue: false }
-          : e
-      ),
-    }));
-    appendFieldEvent(
-      ep,
-      'check_in',
-      modo === 'gps_geofence'
-        ? `Check-in EVV por GPS local (${distanciaMetros}m)`
-        : `Check-in manual (deriva GPS ${distanciaMetros}m)`,
-      { modo, distanciaMetros }
-    );
+  ): Promise<ResultadoEnvio> => {
+    const ep = episodioPorId(episodioId);
+    if (!ep) return 'falhou';
+    return comandoTerreno('registarCheckIn', { ...contextoTerreno(ep), episodioId, modo, distanciaMetros });
   };
 
-  const handleRegistarSinaisVitais = (episodioId: string, vitais: SinaisVitais) => {
-    const ep = state.episodios.find((e) => e.id === episodioId);
-    if (!ep) return;
-    const cls = classificarSinaisVitais(vitais);
-    const reavHora = new Date(Date.now() + 60 * 60000).toLocaleTimeString('pt-PT', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-
-    setState((prev) => ({
-      ...prev,
-      episodios: prev.episodios.map((e) =>
-        e.id === episodioId
-          ? {
-              ...e,
-              sinaisVitaisAtuais: vitais,
-              estado:
-                cls.nivel === 'critico'
-                  ? 'alerta_clinico'
-                  : cls.nivel === 'desvio_ligeiro'
-                    ? 'reavaliacao_60m'
-                    : e.altaHoje
-                      ? 'alta_prevista'
-                      : 'ativo',
-              riscoPrioridade:
-                cls.nivel === 'critico' ? 1 : cls.nivel === 'desvio_ligeiro' ? 1 : e.riscoPrioridade,
-              reavaliacaoAte: cls.nivel === 'desvio_ligeiro' ? reavHora : undefined,
-            }
-          : e
-      ),
-    }));
-
-    appendFieldEvent(
-      ep,
-      'sinais_vitais',
-      `Sinais vitais: PA ${vitais.pas}/${vitais.pad}, FC ${vitais.fc}, SpO2 ${vitais.spo2}%, Temp ${vitais.temp}°C (${cls.nivel})`,
-      { vitais, classificacao: cls.nivel }
-    );
+  const handleRegistarSinaisVitais = async (
+    episodioId: string,
+    vitais: SinaisVitais
+  ): Promise<ResultadoEnvio> => {
+    const ep = episodioPorId(episodioId);
+    if (!ep) return 'falhou';
+    return comandoTerreno('registarSinaisVitais', { ...contextoTerreno(ep), episodioId, vitais });
   };
 
-  const handleRegistarAdministracao = (episodioId: string, nota: string) => {
-    const ep = state.episodios.find((e) => e.id === episodioId);
-    if (!ep) return;
-    // Outside HFF internal network (4G or offline), simulate team acting on cached prescription version if server bumped it
-    const versaoBase =
-      estadoRedeTerreno !== 'rede_hospital_hff'
-        ? Math.max(1, ep.prescricao.versao - (ep.prescricao.versao > 1 ? 1 : 0))
-        : ep.prescricao.versao;
-    appendFieldEvent(ep, 'administracao_terapeutica', nota, { nota }, versaoBase);
+  const handleRegistarAdministracao = async (
+    episodioId: string,
+    nota: string
+  ): Promise<ResultadoEnvio> => {
+    const ep = episodioPorId(episodioId);
+    if (!ep) return 'falhou';
+    // Só com MODO_DEMO: fora da rede HFF simula a versão em cache da prescrição (demonstração de conflitos).
+    const versaoBase = versaoBasePrescricaoTerreno(ep.prescricao.versao, estadoRedeTerreno, sessaoAD.modoDemo === true);
+    return comandoTerreno('registarAdministracao', { ...contextoTerreno(ep, versaoBase), episodioId, nota });
   };
 
-  const handleRegistarColheitaSangue = (
+  const handleRegistarColheitaSangue = async (
     episodioId: string,
     tipoAnalise: string,
     refrigerada: boolean
-  ) => {
-    const ep = state.episodios.find((e) => e.id === episodioId);
-    if (!ep) return;
-    const novaAmostra: AmostraBiologica = {
-      id: `amo-${Date.now()}`,
-      episodioId: ep.id,
-      nomeDoente: ep.nome,
-      equipaId: ep.equipaId,
+  ): Promise<ResultadoEnvio> => {
+    const ep = episodioPorId(episodioId);
+    if (!ep) return 'falhou';
+    return comandoTerreno('registarColheitaSangue', {
+      ...contextoTerreno(ep),
+      episodioId,
       tipoAnalise,
       refrigerada,
-      colhidaEmMs: Date.now(),
-      limiteEstabilidadeMin: refrigerada ? 180 : 120,
-      estado: 'em_transporte',
-    };
-    setState((prev) => ({
-      ...prev,
-      amostras: [novaAmostra, ...prev.amostras],
-    }));
-    appendFieldEvent(
-      ep,
-      'colheita_sangue',
-      `Colheita de sangue (${tipoAnalise}) · estabilidade ${novaAmostra.limiteEstabilidadeMin} min`,
-      { tipoAnalise, refrigerada }
-    );
+    });
   };
 
-  const handleRegistarAtrasoCascata = (episodioId: string, minutos: 15 | 30 | 60) => {
-    const ep = state.episodios.find((e) => e.id === episodioId);
-    if (!ep) return;
-    setState((prev) => ({
-      ...prev,
-      episodios: prev.episodios.map((e) =>
-        e.id === episodioId
-          ? { ...e, atrasoAcumuladoMin: e.atrasoAcumuladoMin + minutos }
-          : e
-      ),
-    }));
-    appendFieldEvent(
-      ep,
-      'atraso_cascata',
-      `Atraso em cascata (+${minutos} min) reportado no domicílio`,
-      { minutos }
-    );
+  const handleRegistarAtrasoCascata = async (
+    episodioId: string,
+    minutos: 15 | 30 | 60
+  ): Promise<ResultadoEnvio> => {
+    const ep = episodioPorId(episodioId);
+    if (!ep) return 'falhou';
+    return comandoTerreno('registarAtrasoCascata', { ...contextoTerreno(ep), episodioId, minutos });
   };
 
-  const handleRegistarCheckOut = (
+  const handleRegistarCheckOut = async (
     episodioId: string,
     notaFinal: string,
     acaoEquipamento?: 'recolhido_viatura' | 'recolha_posterior'
-  ) => {
-    const ep = state.episodios.find((e) => e.id === episodioId);
-    if (!ep) return;
-    const hora = nowHHMM();
-
-    setState((prev) => ({
-      ...prev,
-      episodios: prev.episodios.map((e) =>
-        e.id === episodioId
-          ? {
-              ...e,
-              visitaConcluidaHoje: true,
-              checkOutAt: hora,
-              loneWorkerOverdue: false,
-              notasEvolucao: [`${hora} · ${notaFinal}`, ...e.notasEvolucao],
-            }
-          : e
-      ),
-      equipamentos:
-        acaoEquipamento === 'recolhido_viatura'
-          ? prev.equipamentos.map((eqp) =>
-              eqp.episodioId === episodioId && eqp.estado === 'em_domicilio'
-                ? { ...eqp, estado: 'recolhido', ultimaAtualizacao: `Hoje ${hora}` }
-                : eqp
-            )
-          : prev.equipamentos,
-    }));
-
-    appendFieldEvent(ep, 'check_out', `Check-out concluído: ${notaFinal}`, {
+  ): Promise<ResultadoEnvio> => {
+    const ep = episodioPorId(episodioId);
+    if (!ep) return 'falhou';
+    return comandoTerreno('registarCheckOut', {
+      ...contextoTerreno(ep),
+      episodioId,
       notaFinal,
       acaoEquipamento,
     });
   };
 
-  const handleRegistarMonitorizacaoVisita = (registo: RegistoMonitorizacaoVisita) => {
-    const ep = state.episodios.find((e) => e.id === registo.episodioId);
-    if (!ep) return;
-
-    const emModoTerreno = registo.contextoOrigem === 'terreno';
-    const sincronizadoMonitorizacao = emModoTerreno
-      ? estadoRedeTerreno === 'rede_hospital_hff' &&
-        state.configuracaoIT.sincronizacaoAutomaticaRedeHFF
-      : true;
-    const registoNormalizado: RegistoMonitorizacaoVisita = {
-      ...registo,
-      criadoOffline: emModoTerreno ? modoAviao : false,
-      sincronizado: sincronizadoMonitorizacao,
-    };
-
-    const pedidoEscalonado = avaliarEscalonamentoP2P4(
-      registoNormalizado,
-      ep,
-      state.equipas,
-      fatorTransito
-    );
-    const encerraNaoProgramada =
-      registoNormalizado.incluiPresencial &&
-      registoNormalizado.presencial?.modalidade === 'nao_programada';
-    const nivelTel = registoNormalizado.telefonica?.nivelPrevencao;
-
-    setState((prev) => ({
-      ...prev,
-      monitorizacoes: [registoNormalizado, ...prev.monitorizacoes],
-      pedidosNaoProgramados: pedidoEscalonado
-        ? [pedidoEscalonado, ...prev.pedidosNaoProgramados]
-        : encerraNaoProgramada
-          ? prev.pedidosNaoProgramados.map((p) =>
-              p.episodioId === ep.id && p.estado !== 'resolvida'
-                ? { ...p, estado: 'resolvida' }
-                : p
-            )
-          : prev.pedidosNaoProgramados,
-      episodios: prev.episodios.map((e) => {
-        if (e.id !== ep.id) return e;
-        return {
-          ...e,
-          ultimoNivelPrevencao:
-            nivelTel === 'P1' || nivelTel === 'P2' || nivelTel === 'P3' || nivelTel === 'P4'
-              ? nivelTel
-              : e.ultimoNivelPrevencao,
-          visitaNaoProgramadaPendente: pedidoEscalonado
-            ? true
-            : encerraNaoProgramada
-              ? false
-              : e.visitaNaoProgramadaPendente,
-          riscoPrioridade: pedidoEscalonado ? 1 : e.riscoPrioridade,
-        };
-      }),
-    }));
-
-    const modalidades: string[] = [];
-    if (registoNormalizado.incluiPresencial) {
-      modalidades.push(
-        registoNormalizado.presencial?.modalidade === 'nao_programada'
-          ? 'Presencial (Não prog.)'
-          : 'Presencial (Prog.)'
-      );
-    }
-    if (registoNormalizado.incluiTelefonica) {
-      modalidades.push(nivelTel ? `Telefónica (${nivelTel})` : 'Telefónica');
-    }
-
-    appendFieldEvent(
-      ep,
-      'monitorizacao_visita',
-      `Monitorização HFF registada: ${modalidades.join(' + ')}`,
-      {
-        monitorizacaoId: registoNormalizado.id,
-        incluiPresencial: registoNormalizado.incluiPresencial,
-        incluiTelefonica: registoNormalizado.incluiTelefonica,
-        nivelPrevencao: nivelTel ?? null,
+  const handleRegistarMonitorizacaoVisita = async (
+    registo: RegistoMonitorizacaoVisita
+  ): Promise<ResultadoEnvio> => {
+    const ep = episodioPorId(registo.episodioId);
+    if (!ep) return 'falhou';
+    return comandoTerreno('registarMonitorizacaoVisita', {
+      ...contextoTerreno(ep),
+      episodioId: ep.id,
+      contextoOrigem: registo.contextoOrigem,
+      dados: {
+        ...(registo.incluiPresencial && registo.presencial ? { presencial: registo.presencial } : {}),
+        ...(registo.incluiTelefonica && registo.telefonica ? { telefonica: registo.telefonica } : {}),
+        observacoes: registo.observacoes,
       },
-      undefined,
-      sincronizadoMonitorizacao
-    );
-
-    if (pedidoEscalonado) {
-      showToast(
-        `Alerta ${pedidoEscalonado.nivelPrevencao} criado para ${ep.nome}: sugerida visita não programada com ${pedidoEscalonado.equipaSugeridaNome} (~${pedidoEscalonado.tempoDeslocacaoEstMin} min).`
-      );
-    } else if (!sincronizadoMonitorizacao) {
-      showToast(
-        `Monitorização de ${ep.nome} guardada em fila local (será sincronizada automaticamente na rede interna HFF).`
-      );
-    } else {
-      showToast(
-        `Monitorização de visita registada para ${ep.nome} (${modalidades.join(' + ')}).`
-      );
-    }
-  };
-
-  const handleAgendarVisitaNaoProgramada = (pedidoId: string) => {
-    const pedido = state.pedidosNaoProgramados.find((p) => p.id === pedidoId);
-    if (!pedido) return;
-    const hora = nowHHMM();
-
-    setState((prev) => {
-      const maxOrdemEquipa = prev.episodios
-        .filter((e) => e.equipaId === pedido.equipaSugeridaId && e.id !== pedido.episodioId)
-        .reduce((max, e) => Math.max(max, e.ordemNaRota), 0);
-
-      return {
-        ...prev,
-        pedidosNaoProgramados: prev.pedidosNaoProgramados.map((p) =>
-          p.id === pedidoId ? { ...p, estado: 'agendada_rota' } : p
-        ),
-        episodios: prev.episodios.map((e) => {
-          if (e.id !== pedido.episodioId) return e;
-          const mudouEquipa = e.equipaId !== pedido.equipaSugeridaId;
-          return {
-            ...e,
-            equipaId: pedido.equipaSugeridaId,
-            ordemNaRota: mudouEquipa ? maxOrdemEquipa + 1 : e.ordemNaRota,
-            visitaConcluidaHoje: false,
-            visitaNaoProgramadaPendente: true,
-            competenciaNecessaria: pedido.competenciaRequerida,
-            riscoPrioridade: 1,
-            notasEvolucao: [
-              `${hora} · Visita não programada (${pedido.nivelPrevencao}) adicionada à rota de ${pedido.equipaSugeridaNome}.`,
-              ...e.notasEvolucao,
-            ],
-          };
-        }),
-      };
     });
-
-    showToast(
-      `Visita não programada (${pedido.nivelPrevencao}) de ${pedido.nomeDoente} adicionada à rota de ${pedido.equipaSugeridaNome}.`
-    );
   };
 
-  const handleResolverPedidoNaoProgramado = (pedidoId: string) => {
-    const pedido = state.pedidosNaoProgramados.find((p) => p.id === pedidoId);
-    if (!pedido) return;
+  const handleAgendarVisitaNaoProgramada = (pedidoId: string) =>
+    void comando('agendarVisitaNaoProgramada', { pedidoId });
 
-    setState((prev) => ({
-      ...prev,
-      pedidosNaoProgramados: prev.pedidosNaoProgramados.map((p) =>
-        p.id === pedidoId ? { ...p, estado: 'resolvida' } : p
-      ),
-      episodios: prev.episodios.map((e) =>
-        e.id === pedido.episodioId
-          ? { ...e, visitaNaoProgramadaPendente: false }
-          : e
-      ),
-    }));
-    showToast(`Alerta ${pedido.nivelPrevencao} de ${pedido.nomeDoente} marcado como resolvido.`);
+  const handleResolverPedidoNaoProgramado = (pedidoId: string) =>
+    void comando('resolverPedidoNaoProgramado', { pedidoId });
+
+  const executarSincronizacaoLote = async (origem: 'automatica_rede_hff' | 'manual') => {
+    // As ações feitas sem rede têm de chegar ao servidor antes de sincronizar os eventos.
+    await reenviarFilaOffline();
+    if ((filaOffline?.tamanho(sessaoAD.perfil.id) ?? 0) > 0) return;
+    if (!stateRef.current.eventosLog.some((e) => !e.sincronizado)) return;
+    const r = await comando<ResumoSincronizacao>('sincronizarEventosTerreno', {
+      origem: origem === 'manual' ? 'manual' : 'automatica',
+    });
+    if (!r) return;
+    const hora = nowHHMM();
+    setRotaDescarregadaEm(hora);
+    // Uma repetição (idComando já processado) não traz `dados`: fica só o estado.
+    if (r.dados) setUltimaSincronizacaoAuto({ origem, horario: hora, ...r.dados });
   };
-
-  const executarSincronizacaoLote = useCallback(
-    (origem: 'automatica_rede_hff' | 'manual') => {
-      if (eventosOfflinePendentes.length === 0) return;
-      const res = sincronizarEventosOffline(eventosOfflinePendentes, state.episodios);
-      const syncedIds = new Set(res.eventosSincronizados.map((e) => e.id));
-      const hora = nowHHMM();
-      const totalEnviados = res.eventosSincronizados.length;
-      const totalConflitos = res.novosConflitos.length;
-      const totalSemConflito = Math.max(0, totalEnviados - totalConflitos);
-
-      setState((prev) => ({
-        ...prev,
-        eventosLog: prev.eventosLog.map((ev) =>
-          syncedIds.has(ev.id) ? { ...ev, sincronizado: true } : ev
-        ),
-        monitorizacoes: prev.monitorizacoes.map((m) =>
-          m.sincronizado ? m : { ...m, sincronizado: true }
-        ),
-        conflitos: [...res.novosConflitos, ...prev.conflitos],
-      }));
-      setRotaDescarregadaEm(hora);
-      setUltimaSincronizacaoAuto({
-        origem,
-        horario: hora,
-        totalEnviados,
-        totalSemConflito,
-        totalConflitos,
-      });
-
-      const prefixo =
-        origem === 'automatica_rede_hff'
-          ? 'Rede interna HFF detetada — sincronização automática concluída'
-          : 'Sincronização manual concluída';
-
-      if (totalConflitos > 0) {
-        setNotificacao(
-          `${prefixo}: ${totalSemConflito} registo(s) sem conflito sincronizados e ${totalConflitos} conflito(s) clínico(s) enviados para Camas Virtuais (sem sobrescrever).`
-        );
-      } else {
-        setNotificacao(
-          `${prefixo}: ${totalEnviados} evento(s) clínicos sincronizados com o servidor HFF.`
-        );
-      }
-    },
-    [eventosOfflinePendentes, state.episodios]
-  );
 
   const decisaoSyncHibrida = useMemo(
     () =>
@@ -1351,10 +1017,13 @@ export default function App() {
 
   // Automatic sync when the device reaches HFF internal network (pauses safely while RGPD lock screen is active)
   useEffect(() => {
-    if (!sessaoAD) return;
-    if (!decisaoSyncHibrida.deveDispararAutoSync) return;
-    executarSincronizacaoLote('automatica_rede_hff');
-  }, [sessaoAD, decisaoSyncHibrida.deveDispararAutoSync, executarSincronizacaoLote]);
+    if (!decisaoSyncHibrida.deveDispararAutoSync || autoSyncEmCursoRef.current) return;
+    autoSyncEmCursoRef.current = true;
+    void executarSincronizacaoLote('automatica_rede_hff').finally(() => {
+      autoSyncEmCursoRef.current = false;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [decisaoSyncHibrida.deveDispararAutoSync]);
 
   const handleToggleModoAviao = () => {
     setEstadoRedeTerreno((prev) => (prev === 'offline' ? '4g_rua' : 'offline'));
@@ -1378,25 +1047,24 @@ export default function App() {
   };
 
   const handleLimparCacheRGPD = () => {
-    if (eventosOfflinePendentes.length > 0) {
-      showToast('Sincronize os registos pendentes antes de limpar o dispositivo.');
-      return;
+    // A limpeza RGPD esvazia também a fila offline e os recusados; o ecrã volta ao estado do servidor.
+    const naFila = filaOffline?.tamanho() ?? 0;
+    const recusados = filaOffline?.recusados().length ?? 0;
+    if (naFila + recusados > 0) {
+      const ok = window.confirm(
+        `Existem ${naFila} registo(s) offline por enviar e ${recusados} não aceite(s) pelo servidor neste dispositivo. A limpeza descarta-os definitivamente. Continuar?`
+      );
+      if (!ok) return;
     }
-    const estadoLimpo = removerDadosClinicosDispositivo(state);
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(estadoLimpo));
-    } catch {
-      showToast('Não foi possível apagar os dados deste dispositivo. Contacte a Informática.');
-      return;
-    }
-    setState(estadoLimpo);
+    filaOffline?.limpar();
+    atualizarContagemFila();
+    void recarregarEstado();
+    const concluidos = state.episodios.filter((e) => e.visitaConcluidaHoje).length;
     setRotaDescarregadaEm(null);
-    setEpisodioFocoTerrenoId(null);
-    setCandidatoAjustePinId(null);
-    setUltimoOtimizacao(null);
-    setUltimaSincronizacaoAuto(null);
-    setLimpezasDispositivo((n) => n + 1);
-    showToast('Dados de doentes apagados deste dispositivo.');
+    showToast(
+      `Dados do turno limpos no dispositivo (${concluidos} visita(s) já concluídas)` +
+        (naFila + recusados > 0 ? `; ${naFila} registo(s) por enviar e ${recusados} não aceite(s) descartados.` : '.')
+    );
   };
 
   const navClinica: {
@@ -1409,8 +1077,8 @@ export default function App() {
     { id: 'radar', label: 'Radar SU', shortLabel: 'Radar', icon: Activity, count: pendentesSUCount },
     {
       id: 'camas',
-      label: 'Camas Virtuais',
-      shortLabel: 'Camas',
+      label: 'Internados UHD',
+      shortLabel: 'Internados',
       icon: BedDouble,
       count:
         conflitosAbertosCount + pedidosNaoProgramadosPendentesCount > 0
@@ -1437,6 +1105,9 @@ export default function App() {
   }[] = [
     { id: 'criterios', label: 'Critérios & Regras', shortLabel: 'Critérios', icon: SlidersHorizontal },
     { id: 'gestao', label: 'Impacto & Gestão', shortLabel: 'Gestão', icon: BarChart3 },
+    ...(podeVerMetricas
+      ? [{ id: 'metricas' as const, label: 'Métricas', shortLabel: 'Métricas', icon: Table2 }]
+      : []),
   ];
 
   const navIT: {
@@ -1519,17 +1190,6 @@ export default function App() {
       </button>
     );
   };
-
-  if (!sessaoAD) {
-    return (
-      <LoginADView
-        configuracaoIT={state.configuracaoIT}
-        themeMode={themeMode}
-        onChangeThemeMode={setThemeMode}
-        onAutenticado={handleAutenticado}
-      />
-    );
-  }
 
   const grupoPrincipalAD =
     perfilAtivo.gruposAD[perfilAtivo.gruposAD.length - 1]?.split(',')[0] ?? 'AD';
@@ -1894,7 +1554,10 @@ export default function App() {
               onToggleEquipaAtiva={handleToggleEquipaAtiva}
               onReotimizarEquipasAtivas={handleOtimizarRotas}
               onResolverLoneWorker={handleResolverLoneWorker}
-              onCancelarVisitaDoenteSU={handleCancelarVisitaDoenteSU}
+              onRegistarAlta={handleRegistarAlta}
+              onAnularAlta={handleAnularAlta}
+              onSessaoExpirada={marcarSessaoExpirada}
+              sessaoExpirada={sessaoExpirada}
               onAlterarPrescricaoServidor={handleAlterarPrescricaoServidor}
               onResolverConflito={handleResolverConflito}
               onRegistarMonitorizacaoVisita={handleRegistarMonitorizacaoVisita}
@@ -1939,7 +1602,6 @@ export default function App() {
 
           {activeTab === 'terreno' && (
             <ModoTerrenoView
-              key={`terreno-${limpezasDispositivo}`}
               perfilAtivo={perfilAtivo}
               fatorTransito={fatorTransito}
               equipas={state.equipas}
@@ -1947,6 +1609,12 @@ export default function App() {
               equipamentos={state.equipamentos}
               monitorizacoes={state.monitorizacoes}
               eventosOfflinePendentes={eventosOfflinePendentes}
+              filaOfflineCount={filaOfflineCount}
+              recusadosOffline={recusadosDescritos}
+              onDispensarRecusado={(id) => {
+                filaOffline?.dispensarRecusado(id);
+                atualizarContagemFila();
+              }}
               conflitosAbertosCount={conflitosAbertosCount}
               modoAviao={modoAviao}
               estadoRedeTerreno={estadoRedeTerreno}
@@ -1967,7 +1635,7 @@ export default function App() {
                 setRotaDescarregadaEm(nowHHMM());
                 showToast('Rota do dia guardada no dispositivo.');
               }}
-              onSincronizarLote={() => executarSincronizacaoLote('manual')}
+              onSincronizarLote={() => void executarSincronizacaoLote('manual')}
               onLimparCacheRGPD={handleLimparCacheRGPD}
               onBloquearTerrenoPin={() => handleBloquearSessaoAgora('inatividade_terreno')}
               onRegistarCheckIn={handleRegistarCheckIn}
@@ -2000,6 +1668,10 @@ export default function App() {
               kmPoupadosHoje={state.kmPoupadosHoje}
               politicaAtiva={state.politicaElegibilidade}
             />
+          )}
+
+          {activeTab === 'metricas' && podeVerMetricas && (
+            <MetricasView onSessaoExpirada={marcarSessaoExpirada} sessaoExpirada={sessaoExpirada} />
           )}
 
           {activeTab === 'backoffice' && (
@@ -2063,6 +1735,7 @@ export default function App() {
 
       <SessionTimeoutOverlay
         estado={estadoBloqueio}
+        sessaoExpirada={sessaoExpirada}
         segundosRestantes={segundosRestantesTimeout}
         motivoBloqueio={motivoBloqueio}
         politicaAtiva={politicaTimeoutAtiva}

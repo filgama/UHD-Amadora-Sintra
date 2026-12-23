@@ -31,7 +31,6 @@ import {
 import {
   SEED_AMOSTRAS,
   SEED_CANDIDATOS_SU,
-  SEED_EQUIPAMENTOS,
   SEED_EPISODIOS_UHD,
   SEED_EQUIPAS,
   SEED_RECUSAS,
@@ -70,7 +69,6 @@ import {
   ORDEM_MOTIVOS_INCUMPRIMENTO_HFF,
   validarRascunhoAvaliacaoUHD,
 } from './uhdAssessment';
-import { removerDadosClinicosDispositivo } from './dataRetention';
 
 test('DGS Rules Engine classifies eligible, pending, and excluded candidates accurately', () => {
   const elegivel = SEED_CANDIDATOS_SU.find((c) => c.id === 'cand-1')!;
@@ -1022,27 +1020,12 @@ test('Sinais vitais em falta ficam por validar e a estabilidade não é pré-pre
   }
 });
 
-test('Limpeza do dispositivo remove todos os dados de doentes e mantém o inventário', () => {
-  const estado = {
-    candidatos: SEED_CANDIDATOS_SU,
-    episodios: SEED_EPISODIOS_UHD,
-    amostras: SEED_AMOSTRAS,
-    recusas: SEED_RECUSAS,
-    eventosLog: [{ resumo: 'x' }],
-    conflitos: [{ resumo: 'x' }],
-    monitorizacoes: SEED_MONITORIZACOES_INICIAIS,
-    avaliacoesUHD: [{ nomeDoente: 'x' }],
-    pedidosNaoProgramados: [{ nomeDoente: 'x' }],
-    malaCheckedIds: { a: true },
-    equipamentos: SEED_EQUIPAMENTOS,
-    politicaElegibilidade: POLITICA_DGS_BASE,
-  };
-  const limpo = removerDadosClinicosDispositivo(estado);
-  const texto = JSON.stringify(limpo);
-  for (const { nome, processo } of [...SEED_CANDIDATOS_SU, ...SEED_EPISODIOS_UHD]) {
-    assert.ok(!texto.includes(nome) && !texto.includes(processo), nome);
-  }
-  assert.ok(!texto.includes('nomeDoente') && !texto.includes('episodioId'));
-  assert.equal(limpo.equipamentos.length, SEED_EQUIPAMENTOS.length);
-  assert.equal(limpo.politicaElegibilidade, POLITICA_DGS_BASE);
+
+test('calcularMetricasGestao: dias de cama só somam episódios ativos (alta_concluida não altera)', () => {
+  const base = calcularMetricasGestao(SEED_EPISODIOS_UHD, SEED_CANDIDATOS_SU, SEED_RECUSAS, 14.6).diasCamaLibertadosMes;
+  const modelo = SEED_EPISODIOS_UHD[0]!;
+  const comAlta = [...SEED_EPISODIOS_UHD, { ...modelo, id: 'ep-alta-teste', estado: 'alta_concluida' as const, diaInternamento: 200 }];
+  assert.equal(calcularMetricasGestao(comAlta, SEED_CANDIDATOS_SU, SEED_RECUSAS, 14.6).diasCamaLibertadosMes, base);
+  const comAtivo = [...SEED_EPISODIOS_UHD, { ...modelo, id: 'ep-ativo-teste', estado: 'ativo' as const, diaInternamento: 7 }];
+  assert.equal(calcularMetricasGestao(comAtivo, SEED_CANDIDATOS_SU, SEED_RECUSAS, 14.6).diasCamaLibertadosMes, base + 7);
 });

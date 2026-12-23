@@ -1,0 +1,10 @@
+node_modules
+dist
+dist-server
+.git
+.superpowers
+.env
+.env.*
+!.env.example
+docs
+*.log

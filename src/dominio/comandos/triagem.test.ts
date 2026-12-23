@@ -262,3 +262,30 @@ test('permissões: clínicos sim, informática não (exceto demo)', () => {
     assert.equal(cmd.permitido(ctxTeste('informatica_it').perfil, ctxTeste('informatica_it')), false, cmd.nome);
   }
 });
+
+test('submeterAvaliacaoUHD: semáforo vermelho só admite com médico e justificação', () => {
+  const e = construirEstadoSeed();
+  const c = e.candidatos.find((x) => avaliarCandidatoDGS(x, e.politicaElegibilidade).semaforo === 'vermelho')!;
+  const justificacaoExcecaoAdmissao = 'Decisão clínica discutida com a UCI e a família.';
+  const rascunho = { ...rascunhoAdmissao(c), justificacaoExcecaoAdmissao };
+  const submeter = (r: RascunhoAvaliacaoUHD, role: 'enfermeiro_uhd' | 'medico_uhd') =>
+    submeterAvaliacaoUHD.executar(e, { candidatoId: c.id, rascunho: r }, ctxTeste(role));
+  const invalido = (err: unknown) => err instanceof ErroComando && err.codigo === 'invalido';
+
+  assert.throws(() => submeter(rascunho, 'enfermeiro_uhd'), invalido);
+  assert.throws(() => submeter({ ...rascunho, justificacaoExcecaoAdmissao: '' }, 'medico_uhd'), invalido);
+  assert.throws(() => submeter({ ...rascunho, dataConsentimentoInformado: '' }, 'medico_uhd'), invalido);
+
+  const r = submeter(rascunho, 'medico_uhd');
+  const excecao = r.estado.avaliacoesUHD[0].excecaoAdmissao!;
+  assert.equal(excecao.justificacao, justificacaoExcecaoAdmissao);
+  assert.equal(excecao.autorizadoPorNome, ctxTeste('medico_uhd').perfil.nome);
+  assert.ok(excecao.motivos.length > 0);
+  assert.match(r.estado.episodios[0].notasEvolucao[0].texto, /^Admissão por exceção clínica: /);
+});
+
+test('submeterAvaliacaoUHD: o cliente não pode enviar a exceção já autorizada', () => {
+  const c = pendente(construirEstadoSeed());
+  const rascunho = { ...rascunhoAdmissao(c), excecaoAdmissao: { autorizadoPorNome: 'Outro' } };
+  assert.equal(submeterAvaliacaoUHD.entrada.safeParse({ candidatoId: c.id, rascunho }).success, false);
+});

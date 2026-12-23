@@ -13,6 +13,7 @@ import type {
 
 export const MAX_JUSTIFICACAO_CHARS = 1500;
 export const MAX_OBSERVACOES_AVALIACAO_CHARS = 2000;
+export const MIN_JUSTIFICACAO_EXCECAO_CHARS = 20;
 
 export const LABELS_TIPO_AVALIACAO_UHD: Record<TipoAvaliacaoUHD, string> = {
   primeira_avaliacao: '1ª Avaliação',
@@ -246,6 +247,12 @@ export function gerarRascunhoAvaliacaoUHD(params: {
   const temFalhaClinicaDGS = decisaoDGS.failedRules.some(
     (r) => r.categoria === 'diagnostico' || r.categoria === 'estabilidade' || r.categoria === 'idade'
   );
+  // Sem sinais vitais registados a estabilidade tem de ser respondida pelo avaliador
+  const estabilidadeSugerida: 'sim' | 'nao' | '' = temFalhaClinicaDGS
+    ? 'nao'
+    : decisaoDGS.pendingRules.some((r) => r.categoria === 'estabilidade' && r.semDados)
+      ? ''
+      : 'sim';
   const motivosSugeridos = inferirMotivosSugeridosDGS(decisaoDGS, vagasDisponiveis);
 
   // When re-evaluating, inherit prior details cleanly while refreshing evaluator & type
@@ -289,7 +296,7 @@ export function gerarRascunhoAvaliacaoUHD(params: {
       articulacaoJustificacao: avaliacaoAnterior.articulacaoJustificacao,
       dispositivosMedicosDisponiveis: avaliacaoAnterior.dispositivosMedicosDisponiveis || 'sim',
       dispositivosJustificacao: avaliacaoAnterior.dispositivosJustificacao,
-      estabilidadeClinica: temFalhaClinicaDGS ? 'nao' : 'sim',
+      estabilidadeClinica: estabilidadeSugerida,
       admissaoUHD: sugerirAdmissao,
       dataTransferenciaPrevista: avaliacaoAnterior.dataTransferenciaPrevista || hoje,
       tipoTransporte: avaliacaoAnterior.tipoTransporte || 'ambulancia_sentado',
@@ -301,6 +308,8 @@ export function gerarRascunhoAvaliacaoUHD(params: {
             : avaliacaoAnterior.motivosIncumprimento
           : [],
       outrosMotivosTexto: avaliacaoAnterior.outrosMotivosTexto,
+      // Cada exceção exige fundamentação própria: não se herda da avaliação anterior
+      justificacaoExcecaoAdmissao: '',
       observacoes: avaliacaoAnterior.observacoes,
       avaliadorMedico,
       avaliadorEnfermeiro,
@@ -358,13 +367,14 @@ export function gerarRascunhoAvaliacaoUHD(params: {
     articulacaoJustificacao: '',
     dispositivosMedicosDisponiveis: exequibilidadeDefault,
     dispositivosJustificacao: '',
-    estabilidadeClinica: temFalhaClinicaDGS ? 'nao' : 'sim',
+    estabilidadeClinica: estabilidadeSugerida,
     admissaoUHD: sugerirAdmissao,
     dataTransferenciaPrevista: hoje,
     tipoTransporte: 'ambulancia_sentado',
     outroTipoTransporte: '',
     motivosIncumprimento: sugerirAdmissao === 'nao' ? motivosSugeridos : [],
     outrosMotivosTexto: '',
+    justificacaoExcecaoAdmissao: '',
     observacoes: candidato.validacao.observacoes ?? '',
     avaliadorMedico,
     avaliadorEnfermeiro,
@@ -382,15 +392,47 @@ export interface ResultadoValidacaoAvaliacaoUHD {
   errosPorCampo: Record<string, string>;
 }
 
+const CAMPOS_CRITERIO_ADMISSAO = [
+  ['condicoesHabitabilidade', 'Condições de habitabilidade não adequadas'],
+  ['terapeuticaDisponivel', 'Terapêutica não disponível'],
+  ['mcdtsProgramados', "MCDT's não programados"],
+  ['articulacaoOutrasEspecialidades', 'Articulação com outras especialidades não assegurada'],
+  ['dispositivosMedicosDisponiveis', 'Dispositivos médicos não disponíveis'],
+  ['estabilidadeClinica', 'Sem estabilidade clínica'],
+] as const;
+
+/** Critérios não cumpridos que só uma decisão médica fundamentada pode ultrapassar. */
+export function listarMotivosExcecaoAdmissao(
+  rascunho: RascunhoAvaliacaoUHD,
+  decisaoDGS: ResultadoDecisaoDGS
+): string[] {
+  if (rascunho.admissaoUHD !== 'sim') return [];
+  return [
+    ...decisaoDGS.failedRules.map((r) => `${r.label}: ${r.detalhe}`),
+    ...CAMPOS_CRITERIO_ADMISSAO.filter(([campo]) => rascunho[campo] === 'nao').map(
+      ([, label]) => label
+    ),
+  ];
+}
+
+export function podeAutorizarExcecaoAdmissao(perfil: PerfilUtilizador): boolean {
+  return perfil.role === 'medico_uhd' || perfil.role === 'direcao_clinica';
+}
+
 /**
  * Mirrors exact conditional mandatory rules of Soarian HFF_UHD_Avaliacao:
  * - tipoAvaliacao & admissaoUHD are always required.
  * - When admissaoUHD === 'sim': all 9 starred admission criteria are REQUIRED (habitability, 3 address parts, 4 feasibility items, clinical stability) + bed availability + 'Outro' transport specification if selected.
  * - When admissaoUHD === 'nao': all 9 starred fields become OPTIONAL, and >= 1 of the 11 official non-compliance reasons is REQUIRED (+ 'Outros' text if selected).
+ *
+ * Regras adicionais de segurança quando admissaoUHD === 'sim':
+ * - a data do consentimento informado é obrigatória e não admite exceção;
+ * - semáforo vermelho ou qualquer critério respondido 'Não' exige perfil médico e justificação.
  */
 export function validarRascunhoAvaliacaoUHD(
   rascunho: RascunhoAvaliacaoUHD,
-  vagasDisponiveis: number
+  vagasDisponiveis: number,
+  contexto: { decisaoDGS: ResultadoDecisaoDGS; perfilAtivo: PerfilUtilizador }
 ): ResultadoValidacaoAvaliacaoUHD {
   const erros: Record<string, string> = {};
 
@@ -406,6 +448,11 @@ export function validarRascunhoAvaliacaoUHD(
     if (vagasDisponiveis <= 0) {
       erros.admissaoUHD =
         'Não existem vagas disponíveis em Internados UHD para confirmar nova admissão.';
+    }
+
+    if (!rascunho.dataConsentimentoInformado) {
+      erros.dataConsentimentoInformado =
+        'Indique a data do consentimento informado assinado. É obrigatória para admitir.';
     }
 
     if (!rascunho.condicoesHabitabilidade) {
@@ -451,6 +498,17 @@ export function validarRascunhoAvaliacaoUHD(
     if (rascunho.tipoTransporte === 'outro' && !rascunho.outroTipoTransporte.trim()) {
       erros.outroTipoTransporte = 'Especifique o outro tipo de transporte previsto.';
     }
+
+    if (listarMotivosExcecaoAdmissao(rascunho, contexto.decisaoDGS).length > 0) {
+      if (!podeAutorizarExcecaoAdmissao(contexto.perfilAtivo)) {
+        erros.justificacaoExcecaoAdmissao =
+          'Só um médico pode admitir um doente com critérios não cumpridos.';
+      } else if (
+        rascunho.justificacaoExcecaoAdmissao.trim().length < MIN_JUSTIFICACAO_EXCECAO_CHARS
+      ) {
+        erros.justificacaoExcecaoAdmissao = `Fundamente a decisão clínica (mínimo ${MIN_JUSTIFICACAO_EXCECAO_CHARS} caracteres).`;
+      }
+    }
   } else if (rascunho.admissaoUHD === 'nao') {
     if (rascunho.motivosIncumprimento.length === 0) {
       erros.motivosIncumprimento =
@@ -471,6 +529,7 @@ export function validarRascunhoAvaliacaoUHD(
     ['mcdtsJustificacao', rascunho.mcdtsJustificacao],
     ['articulacaoJustificacao', rascunho.articulacaoJustificacao],
     ['dispositivosJustificacao', rascunho.dispositivosJustificacao],
+    ['justificacaoExcecaoAdmissao', rascunho.justificacaoExcecaoAdmissao],
   ];
 
   for (const [campo, valor] of justificacoes) {
@@ -492,14 +551,20 @@ export function validarRascunhoAvaliacaoUHD(
 export function construirRegistoAvaliacaoUHD(params: {
   candidato: CandidatoSU;
   rascunho: RascunhoAvaliacaoUHD;
+  decisaoDGS: ResultadoDecisaoDGS;
   perfilAtivo: PerfilUtilizador;
   episodioId?: string;
   registadoEm: string;
   /** Id explícito (comandos puros); por omissão gera um id local. */
   id?: string;
 }): RegistoAvaliacaoUHD {
-  const { candidato, rascunho, perfilAtivo, episodioId, registadoEm } = params;
-  const { origemAutopreenchimento: _omit, ...dadosLimpos } = rascunho;
+  const { candidato, rascunho, decisaoDGS, perfilAtivo, episodioId, registadoEm } = params;
+  const {
+    origemAutopreenchimento: _omit,
+    justificacaoExcecaoAdmissao,
+    ...dadosLimpos
+  } = rascunho;
+  const motivosExcecao = listarMotivosExcecaoAdmissao(rascunho, decisaoDGS);
   return {
     ...dadosLimpos,
     id: params.id ?? `aval-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -527,6 +592,17 @@ export function construirRegistoAvaliacaoUHD(params: {
       rascunho.admissaoUHD === 'sim' && rascunho.tipoTransporte === 'outro'
         ? rascunho.outroTipoTransporte.trim()
         : '',
+    excecaoAdmissao:
+      motivosExcecao.length > 0
+        ? {
+            motivos: motivosExcecao,
+            justificacao: justificacaoExcecaoAdmissao.trim(),
+            semaforo: decisaoDGS.semaforo,
+            policyVersion: decisaoDGS.policyVersion,
+            autorizadoPorNome: perfilAtivo.nome,
+            autorizadoPorMecanografico: perfilAtivo.numeroMecanografico,
+          }
+        : undefined,
   };
 }
 

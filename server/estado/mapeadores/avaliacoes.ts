@@ -49,6 +49,7 @@ function dadosDe(a: RegistoAvaliacaoUHD): DadosAvaliacao {
     motivosIncumprimento: a.motivosIncumprimento,
     outrosMotivosTexto: a.outrosMotivosTexto,
     observacoes: a.observacoes,
+    ...(a.excecaoAdmissao ? { excecaoAdmissao: a.excecaoAdmissao } : {}),
   });
 }
 

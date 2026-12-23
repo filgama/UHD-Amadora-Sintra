@@ -53,6 +53,17 @@ export const esquemaDadosAvaliacao = z.strictObject({
   ),
   outrosMotivosTexto: z.string(),
   observacoes: z.string(),
+  /** Só existe quando um médico admitiu apesar de critérios não cumpridos; preenchido pelo servidor. */
+  excecaoAdmissao: z
+    .strictObject({
+      motivos: z.array(z.string()).min(1),
+      justificacao: z.string(),
+      semaforo: z.enum(['verde', 'amarelo', 'vermelho']),
+      policyVersion: z.string(),
+      autorizadoPorNome: z.string(),
+      autorizadoPorMecanografico: z.string(),
+    })
+    .optional(),
 });
 
 export type DadosAvaliacao = z.infer<typeof esquemaDadosAvaliacao>;

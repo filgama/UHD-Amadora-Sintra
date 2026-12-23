@@ -26,11 +26,13 @@ import {
   LABELS_PARENTESCO_CUIDADOR,
   LABELS_TIPO_AVALIACAO_UHD,
   LABELS_TIPO_TRANSPORTE_UHD,
+  listarMotivosExcecaoAdmissao,
   MAX_JUSTIFICACAO_CHARS,
   MAX_OBSERVACOES_AVALIACAO_CHARS,
   ORDEM_MOTIVOS_INCUMPRIMENTO_HFF,
   ORDEM_PARENTESCOS_CUIDADOR,
   ORDEM_TIPOS_TRANSPORTE_UHD,
+  podeAutorizarExcecaoAdmissao,
   validarRascunhoAvaliacaoUHD,
 } from '../engine/uhdAssessment';
 import { LABELS_PROCEDIMENTO } from '../engine/clinicalOps';
@@ -250,6 +252,13 @@ export function AvaliacaoUHDForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [candidato.id, avaliacaoAnterior?.id, perfilAtivo.id]);
 
+  const motivosExcecao = listarMotivosExcecaoAdmissao(rascunho, decisaoDGS);
+  const podeAutorizarExcecao = podeAutorizarExcecaoAdmissao(perfilAtivo);
+  const semExcecao = motivosExcecao.length === 0;
+  useEffect(() => {
+    if (semExcecao) limparErro('justificacaoExcecaoAdmissao');
+  }, [semExcecao]);
+
   const criteriosAdmissaoObrigatorios = rascunho.admissaoUHD !== 'nao';
 
   const limparErro = (campo: string) => {
@@ -313,7 +322,10 @@ export function AvaliacaoUHDForm({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const res = validarRascunhoAvaliacaoUHD(rascunho, vagasDisponiveis);
+    const res = validarRascunhoAvaliacaoUHD(rascunho, vagasDisponiveis, {
+      decisaoDGS,
+      perfilAtivo,
+    });
     if (!res.valido) {
       setErros(res.errosPorCampo);
       const primeiroCampo = Object.keys(res.errosPorCampo)[0];
@@ -429,6 +441,9 @@ export function AvaliacaoUHDForm({
               className="block text-xs font-semibold text-[var(--eds-text-icon-default)]"
             >
               Data de Consentimento informado assinado
+              {criteriosAdmissaoObrigatorios && (
+                <span className="text-[var(--eds-text-icon-red)]"> *</span>
+              )}
             </label>
             <input
               id="aval-data-consentimento"
@@ -437,11 +452,19 @@ export function AvaliacaoUHDForm({
               value={rascunho.dataConsentimentoInformado}
               onChange={(e) => {
                 const v = e.target.value;
+                limparErro('dataConsentimentoInformado');
                 setRascunho((prev) => ({ ...prev, dataConsentimentoInformado: v }));
                 syncValidacaoCandidato({ consentimentoInformado: Boolean(v) });
               }}
-              className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular"
+              className={`eds-input w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular ${
+                erros.dataConsentimentoInformado ? 'eds-input-error' : ''
+              }`}
             />
+            {erros.dataConsentimentoInformado && (
+              <p role="alert" className="text-xs font-semibold text-[var(--eds-input-error-text)]">
+                {erros.dataConsentimentoInformado}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1">
@@ -937,7 +960,9 @@ export function AvaliacaoUHDForm({
                   (r) => r.categoria === 'estabilidade' || r.categoria === 'diagnostico'
                 )
                   ? 'Sinalizado com critérios de instabilidade ou exclusão clínica.'
-                  : `Sinais vitais do SU: PA ${candidato.sinaisVitais.pas}/${candidato.sinaisVitais.pad} · SpO2 ${candidato.sinaisVitais.spo2}%.`
+                  : decisaoDGS.pendingRules.some((r) => r.categoria === 'estabilidade' && r.semDados)
+                    ? 'Faltam sinais vitais ou análises do SU. Confirme-os antes de responder.'
+                    : `Sinais vitais do SU: PA ${candidato.sinaisVitais.pas}/${candidato.sinaisVitais.pad} · SpO2 ${candidato.sinaisVitais.spo2}%.`
               }
               obrigatorio={criteriosAdmissaoObrigatorios}
               valor={rascunho.estabilidadeClinica}
@@ -1103,6 +1128,58 @@ export function AvaliacaoUHDForm({
                   {erros.outroTipoTransporte && (
                     <p role="alert" className="text-xs font-semibold text-[var(--eds-input-error-text)]">
                       {erros.outroTipoTransporte}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {!semExcecao && (
+                <div id="campo-justificacaoExcecaoAdmissao" className="space-y-2">
+                  <EdsSystemNotification
+                    severity={podeAutorizarExcecao ? 'warning' : 'error'}
+                    title={
+                      podeAutorizarExcecao
+                        ? 'Admissão por exceção: critérios não cumpridos'
+                        : 'Só um médico pode admitir este doente'
+                    }
+                  >
+                    <ul className="list-disc pl-4 space-y-0.5 text-xs">
+                      {motivosExcecao.map((m) => (
+                        <li key={m}>{m}</li>
+                      ))}
+                    </ul>
+                  </EdsSystemNotification>
+                  {podeAutorizarExcecao && (
+                    <>
+                      <label
+                        htmlFor="aval-justificacao-excecao"
+                        className="block text-xs font-semibold text-[var(--eds-text-icon-default)]"
+                      >
+                        Justificação clínica da exceção{' '}
+                        <span className="text-[var(--eds-text-icon-red)]">*</span>
+                      </label>
+                      <textarea
+                        id="aval-justificacao-excecao"
+                        rows={3}
+                        maxLength={MAX_JUSTIFICACAO_CHARS}
+                        value={rascunho.justificacaoExcecaoAdmissao}
+                        onChange={(e) => {
+                          limparErro('justificacaoExcecaoAdmissao');
+                          setRascunho((prev) => ({
+                            ...prev,
+                            justificacaoExcecaoAdmissao: e.target.value,
+                          }));
+                        }}
+                        placeholder="Fica registada com o seu nome e nº mecanográfico."
+                        className={`eds-input w-full px-3 py-2 text-xs ${
+                          erros.justificacaoExcecaoAdmissao ? 'eds-input-error' : ''
+                        }`}
+                      />
+                    </>
+                  )}
+                  {erros.justificacaoExcecaoAdmissao && (
+                    <p role="alert" className="text-xs font-semibold text-[var(--eds-input-error-text)]">
+                      {erros.justificacaoExcecaoAdmissao}
                     </p>
                   )}
                 </div>
@@ -1340,7 +1417,7 @@ export function AvaliacaoUHDForm({
       {totalErros > 0 && (
         <EdsSystemNotification severity="error">
           <span className="text-xs">
-            Existem <strong>{totalErros}</strong> campo(s) obrigatório(s) por concluir na avaliação
+            Existem <strong>{totalErros}</strong> campo(s) por corrigir na avaliação
             UHD. Verifique os avisos assinalados acima.
           </span>
         </EdsSystemNotification>

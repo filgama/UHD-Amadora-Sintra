@@ -5,6 +5,7 @@ import {
   type EstadoDominio,
 } from '../../../shared/estado';
 import { gerarCandidatoHL7 } from '../../engine/clinicalOps';
+import { avaliarCandidatoDGS } from '../../engine/dgsRules';
 import {
   comporTextoMorada,
   construirRegistoAvaliacaoUHD,
@@ -63,7 +64,9 @@ const atualizarCandidatoSchema: z.ZodType<EntradaAtualizarCandidato> = z.object(
 });
 
 const avaliadorSchema = z.object({ nome: z.string(), numeroMecanografico: z.string() });
-const rascunhoSchema = esquemaDadosAvaliacao.extend({
+// A exceção é construída pelo servidor a partir da sessão; o cliente só envia a justificação
+const rascunhoSchema = esquemaDadosAvaliacao.omit({ excecaoAdmissao: true }).extend({
+  justificacaoExcecaoAdmissao: z.string().default(''),
   tipoAvaliacao: z.enum(['primeira_avaliacao', 'reavaliacao', '']),
   admissaoUHD: z.enum(['sim', 'nao', '']),
   dataTransferenciaPrevista: dataOuVazio,
@@ -174,7 +177,11 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
     if (!candidato) throw new ErroComando('nao_encontrado', `Candidato ${candidatoId} não encontrado.`);
     const perfilAtivo = ctx.perfil;
     const camasOcupadas = estado.episodios.filter((e) => e.estado !== 'alta_concluida').length;
-    const validacao = validarRascunhoAvaliacaoUHD(rascunho, Math.max(0, CAPACIDADE_MAX_CAMAS - camasOcupadas));
+    const decisaoDGS = avaliarCandidatoDGS(candidato, estado.politicaElegibilidade);
+    const validacao = validarRascunhoAvaliacaoUHD(rascunho, Math.max(0, CAPACIDADE_MAX_CAMAS - camasOcupadas), {
+      decisaoDGS,
+      perfilAtivo,
+    });
     if (!validacao.valido) {
       const primeira = Object.values(validacao.errosPorCampo)[0] ?? 'Avaliação inválida.';
       throw new ErroComando('invalido', primeira);
@@ -202,11 +209,15 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
       const registoAvaliacao = construirRegistoAvaliacaoUHD({
         candidato,
         rascunho,
+        decisaoDGS,
         perfilAtivo,
         episodioId,
         registadoEm: `Hoje ${hora}`,
         id: `aval-${uuid}`,
       });
+      const notasExcecao = registoAvaliacao.excecaoAdmissao
+        ? [criarNota(`Admissão por exceção clínica: ${registoAvaliacao.excecaoAdmissao.justificacao}`, ctx)]
+        : [];
       const maxOrdem = estado.episodios
         .filter((e) => e.equipaId === equipaDestino)
         .reduce((max, e) => Math.max(max, e.ordemNaRota), 0);
@@ -229,6 +240,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
               pontoReferencia: pontoRefLimpo ?? episodioExistente.fichaSobrevivencia.pontoReferencia,
             },
             notasEvolucao: [
+              ...notasExcecao,
               criarNota(`${rotuloTipo} UHD atualizada por ${perfilAtivo.nome}.`, ctx),
               ...episodioExistente.notasEvolucao,
             ],
@@ -284,6 +296,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
             outroTipoTransporte:
               rascunho.tipoTransporte === 'outro' ? rascunho.outroTipoTransporte.trim() || undefined : undefined,
             notasEvolucao: [
+              ...notasExcecao,
               criarNota(`Admitido em UHD (${rotuloTipo} · ${candidato.moradaInternamento.freguesia}).`, ctx),
             ],
           };
@@ -316,6 +329,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
     const registoAvaliacao = construirRegistoAvaliacaoUHD({
       candidato,
       rascunho,
+      decisaoDGS,
       perfilAtivo,
       registadoEm: `Hoje ${hora}`,
       id: `aval-${uuid}`,

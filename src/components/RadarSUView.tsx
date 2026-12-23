@@ -354,8 +354,8 @@ export function RadarSUView({
                         <span className="font-mono-tabular">~{decisao.tempoConducaoMin} min</span>
                         <span aria-hidden="true">·</span>
                         <span className="font-mono-tabular">
-                          PAS {candidato.sinaisVitais.pas}/{candidato.sinaisVitais.pad} · SpO2{' '}
-                          {candidato.sinaisVitais.spo2}%
+                          PAS {candidato.sinaisVitais?.pas ?? '—'}/{candidato.sinaisVitais?.pad ?? '—'} · SpO2{' '}
+                          {candidato.sinaisVitais?.spo2 ?? '—'}%
                         </span>
                         {numAvals > 0 && (
                           <>

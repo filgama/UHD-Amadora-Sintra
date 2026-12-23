@@ -55,6 +55,44 @@ describe('POST /api/comandos/:nome', () => {
     await s.terminar();
   });
 
+  it('admissão com semáforo vermelho: 4xx para enfermagem; médico com justificação fica gravado', async () => {
+    const med = await cliente(s, '30914');
+    const antes = await estadoAtual(med);
+    const c = antes.candidatos.find(
+      (x) => x.estadoTriagem === 'pendente' && avaliarCandidatoDGS(x, antes.politicaElegibilidade).semaforo === 'vermelho'
+    )!;
+    const rascunho = gerarRascunhoAvaliacaoUHD({
+      candidato: c,
+      decisaoDGS: avaliarCandidatoDGS(c, antes.politicaElegibilidade),
+      perfilAtivo: PERFIS_PILOTO[1]!,
+      vagasDisponiveis: 1,
+    });
+    const entrada = {
+      candidatoId: c.id,
+      rascunho: {
+        ...rascunho,
+        admissaoUHD: 'sim',
+        dataConsentimentoInformado: '2026-12-11',
+        condicoesHabitabilidade: 'sim',
+        terapeuticaDisponivel: 'sim',
+        mcdtsProgramados: 'sim',
+        articulacaoOutrasEspecialidades: 'sim',
+        dispositivosMedicosDisponiveis: 'sim',
+        justificacaoExcecaoAdmissao: 'Decisão clínica discutida com a UCI e a família.',
+      },
+    };
+    const recusada = await comando(enf, 'submeterAvaliacaoUHD', entrada);
+    assert.ok(recusada.status >= 400 && recusada.status < 500, String(recusada.status));
+    assert.match(await recusada.text(), /Só um médico/);
+    assert.equal((await estadoAtual(med)).avaliacoesUHD.length, antes.avaliacoesUHD.length);
+
+    const aceite = await comando(med, 'submeterAvaliacaoUHD', entrada);
+    assert.equal(aceite.status, 200, await aceite.clone().text());
+    const registo = (await estadoAtual(med)).avaliacoesUHD.find((a) => a.candidatoId === c.id)!;
+    assert.equal(registo.excecaoAdmissao?.autorizadoPorMecanografico, '30914');
+    assert.equal(registo.excecaoAdmissao?.justificacao, entrada.rascunho.justificacaoExcecaoAdmissao);
+  });
+
   it('todos os comandos edicao_registo declaram versaoAtual', () => {
     for (const c of Object.values(COMANDOS)) {
       if (c.tipo === 'edicao_registo') assert.equal(typeof c.versaoAtual, 'function', c.nome);

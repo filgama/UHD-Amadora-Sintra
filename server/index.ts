@@ -1,15 +1,17 @@
 import 'dotenv/config';
-import { lerConfig } from './config';
+import { avisosConfig, lerConfig } from './config';
 import { criarApp } from './app';
 import { criarDb, criarPool } from './db/cliente';
 import { migrar } from './db/migrar';
-import { prepararBase } from './estado/repositorio';
+import { confirmarAmbiente, prepararBase } from './estado/repositorio';
 
 async function main(): Promise<void> {
   const config = lerConfig(process.env);
+  for (const aviso of avisosConfig(config)) console.warn(`AVISO: ${aviso}`);
   const pool = criarPool(config.databaseUrl);
   await migrar(pool);
   const db = criarDb(pool);
+  if (config.nodeEnv === 'production') await confirmarAmbiente(db, config.modoDemo);
   // Sempre: utilizadores do piloto, configuração IT e política base (se faltarem). Demo clínica só com SEED_DEMO=true.
   await prepararBase(db, new Date(), { seedDemo: config.seedDemo });
   const app = criarApp({ db, pool, config });

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { motivoPinRecusado, MAX_TENTATIVAS_PIN } from '../../shared/pin';
 import { bloquearSessao, cifrarPin, definirPinSessao, desbloquearComPin, lerBloqueio } from '../auth/bloqueio';
+import { criarLimiteTentativas } from '../auth/tentativas';
 import { lerConfigIT, type Autenticador } from '../auth/autenticador';
 import { exigirSessao, minutosTimeoutSessao, NOME_COOKIE } from '../auth/sessao';
 import type { Db } from '../db/cliente';
@@ -20,6 +21,7 @@ export function rotasSessao(
   modoDemo: boolean,
 ): Router {
   const r = Router();
+  const limite = criarLimiteTentativas();
 
   r.post('/sessao', async (req, res, next) => {
     try {
@@ -28,6 +30,13 @@ export function rotasSessao(
         res.status(400).json({ erro: 'pedido_invalido' });
         return;
       }
+      const ip = req.ip ?? '';
+      const minutosEspera = limite.espera(identificador, ip, agora().getTime());
+      if (minutosEspera > 0) {
+        res.set('Retry-After', String(minutosEspera * 60)).status(429).json({ erro: 'demasiadas_tentativas', detalhes: { minutosEspera } });
+        return;
+      }
+      limite.contar(identificador, ip, agora().getTime());
       const resultado = await autenticador.autenticar(identificador, palavraPasse);
       if (!resultado.ok) {
         const idSeguro = identificadorParaRegisto(identificador);
@@ -36,6 +45,7 @@ export function rotasSessao(
         res.status(401).json({ erro: resultado.erro });
         return;
       }
+      limite.acertou(identificador, ip);
       const { perfil } = resultado;
       const idAnterior = req.session.utilizadorId;
       const anterior = idAnterior ? await lerBloqueio(db, req.sessionID) : null;

@@ -2,7 +2,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { count, sql } from 'drizzle-orm';
 import type { Db, Tx } from '../db/cliente';
 import { BLOQUEIO_SEED } from '../db/bloqueios';
-import { candidatosSu, configuracaoIt, episodiosUhd, equipas as equipasTabela, politicasElegibilidade, utilizadores } from '../db/esquema';
+import {
+  ambienteBase, candidatosSu, configuracaoIt, episodiosUhd, equipas as equipasTabela, politicasElegibilidade, utilizadores } from '../db/esquema';
 import type { EstadoDominio } from '../../shared/estado';
 import { POLITICA_DGS_BASE } from '../../src/engine/dgsRules';
 import { CONFIG_INTEGRACAO_IT_BASE } from '../../src/engine/policyPermissions';
@@ -263,6 +264,21 @@ async function carregarDemoSeSemDadosClinicos(tx: Tx, agora: Date): Promise<bool
   const depois: EstadoDominio = { ...demo, politicaElegibilidade: antes.politicaElegibilidade, configuracaoIT: antes.configuracaoIT };
   await persistirDemoComHistorico(tx, antes, depois, agora);
   return true;
+}
+
+/**
+ * O treino e o real nunca partilham a base. O primeiro arranque marca-a; depois, arrancar no outro modo é recusado,
+ * porque o treino deixa apagar tudo («Repor dados do piloto») e o real não pode ter doentes inventados.
+ */
+export async function confirmarAmbiente(db: Db, treino: boolean): Promise<void> {
+  await db.insert(ambienteBase).values({ treino }).onConflictDoNothing();
+  const [marca] = await db.select().from(ambienteBase);
+  if (marca!.treino === treino) return;
+  throw new Error(
+    marca!.treino
+      ? 'Esta base de dados é de treino e tem doentes inventados. Para dados reais, usar uma base nova.'
+      : 'Esta base de dados é a real. Não arranca com MODO_DEMO=true, que permitiria apagar tudo.',
+  );
 }
 
 /**

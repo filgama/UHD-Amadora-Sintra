@@ -73,6 +73,8 @@ docker compose exec -T db pg_restore -U uhd -d uhd --clean --if-exists /tmp/uhd.
 docker compose start app
 ```
 
+Para cópias automáticas e cifradas, e para ensaiar o restauro: [docs/fase-4/copias-e-vigilancia.md](docs/fase-4/copias-e-vigilancia.md).
+
 O volume da base guarda a palavra-passe com que foi criado: o `POSTGRES_PASSWORD` do `.env` tem de ser sempre o mesmo, senão a aplicação deixa de ligar. Agende a cópia e guarde os ficheiros fora do servidor. (No Git Bash do Windows, prefixe os comandos com `MSYS_NO_PATHCONV=1` para os caminhos `/tmp` não serem convertidos.)
 
 ## Exportar dados dos formulários
@@ -88,7 +90,7 @@ O mesmo para `v_monitorizacoes`.
 
 ## Métricas
 
-O separador **Métricas** mostra os indicadores do mês escolhido e o acumulado desde 1 de janeiro, em três secções: **Referenciação**, **Produção** e **Visitas e monitorização**. Na secção fechada **Formulários** há uma tabela por pergunta da Avaliação UHD e da Monitorização de visita. Os números são calculados no servidor. O ecrã não se atualiza sozinho: recarrega quando muda o ano ou o mês.
+O separador **Métricas** mostra os indicadores do mês escolhido e o acumulado desde 1 de janeiro, em quatro secções: **Referenciação**, **Produção**, **Visitas e monitorização** e **Indicadores da Norma DGS 020/2018** (a fórmula de cada um está por baixo da tabela). Na secção fechada **Formulários** há uma tabela por pergunta da Avaliação UHD e da Monitorização de visita. Os números são calculados no servidor. O ecrã não se atualiza sozinho: recarrega quando muda o ano ou o mês.
 
 - **Quem vê:** direção clínica, médicos e enfermeiros da UHD. A Informática (IT) não vê (acesso recusado, 403).
 - **Datas:** em hora de Lisboa. Os dias de internamento contam o dia da admissão e não o da alta.
@@ -102,7 +104,7 @@ O separador **Métricas** mostra os indicadores do mês escolhido e o acumulado 
 
 **Alta na aplicação.** Em «Internados UHD», «Teve alta» regista o fim do internamento (data, tipo de fecho, destino na alta clínica, observação e quem registou) e «Transferido para o hospital» faz o mesmo quando o doente segue para o hospital. Uma alta registada por engano pode ser anulada no próprio dia ou no dia seguinte, em «Altas recentes». É um registo de coordenação da equipa: a alta oficial e a nota de alta fazem-se no SClínico.
 
-**Lacunas.** Não há integração automática com o SClínico/SONHO: se a equipa não registar a alta, o doente continua na lista e os números de Produção (altas, demora média, dias de internamento, ocupação, internados no fim do mês) ficam errados. As altas anteriores a este registo não têm tipo de fecho nem destino. Ainda não são recolhidos os reinternamentos nem as visitas por profissional. A lista de indicadores ainda não foi acertada com os mapas oficiais (ACOMP_M_HDOM).
+**Lacunas.** Não há integração automática com o SClínico/SONHO: se a equipa não registar a alta, o doente continua na lista e os números de Produção (altas, demora média, dias de internamento, ocupação, internados no fim do mês) ficam errados. As altas anteriores a este registo não têm tipo de fecho nem destino. O reinternamento só conta regressos à UHD. Ainda não são recolhidas as visitas por profissional. A lista de indicadores ainda não foi acertada com os mapas oficiais (ACOMP_M_HDOM).
 
 ## Desenvolvimento local
 
@@ -132,6 +134,8 @@ Com `AUTH_MODO=piloto` o utilizador é identificado por nº mecanográfico, nome
 As ações "Repor dados do piloto", "Ingerir HL7" e "Simular ADT^A04 (Doente UHD no SU)" só existem com `MODO_DEMO=true` (repor só para Informática).
 
 ## Antes de usar com dados reais
+
+O ponto da situação, com quem assina cada linha, está em [docs/fase-4](docs/fase-4/README.md). O primeiro arranque marca a base como de treino ou real; depois não arranca no outro modo.
 
 O modo piloto **não valida palavras-passe**. Antes de introduzir dados de doentes:
 

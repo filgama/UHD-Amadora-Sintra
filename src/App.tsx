@@ -71,6 +71,7 @@ import {
   DEFAULTS_TIMEOUT_HOSPITALAR,
   resolverPoliticaTimeoutAtiva,
 } from './engine/sessionTimeout';
+import { BARRA_TREINO, MarcaTreino } from './components/MarcaTreino';
 import { LoginADView } from './components/LoginADView';
 import { RadarSUView } from './components/RadarSUView';
 import { CamasCapacidadeView } from './components/CamasCapacidadeView';
@@ -1517,7 +1518,9 @@ function AreaAutenticada({
         inert={isSessaoBloqueada}
       >
         {/* Official EDS 2.0 Global Masthead (Skinny 48px — sticky full width at top of every screen) */}
-        <header className="sticky top-0 z-40 h-12 bg-[var(--eds-navigation-background)] border-b border-[var(--eds-border-subtle-divider)] px-3 sm:px-4 flex items-center justify-between gap-3">
+        <header
+          className={`sticky top-0 z-40 h-12 bg-[var(--eds-navigation-background)] border-b border-[var(--eds-border-subtle-divider)] px-3 sm:px-4 flex items-center justify-between gap-3 ${sessaoAD.modoDemo ? BARRA_TREINO : ''}`}
+        >
           <div className="flex items-center gap-3 min-w-0">
             {/* Desktop Side Nav Collapse/Expand + Mobile Drawer Toggle */}
             <button
@@ -1553,6 +1556,7 @@ function AreaAutenticada({
               <span className="text-base font-bold text-[var(--eds-text-icon-default)] whitespace-nowrap">
                 <span className="hidden sm:inline">UHD Amadora-Sintra</span>
               </span>
+              {sessaoAD.modoDemo && <MarcaTreino />}
             </div>
 
             <span

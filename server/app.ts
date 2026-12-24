@@ -25,6 +25,10 @@ export function criarApp({ db, pool, config, agora = () => new Date(), registo =
   const app = express();
   app.disable('x-powered-by');
   if (config.trustProxy !== false) app.set('trust proxy', config.trustProxy);
+  app.use((_req, res, next) => {
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'strict-origin-when-cross-origin' });
+    next();
+  });
   app.use(express.json({ limit: '1mb' }));
   // Sonda de saúde (Docker/monitorização): pública e sem sessão, por isso fica antes do middleware de sessão.
   app.get('/api/saude', async (_req, res) => {
@@ -34,6 +38,10 @@ export function criarApp({ db, pool, config, agora = () => new Date(), registo =
     } catch {
       res.status(503).json({ ok: false });
     }
+  });
+  // Pública: a página de entrada precisa de saber se é o ambiente de treino.
+  app.get('/api/ambiente', (_req, res) => {
+    res.json({ treino: config.modoDemo });
   });
   app.use('/api', criarMiddlewareSessao(pool, config));
   const api = express.Router();

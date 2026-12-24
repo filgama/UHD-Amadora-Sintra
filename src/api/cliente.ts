@@ -132,9 +132,18 @@ export function descreverErroAutenticacao(e: unknown): string {
     if (e.codigo === 'rede') return 'Sem ligação ao servidor. Verifique a rede e tente novamente.';
     if (e.estado === 401) return 'Credenciais inválidas ou sem autorização.';
     if (e.codigo === 'sessao_de_outro_profissional') return 'Esta sessão pertence a outro profissional. Use "Terminar Sessão".';
+    if (e.codigo === 'demasiadas_tentativas') {
+      const minutos = (e.detalhes as { minutosEspera?: number } | undefined)?.minutosEspera ?? 15;
+      return `Demasiadas tentativas. Tente de novo daqui a ${minutos} ${minutos === 1 ? 'minuto' : 'minutos'}.`;
+    }
     if (e.estado === 400) return 'Introduza o utilizador e a palavra-passe.';
   }
   return 'Não foi possível iniciar sessão. Tente novamente.';
+}
+
+/** Se este servidor é o de treino. Público: a página de entrada precisa de o saber. */
+export async function obterTreino(): Promise<boolean> {
+  return (await pedido<{ treino: boolean }>('GET', '/ambiente')).treino;
 }
 
 /** Sessão atual, ou `null` se não há sessão válida (401). */

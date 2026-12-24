@@ -38,15 +38,17 @@ import { ErroComando } from '../shared/estado';
 import { criarFilaOffline, type FilaOffline, type PedidoFila, type PedidoRecusado } from './api/filaOffline';
 import { aplicarPedidoLocal, descreverRecusado, reaplicarFila } from './api/aplicacaoLocal';
 import {
+  definirAoBloquear,
   ErroApi,
   executarComando,
   gerarIdComando,
   obterEstado,
   obterSessao,
-  terminarSessao,
 } from './api/cliente';
+import { sessaoDispositivo, type ResultadoSincronizacao } from './api/sessaoDispositivo';
 import { calcularAlteracoes, entradaAtualizarCandidato } from './api/alteracoesRegisto';
 import { versaoBasePrescricaoTerreno } from './api/versaoPrescricaoTerreno';
+import { criarIdsPorConfirmar, resultadoDesconhecido } from './api/idsPorConfirmar';
 import { CAPACIDADE_MAX_CAMAS } from '../shared/constantes';
 import type { EntradaRegistarAlta } from './dominio/comandos/alta';
 import type { ResumoSincronizacao } from './dominio/comandos/terreno';
@@ -58,6 +60,7 @@ import {
 } from './engine/hospitalSync';
 import {
   avaliarEstadoInatividade,
+  DEFAULTS_TIMEOUT_HOSPITALAR,
   resolverPoliticaTimeoutAtiva,
 } from './engine/sessionTimeout';
 import { LoginADView } from './components/LoginADView';
@@ -71,6 +74,7 @@ import { GestaoImpactoView } from './components/GestaoImpactoView';
 import { MetricasView } from './components/MetricasView';
 import { BackofficeITView } from './components/BackofficeITView';
 import { SessionTimeoutOverlay } from './components/SessionTimeoutOverlay';
+import { CartaoPin } from './components/CartaoPin';
 import {
   EdsButton,
   EdsSystemNotification,
@@ -104,6 +108,11 @@ type ActiveTab =
 /** Atualização periódica do estado partilhado (além do regresso ao separador). */
 const INTERVALO_POLLING_MS = 20_000;
 
+/** Repetição dos pedidos de sessão (bloqueio, desbloqueio, fim) que o servidor ainda não recebeu. */
+const INTERVALO_REPETICAO_SESSAO_MS = 10_000;
+const AVISO_FIM_POR_CONCLUIR =
+  'O fim da sessão anterior ainda não chegou ao servidor (sem ligação ou servidor indisponível). A aplicação volta a tentar sozinha; até lá, ninguém entra nessa sessão neste dispositivo.';
+
 /** Fila dos comandos de terreno feitos sem rede (localStorage; indisponível fora do browser). */
 const filaOffline: FilaOffline | null =
   typeof window !== 'undefined' && window.localStorage ? criarFilaOffline(window.localStorage) : null;
@@ -118,6 +127,19 @@ const COMANDOS_FILAVEIS = new Set([
   'registarCheckOut',
   'registarMonitorizacaoVisita',
 ]);
+
+/** Nomes, para o aviso ao terminar a sessão, das ações que não se podem guardar no dispositivo. */
+const NOMES_ACOES_SEM_FILA: Record<string, string> = {
+  submeterAvaliacaoUHD: 'avaliação UHD',
+  atualizarCandidato: 'dados do doente no Radar SU',
+  confirmarPinCandidato: 'localização da morada',
+  registarAlta: 'alta',
+  anularAlta: 'anulação de alta',
+  alterarPrescricaoServidor: 'ajuste de prescrição',
+  resolverConflito: 'resolução de conflito',
+  publicarPolitica: 'critérios de admissão',
+  guardarConfiguracaoIT: 'configuração informática',
+};
 
 /** Estado do servidor + a fila offline do utilizador por cima. */
 const comFila = (estado: PersistedState, perfil: SessaoAD['perfil']): PersistedState =>
@@ -149,6 +171,7 @@ type FaseApp =
   | { tipo: 'login' }
   | { tipo: 'a_carregar'; sessao: SessaoAD | null }
   | { tipo: 'erro'; sessao: SessaoAD | null }
+  | { tipo: 'bloqueada'; sessao: SessaoAD }
   | { tipo: 'pronto'; sessao: SessaoAD; estado: PersistedState; mensagemInicial?: string };
 
 /** Arranque: sessão (servidor) → estado partilhado → área clínica. O tema é a única preferência local. */
@@ -168,12 +191,33 @@ export default function App() {
     }
   }, [themeMode]);
 
+  /** O fim da sessão anterior ainda não chegou ao servidor. */
+  const [fimPorConcluir, setFimPorConcluir] = useState(() => sessaoDispositivo.fimPendente());
+
   const carregar = useCallback(async (sessaoConhecida: SessaoAD | null, mensagemInicial?: string) => {
     setFase({ tipo: 'a_carregar', sessao: sessaoConhecida });
+    let sessao = sessaoConhecida;
     try {
-      const sessao = sessaoConhecida ?? (await obterSessao());
+      // Um «Sair» sem rede nunca volta a entrar sozinho: primeiro termina-se a sessão no servidor.
+      if (!sessao && sessaoDispositivo.fimPendente()) {
+        await sessaoDispositivo.concluirFim();
+        setFimPorConcluir(sessaoDispositivo.fimPendente());
+        setFase({ tipo: 'login' });
+        return;
+      }
+      setFimPorConcluir(sessaoDispositivo.fimPendente());
+      // Um bloqueio feito sem rede chega ao servidor antes de se pedirem dados.
+      if (sessaoDispositivo.bloqueioPendente() && (await sessaoDispositivo.sincronizar()) === 'pendente') {
+        setFase({ tipo: 'erro', sessao: sessaoConhecida });
+        return;
+      }
+      sessao ??= await obterSessao();
       if (!sessao) {
         setFase({ tipo: 'login' });
+        return;
+      }
+      if (sessao.bloqueada) {
+        setFase({ tipo: 'bloqueada', sessao });
         return;
       }
       const estado = await obterEstado();
@@ -181,6 +225,10 @@ export default function App() {
     } catch (e) {
       if (e instanceof ErroApi && e.estado === 401) {
         setFase({ tipo: 'login' });
+        return;
+      }
+      if (e instanceof ErroApi && e.codigo === 'sessao_bloqueada' && sessao) {
+        setFase({ tipo: 'bloqueada', sessao });
         return;
       }
       setFase({ tipo: 'erro', sessao: sessaoConhecida });
@@ -191,9 +239,60 @@ export default function App() {
     void carregar(null);
   }, [carregar]);
 
+  // O fim de sessão por concluir repete-se quando a rede volta (e de tempos a tempos, se o servidor falhou).
+  useEffect(() => {
+    if (fase.tipo !== 'login' || !fimPorConcluir) return;
+    const tentar = () =>
+      void sessaoDispositivo.concluirFim().then(() => setFimPorConcluir(sessaoDispositivo.fimPendente()));
+    window.addEventListener('online', tentar);
+    const intervalId = window.setInterval(tentar, INTERVALO_REPETICAO_SESSAO_MS);
+    return () => {
+      window.removeEventListener('online', tentar);
+      window.clearInterval(intervalId);
+    };
+  }, [fase.tipo, fimPorConcluir]);
+
+  const terminarBloqueada = async () => {
+    await sessaoDispositivo.terminar();
+    setFimPorConcluir(sessaoDispositivo.fimPendente());
+    setFase({ tipo: 'login' });
+  };
+
+  if (fase.tipo === 'bloqueada') {
+    const { sessao } = fase;
+    // Sem dados no ecrã: só quem é o dono da sessão e como desbloquear.
+    return (
+      <div className="min-h-screen bg-[var(--eds-background-fill-02)]">
+        <SessionTimeoutOverlay
+          estado="bloqueada"
+          aposRecarregar
+          segundosRestantes={0}
+          motivoBloqueio="bloqueio_manual"
+          politicaAtiva={{
+            limiteMinutos: DEFAULTS_TIMEOUT_HOSPITALAR.timeoutClinicoMinutos,
+            avisoSegundos: DEFAULTS_TIMEOUT_HOSPITALAR.avisoPreTimeoutSegundos,
+            metodoDesbloqueio: 'ad_reauth',
+            motivoInatividade: 'inatividade_clinica',
+            contextoLabel: 'Sessão bloqueada',
+          }}
+          perfilAtivo={sessao.perfil}
+          temPin={sessao.temPin === true}
+          pinEsgotado={sessao.pinEsgotado === true}
+          modoAviao={false}
+          onContinuarSessao={() => undefined}
+          onBloquearAgora={() => undefined}
+          onDesbloqueado={(_metodo, nova) => void carregar(nova ?? { ...sessao, bloqueada: false })}
+          onSessaoExpirada={() => setFase({ tipo: 'login' })}
+          onTerminarSessao={() => void terminarBloqueada()}
+        />
+      </div>
+    );
+  }
+
   if (fase.tipo === 'login') {
     return (
       <LoginADView
+        aviso={fimPorConcluir ? AVISO_FIM_POR_CONCLUIR : undefined}
         themeMode={themeMode}
         onChangeThemeMode={setThemeMode}
         onAutenticado={(sessao) => void carregar(sessao, `Bem-vindo(a), ${sessao.perfil.nome}.`)}
@@ -210,7 +309,10 @@ export default function App() {
         mensagemInicial={fase.mensagemInicial}
         themeMode={themeMode}
         onChangeThemeMode={setThemeMode}
-        onSessaoTerminada={() => setFase({ tipo: 'login' })}
+        onSessaoTerminada={() => {
+          setFimPorConcluir(sessaoDispositivo.fimPendente());
+          setFase({ tipo: 'login' });
+        }}
       />
     );
   }
@@ -296,7 +398,6 @@ function AreaAutenticada({
   const [ultimaSincronizacaoAuto, setUltimaSincronizacaoAuto] =
     useState<ResultadoSincronizacaoAuto | null>(null);
   const modoAviao = estadoRedeTerreno === 'offline';
-  const [rotaDescarregadaEm, setRotaDescarregadaEm] = useState<string | null>('07:55');
   const [episodioFocoTerrenoId, setEpisodioFocoTerrenoId] = useState<string | null>(null);
   const [candidatoAjustePinId, setCandidatoAjustePinId] = useState<string | null>(null);
   const [ultimoOtimizacao, setUltimoOtimizacao] = useState<{
@@ -333,6 +434,8 @@ function AreaAutenticada({
   /** Envios de edição em curso por candidato (série). */
   const filaCandidatoRef = useRef(new Map<string, Promise<void>>());
   const autoSyncEmCursoRef = useRef(false);
+  /** `idComando` das ações sem resposta do servidor, para uma repetição não gravar duas vezes. */
+  const [idsPorConfirmar] = useState(() => criarIdsPorConfirmar(gerarIdComando));
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -350,6 +453,7 @@ function AreaAutenticada({
   /** Estado vindo do servidor (com as ações ainda na fila offline por cima). */
   const aplicarEstadoServidor = (estado: PersistedState) => {
     const completo = comFila(estado, sessaoAD.perfil);
+    idsPorConfirmar.estadoAtualizado();
     geracaoEstadoRef.current += 1;
     stateRef.current = completo;
     setState(completo);
@@ -361,6 +465,21 @@ function AreaAutenticada({
     setEstadoBloqueio('bloqueada');
   };
 
+  /** O servidor (ou o temporizador) bloqueou o ecrã: os formulários ficam montados por baixo. */
+  const marcarSessaoBloqueada = () => {
+    setSegundosRestantesTimeout(0);
+    setEstadoBloqueio('bloqueada');
+  };
+
+  /** Leva ao servidor um bloqueio ou desbloqueio feito sem rede. */
+  const sincronizarSessao = async (): Promise<ResultadoSincronizacao> => {
+    if (!sessaoDispositivo.porSincronizar()) return 'ok';
+    const r = await sessaoDispositivo.sincronizar();
+    if (r === 'recusado') marcarSessaoBloqueada();
+    if (r === 'expirada') marcarSessaoExpirada();
+    return r;
+  };
+
   const recarregarEstado = async () => {
     try {
       aplicarEstadoServidor(await obterEstado());
@@ -368,6 +487,14 @@ function AreaAutenticada({
       if (e instanceof ErroApi && e.estado === 401) marcarSessaoExpirada();
     }
   };
+
+  const itemDaFila = (pedido: PedidoComando): PedidoFila => ({
+    idComando: pedido.idComando,
+    nome: pedido.nome,
+    entrada: { ...(pedido.entrada as Record<string, unknown>), modoAviao: true, estadoRede: 'offline' },
+    criadoEm: new Date().toISOString(),
+    utilizadorId: sessaoAD.perfil.id,
+  });
 
   /**
    * Guarda um comando de terreno na fila offline e aplica-o já ao estado local (mesma `executar` do servidor), para o
@@ -377,14 +504,7 @@ function AreaAutenticada({
    */
   const enfileirarPedido = (pedido: PedidoComando): boolean => {
     if (!filaOffline) return false;
-    const entrada = { ...(pedido.entrada as Record<string, unknown>), modoAviao: true, estadoRede: 'offline' };
-    const item: PedidoFila = {
-      idComando: pedido.idComando,
-      nome: pedido.nome,
-      entrada,
-      criadoEm: new Date().toISOString(),
-      utilizadorId: sessaoAD.perfil.id,
-    };
+    const item = itemDaFila(pedido);
     let novoEstado: PersistedState;
     try {
       novoEstado = aplicarPedidoLocal(stateRef.current, item, sessaoAD.perfil);
@@ -396,6 +516,7 @@ function AreaAutenticada({
       showErro('Sem ligação ao servidor e sem espaço para guardar o registo no dispositivo.');
       return false;
     }
+    idsPorConfirmar.libertar(pedido.idComando);
     geracaoEstadoRef.current += 1;
     stateRef.current = novoEstado;
     setState(novoEstado);
@@ -417,13 +538,17 @@ function AreaAutenticada({
     if (!filaOffline || filaOffline.tamanho(sessaoAD.perfil.id) === 0) return Promise.resolve();
     if (modoAviao || (typeof navigator !== 'undefined' && navigator.onLine === false)) return Promise.resolve();
     const execucao = (async () => {
+      if ((await sincronizarSessao()) !== 'ok') return;
       comandosEmCursoRef.current += 1;
       let r;
+      // O que o servidor diz de cada registo (ex.: ficou no dia anterior) também se mostra.
+      const mensagens = new Set<string>();
       try {
-        r = await filaOffline.reenviarFila(
-          (p) => executarComando(p.nome, p.entrada, p.idComando),
-          sessaoAD.perfil.id
-        );
+        r = await filaOffline.reenviarFila(async (p) => {
+          const resposta = await executarComando(p.nome, p.entrada, p.idComando);
+          if (resposta.mensagem) mensagens.add(resposta.mensagem);
+          return resposta;
+        }, sessaoAD.perfil.id);
       } finally {
         comandosEmCursoRef.current -= 1;
         atualizarContagemFila();
@@ -445,7 +570,7 @@ function AreaAutenticada({
           `${r.falhas.length} registo(s) feito(s) sem rede não foi(ram) aceite(s) pelo servidor. Veja a lista no Modo Terreno.`
         );
       } else if (r.enviados > 0) {
-        showToast(`${r.enviados} registo(s) feito(s) sem rede enviado(s) para o servidor.`);
+        showToast([`${r.enviados} registo(s) feito(s) sem rede enviado(s) para o servidor.`, ...mensagens].join(' '));
       }
     })().finally(() => {
       reenvioRef.current = null;
@@ -465,17 +590,24 @@ function AreaAutenticada({
       showErro(mensagem);
       pedido.aoFalhar?.(mensagem);
     };
+    const repeticao = idsPorConfirmar.porResponder(pedido.idComando);
     try {
+      if (sessaoDispositivo.porSincronizar()) await sincronizarSessao();
       const resultado = await executarComando<D>(pedido.nome, pedido.entrada, pedido.idComando);
+      idsPorConfirmar.libertar(pedido.idComando);
       aplicarEstadoServidor(resultado.estado);
       if (resultado.mensagem) showToast(resultado.mensagem);
+      // Se o servidor já a tinha gravado, responde sem mensagem.
+      else if (repeticao) showToast('Ação confirmada pelo servidor. O ecrã mostra o estado atual.');
       // Um erro antigo no ecrã pareceria ser desta ação, que foi aceite.
       else setNotificacao((n) => (n?.erro ? null : n));
       return resultado;
     } catch (e) {
       const erro = e instanceof ErroApi ? e : new ErroApi(0, 'desconhecido');
-      if (erro.estado === 401) {
-        marcarSessaoExpirada();
+      // Sessão expirada (401) ou bloqueada (423): o registo espera pelo desbloqueio, com o mesmo idComando.
+      if (erro.estado === 401 || erro.codigo === 'sessao_bloqueada') {
+        if (erro.estado === 401) marcarSessaoExpirada();
+        else marcarSessaoBloqueada();
         return new Promise<ResultadoComando<D> | null>((resolver) => {
           pendentesRef.current.push({
             ...pedido,
@@ -485,9 +617,14 @@ function AreaAutenticada({
       }
       if (erro.codigo === 'rede') {
         // Comandos de terreno: guarda na fila e aplica localmente (o chamador vê 'em_fila' pelo idComando).
-        if (!(COMANDOS_FILAVEIS.has(pedido.nome) && enfileirarPedido(pedido))) falhar(MSG_REDE);
+        if (!(COMANDOS_FILAVEIS.has(pedido.nome) && enfileirarPedido(pedido))) {
+          idsPorConfirmar.semResposta(pedido.nome, pedido.entrada, pedido.idComando);
+          falhar(MSG_REDE);
+        }
         return null;
       }
+      if (resultadoDesconhecido(erro)) idsPorConfirmar.semResposta(pedido.nome, pedido.entrada, pedido.idComando);
+      else idsPorConfirmar.libertar(pedido.idComando);
       if (erro.estado === 409) {
         // Só o conflito de versão é «alterado por outro utilizador»; os outros explicam-se na mensagem do servidor.
         falhar(erro.codigo === 'conflito' && erro.mensagem ? erro.mensagem : MSG_CONFLITO);
@@ -506,9 +643,9 @@ function AreaAutenticada({
     }
   };
 
-  /** Uma ação do utilizador = um idComando. */
+  /** Uma ação do utilizador = um idComando (o mesmo se a repetir depois de ficar sem resposta). */
   const comando = <D,>(nome: string, entrada: unknown) =>
-    enviarComando<D>({ nome, entrada, idComando: gerarIdComando() });
+    enviarComando<D>({ nome, entrada, idComando: idsPorConfirmar.idPara(nome, entrada) });
 
   // Polling do estado partilhado: a cada 20 s com o separador visível, e logo ao voltar ao separador, ao
   // continuar depois do aviso de inatividade e ao desbloquear o ecrã.
@@ -526,12 +663,14 @@ function AreaAutenticada({
     let cancelado = false;
     const atualizar = async () => {
       if (document.visibilityState !== 'visible' || comandosEmCursoRef.current > 0) return;
+      if ((await sincronizarSessao()) !== 'ok' || cancelado) return;
       const geracao = geracaoEstadoRef.current;
       const houveInteracao = ultimaAtividadeRef.current > ultimaLeituraRef.current;
       ultimaLeituraRef.current = Date.now();
       try {
         const estado = await obterEstado({ auto: !houveInteracao });
         if (cancelado || comandosEmCursoRef.current > 0 || geracao !== geracaoEstadoRef.current) return;
+        idsPorConfirmar.estadoAtualizado();
         setState(comFila(estado, sessaoAD.perfil));
       } catch (e) {
         if (!cancelado && e instanceof ErroApi && e.estado === 401) marcarSessaoExpirada();
@@ -555,6 +694,38 @@ function AreaAutenticada({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pollingAtivo]);
+
+  // Um 423 em qualquer pedido (ex.: bloqueado noutro separador) bloqueia este ecrã.
+  useEffect(() => {
+    definirAoBloquear(marcarSessaoBloqueada);
+    return () => definirAoBloquear(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // O bloqueio do ecrã vale no servidor: recarregar a página não o abre.
+  useEffect(() => {
+    if (estadoBloqueio !== 'bloqueada' || sessaoExpirada) return;
+    void sessaoDispositivo.bloquear().then((r) => {
+      if (r === 'expirada') marcarSessaoExpirada();
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estadoBloqueio, sessaoExpirada]);
+
+  useEffect(() => {
+    const tentar = () => {
+      if (!sessaoDispositivo.porSincronizar()) return;
+      void sincronizarSessao().then((r) => {
+        if (r === 'ok') void reenviarFilaOffline();
+      });
+    };
+    window.addEventListener('online', tentar);
+    const intervalId = window.setInterval(tentar, INTERVALO_REPETICAO_SESSAO_MS);
+    return () => {
+      window.removeEventListener('online', tentar);
+      window.clearInterval(intervalId);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modoAviao]);
 
   // Reenvio da fila offline: ao carregar, ao voltar a rede (evento `online`, saída do modo offline, rede HFF) e ao
   // reautenticar. Itens de outro utilizador ficam guardados (só o próprio os envia).
@@ -606,11 +777,6 @@ function AreaAutenticada({
     () => state.candidatos.filter((c) => c.estadoTriagem === 'pendente').length,
     [state.candidatos]
   );
-
-  const tamanhoCacheKb = useMemo(() => {
-    const bytes = new Blob([JSON.stringify(state.episodios)]).size;
-    return Math.max(12, Math.round(bytes / 1024));
-  }, [state.episodios]);
 
   const perfilAtivo = sessaoAD.perfil;
   const podeAcederIT = podeAcederBackofficeIT(sessaoAD.perfil);
@@ -705,24 +871,49 @@ function AreaAutenticada({
     } else {
       showToast('Sessão retomada. Formulários em curso mantidos.');
     }
-    const pendentes = pendentesRef.current;
-    pendentesRef.current = [];
-    if (pendentes.length > 0) {
-      void (async () => {
-        for (const p of pendentes) p.concluir(await enviarComando(p));
-      })();
-    }
+    // Um de cada vez, ficando os restantes em `pendentesRef`: se a sessão voltar a expirar ou bloquear, não se perdem.
+    void (async () => {
+      let p: ComandoPendente | undefined;
+      while ((p = pendentesRef.current.shift())) p.concluir(await enviarComando(p));
+      void reenviarFilaOffline();
+    })();
   };
 
+  /**
+   * Ações recusadas por sessão expirada ou bloqueada: as de terreno passam para a fila offline (mesmo idComando) e seguem no
+   * próximo início de sessão desta pessoa. As outras perdem-se, e só com a sua confirmação. Não se aplica a
+   * validação local: se o servidor recusar, fica na lista de não aceites, com o texto escrito.
+   */
   const handleTerminarSessao = async () => {
     const pendentes = pendentesRef.current;
-    pendentesRef.current = [];
-    pendentes.forEach((p) => p.concluir(null));
-    try {
-      await terminarSessao();
-    } catch {
-      // Sem rede ou sessão já expirada: o servidor expira-a sozinho.
+    const semFila = pendentes.filter((p) => !COMANDOS_FILAVEIS.has(p.nome));
+    if (semFila.length > 0) {
+      const nomes = [...new Set(semFila.map((p) => NOMES_ACOES_SEM_FILA[p.nome] ?? 'outra alteração'))].join(', ');
+      const ok = window.confirm(
+        `Há dados que ainda não foram gravados (${nomes}). Se terminar a sessão, perdem-se. Para os guardar, carregue em Cancelar e volte a entrar neste ecrã. Terminar mesmo assim?`
+      );
+      if (!ok) return;
     }
+    const porGuardar = pendentes.filter(
+      (p) => COMANDOS_FILAVEIS.has(p.nome) && !filaOffline?.enfileirar(itemDaFila(p))
+    );
+    if (porGuardar.length > 0) {
+      const ok = window.confirm(
+        `Não foi possível guardar ${porGuardar.length} registo(s) neste dispositivo. Se terminar a sessão, perdem-se. Para os guardar, carregue em Cancelar e volte a entrar neste ecrã. Terminar mesmo assim?`
+      );
+      if (!ok) {
+        // Os que já estão na fila saem dos pendentes; os outros continuam à espera do desbloqueio.
+        const naFila = pendentes.filter((p) => COMANDOS_FILAVEIS.has(p.nome) && !porGuardar.includes(p));
+        pendentesRef.current = pendentes.filter((p) => !naFila.includes(p));
+        atualizarContagemFila();
+        naFila.forEach((p) => p.concluir(null));
+        return;
+      }
+    }
+    pendentesRef.current = [];
+    // Sem rede, o fim fica por concluir e repete-se: nunca se volta a entrar sozinho nesta sessão.
+    await sessaoDispositivo.terminar();
+    pendentes.forEach((p) => p.concluir(null));
     onSessaoTerminada();
   };
 
@@ -737,7 +928,8 @@ function AreaAutenticada({
     if (!r) return false;
     // Os timeouts podem ter mudado: recomeça a contagem de inatividade.
     ultimaAtividadeRef.current = Date.now();
-    setEstadoBloqueio('ativa');
+    // Se o ecrã bloqueou enquanto se gravava, continua bloqueado.
+    setEstadoBloqueio((atual) => (atual === 'bloqueada' ? atual : 'ativa'));
     return true;
   };
 
@@ -822,7 +1014,7 @@ function AreaAutenticada({
   const comandoComRecusa = async (
     nome: string,
     entrada: unknown,
-    idComando = gerarIdComando(),
+    idComando = idsPorConfirmar.idPara(nome, entrada),
     /** Confirma no estado devolvido que o efeito existe (um reenvio pode receber a resposta antiga). */
     verificar?: (estado: ResultadoComando<unknown>['estado']) => string | null
   ): Promise<string | null> => {
@@ -894,7 +1086,7 @@ function AreaAutenticada({
    * 'em_fila' (sem rede: aplicado localmente e guardado na fila offline para reenvio) ou 'falhou' (recusado).
    */
   const comandoTerreno = async (nome: string, entrada: unknown): Promise<ResultadoEnvio> => {
-    const pedido: PedidoComando = { nome, entrada, idComando: gerarIdComando() };
+    const pedido: PedidoComando = { nome, entrada, idComando: idsPorConfirmar.idPara(nome, entrada) };
     // Sem rede (ou com ações anteriores ainda por enviar, para manter a ordem): vai direto para a fila.
     const semRede = modoAviao || (typeof navigator !== 'undefined' && navigator.onLine === false);
     if (semRede || (filaOffline?.tamanho(sessaoAD.perfil.id) ?? 0) > 0) {
@@ -1014,7 +1206,6 @@ function AreaAutenticada({
     });
     if (!r) return;
     const hora = nowHHMM();
-    setRotaDescarregadaEm(hora);
     // Uma repetição (idComando já processado) não traz `dados`: fica só o estado.
     if (r.dados) setUltimaSincronizacaoAuto({ origem, horario: hora, ...r.dados });
   };
@@ -1082,7 +1273,6 @@ function AreaAutenticada({
     atualizarContagemFila();
     void recarregarEstado();
     const concluidos = state.episodios.filter((e) => e.visitaConcluidaHoje).length;
-    setRotaDescarregadaEm(null);
     showToast(
       `Dados do turno limpos no dispositivo (${concluidos} visita(s) já concluídas)` +
         (naFila + recusados > 0 ? `; ${naFila} registo(s) por enviar e ${recusados} não aceite(s) descartados.` : '.')
@@ -1584,7 +1774,7 @@ function AreaAutenticada({
               onRegistarAlta={handleRegistarAlta}
               onAnularAlta={handleAnularAlta}
               onSessaoExpirada={marcarSessaoExpirada}
-              sessaoExpirada={sessaoExpirada}
+              sessaoExpirada={sessaoExpirada || isSessaoBloqueada}
               onAlterarPrescricaoServidor={handleAlterarPrescricaoServidor}
               onResolverConflito={handleResolverConflito}
               onRegistarMonitorizacaoVisita={handleRegistarMonitorizacaoVisita}
@@ -1628,6 +1818,14 @@ function AreaAutenticada({
           )}
 
           {activeTab === 'terreno' && (
+            <CartaoPin
+              utilizadorId={perfilAtivo.id}
+              temPin={sessaoAD.temPin === true}
+              onDefinido={() => setSessaoAD((s) => ({ ...s, temPin: true, pinEsgotado: false }))}
+            />
+          )}
+
+          {activeTab === 'terreno' && (
             <ModoTerrenoView
               perfilAtivo={perfilAtivo}
               fatorTransito={fatorTransito}
@@ -1649,8 +1847,6 @@ function AreaAutenticada({
               coordsDispositivo={coordsDispositivo}
               configuracaoIT={state.configuracaoIT}
               ultimaSincronizacaoAuto={ultimaSincronizacaoAuto}
-              rotaDescarregadaEm={rotaDescarregadaEm}
-              tamanhoCacheKb={tamanhoCacheKb}
               episodioFocoId={episodioFocoTerrenoId}
               timeoutTerrenoPinMinutos={state.configuracaoIT.timeoutTerrenoPinMinutos}
               onToggleModoAviao={handleToggleModoAviao}
@@ -1658,10 +1854,6 @@ function AreaAutenticada({
               onAtualizarGpsDispositivo={handleAtualizarGpsDispositivo}
               onDispensarResultadoSync={() => setUltimaSincronizacaoAuto(null)}
               onAbrirConflitosCamas={() => setActiveTab('camas')}
-              onDescarregarRota={() => {
-                setRotaDescarregadaEm(nowHHMM());
-                showToast('Rota do dia guardada no dispositivo.');
-              }}
               onSincronizarLote={() => void executarSincronizacaoLote('manual')}
               onLimparCacheRGPD={handleLimparCacheRGPD}
               onBloquearTerrenoPin={() => handleBloquearSessaoAgora('inatividade_terreno')}
@@ -1698,7 +1890,7 @@ function AreaAutenticada({
           )}
 
           {activeTab === 'metricas' && podeVerMetricas && (
-            <MetricasView onSessaoExpirada={marcarSessaoExpirada} sessaoExpirada={sessaoExpirada} />
+            <MetricasView onSessaoExpirada={marcarSessaoExpirada} sessaoExpirada={sessaoExpirada || isSessaoBloqueada} />
           )}
 
           {activeTab === 'backoffice' && (
@@ -1767,8 +1959,10 @@ function AreaAutenticada({
         motivoBloqueio={motivoBloqueio}
         politicaAtiva={politicaTimeoutAtiva}
         perfilAtivo={perfilAtivo}
-        configuracaoIT={state.configuracaoIT}
+        temPin={sessaoAD.temPin === true}
+        pinEsgotado={sessaoAD.pinEsgotado === true}
         modoAviao={modoAviao}
+        onSessaoExpirada={marcarSessaoExpirada}
         onContinuarSessao={reiniciarTemporizadorAtividade}
         onBloquearAgora={() => handleBloquearSessaoAgora('bloqueio_manual')}
         onDesbloqueado={handleDesbloqueadoSessao}

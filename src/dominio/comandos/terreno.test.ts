@@ -364,3 +364,79 @@ test('sincronizar só passa eventos não sincronizados e marca monitorizações'
   assert.equal(r.estado.monitorizacoes[0].sincronizado, true);
   assert.equal(r.estado.eventosLog.length, s.eventosLog.length);
 });
+
+// ------------------------------------------------------- registos de outro dia
+
+const ONTEM = '2026-12-10T14:00:00Z';
+const HOJE_CAMPOS = ['visitaConcluidaHoje', 'checkInAt', 'checkInModo', 'checkOutAt', 'atrasoAcumuladoMin', 'loneWorkerOverdue'] as const;
+const camposDeHoje = (s: EstadoDominio) => HOJE_CAMPOS.map((c) => ep(s, 'ep-1')[c]);
+
+const visitaEm = (registadoEm: string, ctxUsado = ctx) => {
+  const s = construirEstadoSeed();
+  const comum = { ...base, registadoEm, episodioId: 'ep-1' };
+  const vp = ep(s, 'ep-1').prescricao.versao;
+  return {
+    s,
+    chegada: registarCheckIn.executar(s, parse(registarCheckIn, { ...comum, modo: 'manual_override', distanciaMetros: 90 }), ctxUsado),
+    atraso: registarAtrasoCascata.executar(s, parse(registarAtrasoCascata, { ...comum, minutos: 30 }), ctxUsado),
+    saida: registarCheckOut.executar(s, parse(registarCheckOut, { ...comum, basePrescricaoVersao: vp, notaFinal: 'Nota de ontem' }), ctxUsado),
+  };
+};
+
+test('chegada, atraso e saída de ontem não mexem nos campos de hoje, e dizem em que dia ficaram', () => {
+  const { s, chegada, atraso, saida } = visitaEm(ONTEM);
+  for (const r of [chegada, atraso, saida]) {
+    assert.deepEqual(camposDeHoje(r.estado), camposDeHoje(s));
+    assert.match(r.mensagem ?? '', /dia 10\/12/);
+    assert.equal(r.estado.eventosLog.length, s.eventosLog.length + 1);
+  }
+  const hora = horaHHMM(new Date(ONTEM));
+  assert.deepEqual(ep(chegada.estado, 'ep-1').visitasTardias, [{ data: '2026-12-10', checkInAt: hora, checkInModo: 'manual_override' }]);
+  assert.deepEqual(ep(atraso.estado, 'ep-1').visitasTardias, [{ data: '2026-12-10', atrasoMin: 30 }]);
+  assert.deepEqual(ep(saida.estado, 'ep-1').visitasTardias, [{ data: '2026-12-10', concluida: true, checkOutAt: hora }]);
+  assert.equal(ep(saida.estado, 'ep-1').notasEvolucao[0].texto, 'Nota de ontem');
+});
+
+test('no mesmo dia continuam a contar para hoje, sem mensagem nem registo tardio', () => {
+  const { s, chegada, atraso, saida } = visitaEm(REG);
+  assert.equal(ep(chegada.estado, 'ep-1').checkInAt, HORA_REG);
+  assert.equal(ep(atraso.estado, 'ep-1').atrasoAcumuladoMin, ep(s, 'ep-1').atrasoAcumuladoMin + 30);
+  assert.equal(ep(saida.estado, 'ep-1').visitaConcluidaHoje, true);
+  for (const r of [chegada, atraso, saida]) {
+    assert.equal(r.mensagem, undefined);
+    assert.equal(ep(r.estado, 'ep-1').visitasTardias, undefined);
+  }
+});
+
+test('o dia é o de Lisboa, não o do relógio em UTC (hora de verão)', () => {
+  // 23:30 UTC de 10/07 já é dia 11 em Lisboa, o mesmo dia de `agora`.
+  const { chegada } = visitaEm('2026-07-10T23:30:00Z', ctxTeste('enfermeiro_uhd', { agora: new Date('2026-07-11T08:00:00Z') }));
+  assert.equal(ep(chegada.estado, 'ep-1').visitasTardias, undefined);
+  assert.equal(ep(chegada.estado, 'ep-1').checkInAt, '00:30');
+});
+
+test('monitorização de uma visita não programada de ontem não fecha o pedido aberto', () => {
+  const s = construirEstadoSeed();
+  s.episodios = s.episodios.map((e) => (e.id === 'ep-1' ? { ...e, visitaNaoProgramadaPendente: true } : e));
+  s.pedidosNaoProgramados = [{ id: 'ped-x', episodioId: 'ep-1', estado: 'pendente' } as EstadoDominio['pedidosNaoProgramados'][number]];
+  const registar = (registadoEm: string) =>
+    registarMonitorizacaoVisita.executar(
+      s,
+      {
+        ...base,
+        registadoEm,
+        episodioId: 'ep-1',
+        contextoOrigem: 'terreno',
+        dados: { presencial: { modalidade: 'nao_programada' } as never, observacoes: '' },
+      },
+      ctx,
+    );
+  const ontem = registar(ONTEM);
+  assert.equal(ontem.estado.pedidosNaoProgramados[0].estado, 'pendente');
+  assert.equal(ep(ontem.estado, 'ep-1').visitaNaoProgramadaPendente, true);
+  assert.match(ontem.mensagem ?? '', /10\/12.*continua aberto/);
+  assert.match(ontem.estado.monitorizacoes[0].registadoEm, /^10\/12 /);
+  const hoje = registar(REG);
+  assert.equal(hoje.estado.pedidosNaoProgramados[0].estado, 'resolvida');
+  assert.equal(ep(hoje.estado, 'ep-1').visitaNaoProgramadaPendente, false);
+});

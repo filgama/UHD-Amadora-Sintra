@@ -48,12 +48,11 @@ import {
 import {
   avaliarEstadoInatividade,
   formatarContagemRegressiva,
-  PIN_TURNO_PILOTO,
   resolverPoliticaTimeoutAtiva,
-  validarPinTerreno,
   validarPoliticaTimeoutIT,
   validarReautenticacaoSessao,
 } from './sessionTimeout';
+import { motivoPinRecusado } from '../../shared/pin';
 import {
   avaliarDecisaoSincronizacaoHibrida,
   avaliarProximidadeHospitalHFF,
@@ -615,10 +614,11 @@ test('Session Timeout IT bounds validation and PIN/AD unlock validation enforce 
     }) !== null
   );
 
-  // Modo Terreno PIN unlock validation
-  assert.equal(validarPinTerreno('0000').ok, false);
-  assert.equal(validarPinTerreno('12').ok, false);
-  assert.equal(validarPinTerreno(PIN_TURNO_PILOTO).ok, true);
+  // PIN pessoal: recusa formatos errados e os óbvios, incluindo o antigo PIN comum do piloto
+  for (const mau of ['', '12', '1234567', '12a4', ' 4821', '0000', '999999', '1234', '4321', '456789', '7890', '2026']) {
+    assert.notEqual(motivoPinRecusado(mau), null, mau);
+  }
+  for (const bom of ['4821', '1357', '90210', '204867']) assert.equal(motivoPinRecusado(bom), null, bom);
 
   // AD re-authentication validation
   assert.equal(validarReautenticacaoSessao(enfermeira, '12', 'AD_CREDENCIAL_DOMINIO').ok, false);
@@ -831,7 +831,7 @@ test('Avaliação UHD enforces exact HFF conditional rules: 9 starred fields req
     hojeISO: '2026-12-11',
   });
 
-  const contexto = { decisaoDGS: decSepsis, perfilAtivo: medico };
+  const contexto = { decisaoDGS: decSepsis, perfilAtivo: medico, hoje: '2026-12-11' };
 
   // For red DGS candidate, defaults to Não with criterios_clinicos suggested; clearing all 9 starred fields still validates!
   assert.equal(rascunho.admissaoUHD, 'nao');
@@ -958,13 +958,13 @@ test('Admissão com semáforo vermelho exige médico e justificação, e fica re
 
   for (const perfilAtivo of PERFIS_PILOTO) {
     const autorizado = ['medico_uhd', 'direcao_clinica'].includes(perfilAtivo.role);
-    const com = validarRascunhoAvaliacaoUHD(rascunho, 3, { decisaoDGS, perfilAtivo });
+    const com = validarRascunhoAvaliacaoUHD(rascunho, 3, { decisaoDGS, perfilAtivo, hoje: '2026-12-11' });
     assert.equal(com.valido, autorizado, perfilAtivo.role);
     for (const justificacaoExcecaoAdmissao of ['', ' '.repeat(40), 'ok']) {
       const sem = validarRascunhoAvaliacaoUHD(
         { ...rascunho, justificacaoExcecaoAdmissao },
         3,
-        { decisaoDGS, perfilAtivo }
+        { decisaoDGS, perfilAtivo, hoje: '2026-12-11' }
       );
       assert.deepEqual(Object.keys(sem.errosPorCampo), ['justificacaoExcecaoAdmissao']);
     }
@@ -985,7 +985,7 @@ test('Admissão com semáforo vermelho exige médico e justificação, e fica re
 
 test('Cada critério respondido Não trava a admissão por não médicos, mesmo com semáforo verde', () => {
   const { candidato, decisaoDGS, rascunho } = rascunhoElegivel();
-  const contexto = { decisaoDGS, perfilAtivo: PERFIS_PILOTO[0] };
+  const contexto = { decisaoDGS, perfilAtivo: PERFIS_PILOTO[0], hoje: '2026-12-11' };
   assert.equal(decisaoDGS.semaforo, 'verde');
   assert.equal(validarRascunhoAvaliacaoUHD(rascunho, 3, contexto).valido, true);
   assert.equal(
@@ -1017,9 +1017,45 @@ test('Consentimento informado é obrigatório para admitir, sem exceção médic
       justificacaoExcecaoAdmissao: 'Justificação clínica suficientemente longa.',
     },
     3,
-    { decisaoDGS, perfilAtivo: medico }
+    { decisaoDGS, perfilAtivo: medico, hoje: '2026-12-11' }
   );
   assert.deepEqual(Object.keys(res.errosPorCampo), ['dataConsentimentoInformado']);
+});
+
+test('Data do consentimento informado: não pode ser posterior a hoje, nem por exceção médica', () => {
+  const medico = PERFIS_PILOTO.find((p) => p.role === 'medico_uhd')!;
+  const { decisaoDGS, rascunho } = rascunhoElegivel(medico);
+  const contexto = { decisaoDGS, perfilAtivo: medico, hoje: '2026-12-11' };
+  const erroDe = (dataConsentimentoInformado: string, extra: Partial<typeof rascunho> = {}) =>
+    validarRascunhoAvaliacaoUHD({ ...rascunho, ...extra, dataConsentimentoInformado }, 3, contexto)
+      .errosPorCampo.dataConsentimentoInformado;
+
+  assert.equal(erroDe('2026-12-10'), undefined);
+  assert.equal(erroDe('2026-12-11'), undefined);
+  for (const futura of ['2026-12-12', '2027-01-01']) {
+    assert.match(erroDe(futura) ?? '', /posterior a hoje/);
+    // Recusa também na não admissão, sem decisão tomada e com justificação de exceção
+    assert.match(
+      erroDe(futura, { admissaoUHD: 'nao', motivosIncumprimento: ['criterios_sociais'] }) ?? '',
+      /posterior a hoje/
+    );
+    assert.match(erroDe(futura, { admissaoUHD: '' }) ?? '', /posterior a hoje/);
+    assert.match(
+      erroDe(futura, {
+        estabilidadeClinica: 'nao',
+        justificacaoExcecaoAdmissao: 'Justificação clínica suficientemente longa.',
+      }) ?? '',
+      /posterior a hoje/
+    );
+  }
+  for (const invalida of ['10/12/2026', '2026-02-30', '2026-1-5', '20261-12-01', 'ontem']) {
+    assert.match(erroDe(invalida) ?? '', /não é válida/, invalida);
+  }
+  // Na não admissão a data continua a ser opcional
+  assert.equal(
+    erroDe('', { admissaoUHD: 'nao', motivosIncumprimento: ['criterios_sociais'] }),
+    undefined
+  );
 });
 
 test('Sinais vitais em falta ficam por validar e a estabilidade não é pré-preenchida', () => {

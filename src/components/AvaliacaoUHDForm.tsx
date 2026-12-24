@@ -36,6 +36,7 @@ import {
   podeAutorizarExcecaoAdmissao,
   validarRascunhoAvaliacaoUHD,
 } from '../engine/uhdAssessment';
+import { dataLisboa } from '../../shared/datas';
 import { rotuloMedicao } from '../dominio/vitaisUi';
 import { LABELS_PROCEDIMENTO } from '../engine/clinicalOps';
 import { EdsBadge, EdsButton, EdsSystemNotification } from './eds/EdsPrimitives';
@@ -333,6 +334,7 @@ export function AvaliacaoUHDForm({
     const res = validarRascunhoAvaliacaoUHD(rascunho, vagasDisponiveis, {
       decisaoDGS,
       perfilAtivo,
+      hoje: dataLisboa(new Date()),
     });
     if (!res.valido) {
       setErros(res.errosPorCampo);
@@ -457,12 +459,20 @@ export function AvaliacaoUHDForm({
               id="aval-data-consentimento"
               name="dataConsentimentoInformado"
               type="date"
+              max={dataLisboa(new Date())}
+              // O ecrã pode ficar aberto depois da meia-noite: atualiza o limite ao voltar ao campo.
+              onFocus={(e) => {
+                e.currentTarget.max = dataLisboa(new Date());
+              }}
               value={rascunho.dataConsentimentoInformado}
               onChange={(e) => {
                 const v = e.target.value;
                 limparErro('dataConsentimentoInformado');
                 setRascunho((prev) => ({ ...prev, dataConsentimentoInformado: v }));
-                syncValidacaoCandidato({ consentimentoInformado: Boolean(v) });
+                // Uma data futura não é um consentimento: não marca o doente como tendo consentido.
+                syncValidacaoCandidato({
+                  consentimentoInformado: Boolean(v) && v <= dataLisboa(new Date()),
+                });
               }}
               className={`eds-input w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular ${
                 erros.dataConsentimentoInformado ? 'eds-input-error' : ''

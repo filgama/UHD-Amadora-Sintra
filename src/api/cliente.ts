@@ -25,11 +25,19 @@ export const ESTADOS_GATEWAY = new Set([502, 503, 504]);
 /** Cabeçalho das leituras automáticas (polling): não contam como atividade do utilizador no servidor. */
 export const CABECALHO_ATUALIZACAO = 'X-UHD-Atualizacao';
 
+let aoBloquear: (() => void) | null = null;
+
+/** Quem quer saber que o servidor respondeu «sessão bloqueada» a um pedido (o ecrã tem de bloquear). */
+export function definirAoBloquear(ouvinte: (() => void) | null): void {
+  aoBloquear = ouvinte;
+}
+
 export async function pedido<T>(
   metodo: 'GET' | 'POST' | 'DELETE',
   caminho: string,
   corpo?: unknown,
   cabecalhosExtra: Record<string, string> = {},
+  sinal?: AbortSignal,
 ): Promise<T> {
   let resposta: Response;
   try {
@@ -42,6 +50,7 @@ export async function pedido<T>(
         ...cabecalhosExtra,
       },
       body: corpo === undefined ? undefined : JSON.stringify(corpo),
+      ...(sinal && { signal: sinal }),
     });
   } catch {
     throw new ErroApi(0, 'rede', 'Sem ligação ao servidor.');
@@ -60,6 +69,7 @@ export async function pedido<T>(
   if (ESTADOS_GATEWAY.has(resposta.status)) throw new ErroApi(resposta.status, 'rede', 'Servidor indisponível.');
   const erro = (json ?? {}) as { erro?: unknown; mensagem?: unknown; detalhes?: unknown };
   if (typeof erro.erro !== 'string') throw new ErroApi(resposta.status, 'erro_http');
+  if (erro.erro === 'sessao_bloqueada') aoBloquear?.();
   throw new ErroApi(resposta.status, erro.erro, typeof erro.mensagem === 'string' ? erro.mensagem : undefined, erro.detalhes);
 }
 
@@ -106,6 +116,7 @@ export function descreverErroAutenticacao(e: unknown): string {
   if (e instanceof ErroApi) {
     if (e.codigo === 'rede') return 'Sem ligação ao servidor. Verifique a rede e tente novamente.';
     if (e.estado === 401) return 'Credenciais inválidas ou sem autorização.';
+    if (e.codigo === 'sessao_de_outro_profissional') return 'Esta sessão pertence a outro profissional. Use "Terminar Sessão".';
     if (e.estado === 400) return 'Introduza o utilizador e a palavra-passe.';
   }
   return 'Não foi possível iniciar sessão. Tente novamente.';

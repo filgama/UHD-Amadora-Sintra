@@ -6,8 +6,6 @@ import type {
   SessaoAD,
 } from '../types/uhd';
 
-export const PIN_TURNO_PILOTO = '2026';
-
 export const LIMITES_TIMEOUT_SEGUROS = {
   clinicoMin: { min: 5, max: 120 },
   backofficeITMin: { min: 5, max: 60 },
@@ -159,23 +157,6 @@ export function validarPoliticaTimeoutIT(
   }
 
   return null;
-}
-
-export function validarPinTerreno(pin: string): { ok: boolean; erro?: string } {
-  const limpo = pin.trim();
-  if (!/^\d{4,6}$/.test(limpo)) {
-    return {
-      ok: false,
-      erro: 'Introduza o PIN numérico de turno (4 dígitos, ex: 2026 no ambiente piloto).',
-    };
-  }
-  if (limpo !== PIN_TURNO_PILOTO) {
-    return {
-      ok: false,
-      erro: 'PIN local incorreto. Verifique o código de turno (piloto: 2026) ou termine sessão.',
-    };
-  }
-  return { ok: true };
 }
 
 export function validarReautenticacaoSessao(

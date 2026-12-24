@@ -16,7 +16,9 @@ import type {
   EventoClinicoLog,
   RegistoMonitorizacaoVisita,
   SinaisVitais,
+  VisitaTardia,
 } from '../../types/uhd';
+import { dataLisboa } from '../../../shared/datas';
 import { permitirClinico } from './permissoes';
 import { horaHHMM } from './tempo';
 import { novoId } from '../id';
@@ -59,6 +61,23 @@ function instante(entrada: BaseTerreno, ctx: ContextoComando): Date {
   }
   return d;
 }
+
+/** O dia do registo (Lisboa), se não for o de hoje: então não conta para a visita de hoje. */
+function diaAnterior(d: Date, ctx: ContextoComando): string | null {
+  const dia = dataLisboa(d);
+  return dia === dataLisboa(ctx.agora) ? null : dia;
+}
+
+/** `AAAA-MM-DD` → `DD/MM`. */
+const diaMes = (data: string) => `${data.slice(8, 10)}/${data.slice(5, 7)}`;
+
+const comVisitaTardia = (e: EpisodioUHD, visita: VisitaTardia): EpisodioUHD => ({
+  ...e,
+  visitasTardias: [...(e.visitasTardias ?? []), visita],
+});
+
+const mensagemTardia = (o_que: string, ep: EpisodioUHD, dia: string) =>
+  `${o_que} de ${ep.nome}: ficou no dia ${diaMes(dia)}. A visita de hoje não foi alterada.`;
 
 function episodioDe(estado: EstadoDominio, id: string): EpisodioUHD {
   const ep = estado.episodios.find((e) => e.id === id);
@@ -171,14 +190,18 @@ export const registarCheckIn: DefinicaoComando<EntradaCheckIn> = {
         : `Check-in manual (deriva GPS ${distanciaMetros}m)`,
       { modo, distanciaMetros },
     );
+    const dia = diaAnterior(d, ctx);
     return {
       estado: {
         ...estado,
-        episodios: estado.episodios.map((e) =>
-          e.id === ep.id ? { ...e, checkInAt: horaHHMM(d), checkInModo: modo, loneWorkerOverdue: false } : e,
-        ),
+        episodios: estado.episodios.map((e) => {
+          if (e.id !== ep.id) return e;
+          if (dia) return comVisitaTardia(e, { data: dia, checkInAt: horaHHMM(d), checkInModo: modo });
+          return { ...e, checkInAt: horaHHMM(d), checkInModo: modo, loneWorkerOverdue: false };
+        }),
         eventosLog: [ev, ...estado.eventosLog],
       },
+      ...(dia && { mensagem: mensagemTardia('Chegada', ep, dia) }),
     };
   },
 };
@@ -378,14 +401,18 @@ export const registarAtrasoCascata: DefinicaoComando<EntradaAtraso> = {
       `Atraso em cascata (+${entrada.minutos} min) reportado no domicílio`,
       { minutos: entrada.minutos },
     );
+    const dia = diaAnterior(d, ctx);
     return {
       estado: {
         ...estado,
-        episodios: estado.episodios.map((e) =>
-          e.id === ep.id ? { ...e, atrasoAcumuladoMin: e.atrasoAcumuladoMin + entrada.minutos } : e,
-        ),
+        episodios: estado.episodios.map((e) => {
+          if (e.id !== ep.id) return e;
+          if (dia) return comVisitaTardia(e, { data: dia, atrasoMin: entrada.minutos });
+          return { ...e, atrasoAcumuladoMin: e.atrasoAcumuladoMin + entrada.minutos };
+        }),
         eventosLog: [ev, ...estado.eventosLog],
       },
+      ...(dia && { mensagem: mensagemTardia('Atraso', ep, dia) }),
     };
   },
 };
@@ -417,32 +444,29 @@ export const registarCheckOut: DefinicaoComando<EntradaCheckOut> = {
       notaFinal: entrada.notaFinal,
       acaoEquipamento: entrada.acaoEquipamento,
     });
+    const dia = diaAnterior(d, ctx);
     return {
       estado: {
         ...estado,
-        episodios: estado.episodios.map((e) =>
-          e.id === ep.id
-            ? {
-                ...e,
-                visitaConcluidaHoje: true,
-                checkOutAt: hora,
-                loneWorkerOverdue: false,
-                // hora do clique (não a do envio), para não a perder num reenvio offline
-                notasEvolucao: [criarNota(entrada.notaFinal, { ...ctx, agora: d }), ...e.notasEvolucao],
-              }
-            : e,
-        ),
+        episodios: estado.episodios.map((e) => {
+          if (e.id !== ep.id) return e;
+          // hora do clique (não a do envio), para não a perder num reenvio offline
+          const comNota = { ...e, notasEvolucao: [criarNota(entrada.notaFinal, { ...ctx, agora: d }), ...e.notasEvolucao] };
+          if (dia) return comVisitaTardia(comNota, { data: dia, concluida: true, checkOutAt: hora });
+          return { ...comNota, visitaConcluidaHoje: true, checkOutAt: hora, loneWorkerOverdue: false };
+        }),
         equipamentos:
           entrada.acaoEquipamento === 'recolhido_viatura'
             ? estado.equipamentos.map((eqp) =>
                 eqp.episodioId === ep.id && eqp.estado === 'em_domicilio'
-                  ? { ...eqp, estado: 'recolhido', ultimaAtualizacao: `Hoje ${hora}` }
+                  ? { ...eqp, estado: 'recolhido', ultimaAtualizacao: `${dia ? diaMes(dia) : 'Hoje'} ${hora}` }
                   : eqp,
               )
             : estado.equipamentos,
         conflitos,
         eventosLog: [ev, ...estado.eventosLog],
       },
+      ...(dia && { mensagem: mensagemTardia('Saída', ep, dia) }),
     };
   },
 };
@@ -478,11 +502,12 @@ export const registarMonitorizacaoVisita: DefinicaoComando<EntradaMonitorizacao,
     }
     const emTerreno = entrada.contextoOrigem === 'terreno';
     const sincronizado = emTerreno ? sincronizadoImediato(estado, entrada) : true;
+    const dia = diaAnterior(d, ctx);
     const registo = {
       id: `mon-${novoId()}`,
       episodioId: ep.id,
       nomeDoente: ep.nome,
-      registadoEm: `Hoje ${horaHHMM(d)}`,
+      registadoEm: `${dia ? diaMes(dia) : 'Hoje'} ${horaHHMM(d)}`,
       contextoOrigem: entrada.contextoOrigem,
       autorNome: ctx.perfil.nome,
       autorNumeroMecanografico: ctx.perfil.numeroMecanografico,
@@ -501,7 +526,9 @@ export const registarMonitorizacaoVisita: DefinicaoComando<EntradaMonitorizacao,
     const pedido = escalonado
       ? { ...escalonado, id: `ped-np-${novoId()}`, criadoEm: registo.registadoEm }
       : null;
-    const encerraNaoProgramada = incluiPresencial && registo.presencial?.modalidade === 'nao_programada';
+    const visitaNaoProgramada = incluiPresencial && registo.presencial?.modalidade === 'nao_programada';
+    // Uma visita de outro dia não fecha um pedido que pode ter sido aberto depois dela.
+    const encerraNaoProgramada = visitaNaoProgramada && !dia;
     const nivelTel = registo.telefonica?.nivelPrevencao;
 
     const modalidades: string[] = [];
@@ -528,11 +555,19 @@ export const registarMonitorizacaoVisita: DefinicaoComando<EntradaMonitorizacao,
       sincronizado,
     );
 
-    const mensagem = pedido
+    const base = pedido
       ? `Alerta ${pedido.nivelPrevencao} criado para ${ep.nome}: sugerida visita não programada com ${pedido.equipaSugeridaNome} (~${pedido.tempoDeslocacaoEstMin} min).`
       : !sincronizado
         ? `Monitorização de ${ep.nome} guardada em fila local (será sincronizada automaticamente na rede interna HFF).`
         : `Monitorização de visita registada para ${ep.nome} (${modalidades.join(' + ')}).`;
+    const porResolver =
+      visitaNaoProgramada &&
+      !encerraNaoProgramada &&
+      estado.pedidosNaoProgramados.some((p) => p.episodioId === ep.id && p.estado !== 'resolvida');
+    const mensagem = !dia
+      ? base
+      : `${base} Ficou no dia ${diaMes(dia)}.` +
+        (porResolver ? ' O pedido de visita não programada continua aberto: se foi esta a visita, marque-o como resolvido.' : '');
 
     return {
       estado: {

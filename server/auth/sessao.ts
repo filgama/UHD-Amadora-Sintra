@@ -4,6 +4,7 @@ import session from 'express-session';
 import type pg from 'pg';
 import type { Config } from '../config';
 import type { Db } from '../db/cliente';
+import { lerBloqueio, type BloqueioSessao } from './bloqueio';
 import { carregarPerfilPorId } from '../estado/mapeadores/utilizadores';
 import { aplicarRBAC, lerConfigIT } from './autenticador';
 import type { ConfiguracaoIntegracaoIT, PerfilUtilizador, RoleUtilizador, SessaoAD } from '../../src/types/uhd';
@@ -53,6 +54,8 @@ declare global {
     interface Request {
       /** Perfil recarregado da base em cada pedido autenticado; é daqui (nunca do `req.session`) que se autoriza. */
       perfil?: PerfilUtilizador;
+      /** Estado do bloqueio da sessão (preenchido por `exigirSessao`). */
+      bloqueio?: BloqueioSessao;
     }
   }
 }
@@ -73,8 +76,15 @@ export async function resolverPerfil(
  * Exige sessão válida e aplica o timeout de inatividade do perfil (configuracao_it): passado o limite desde
  * o último pedido do utilizador, a sessão é destruída. As leituras automáticas (cabeçalho
  * `X-UHD-Atualizacao: auto`) não contam como atividade — o polling não mantém a sessão viva.
+ *
+ * Com o ecrã bloqueado responde 423 e não renova a atividade (a sessão continua a expirar). Só as rotas da própria
+ * sessão passam `permitirBloqueada`: tudo o resto fica protegido por omissão.
  */
-export function exigirSessao(db: Db, agora: () => Date = () => new Date()): RequestHandler {
+export function exigirSessao(
+  db: Db,
+  agora: () => Date = () => new Date(),
+  { permitirBloqueada = false }: { permitirBloqueada?: boolean } = {},
+): RequestHandler {
   return async (req, res, next) => {
     try {
       const id = req.session.utilizadorId;
@@ -87,7 +97,8 @@ export function exigirSessao(db: Db, agora: () => Date = () => new Date()): Requ
         config !== null &&
         typeof ultima === 'number' &&
         agoraMs - ultima > minutosTimeoutSessao(perfil.role, config) * 60_000;
-      if (!perfil || inativa) {
+      const bloqueio = perfil && !inativa ? await lerBloqueio(db, req.sessionID) : null;
+      if (!perfil || inativa || !bloqueio) {
         if (id) {
           await new Promise<void>((ok) => req.session.destroy(() => ok()));
           res.clearCookie(NOME_COOKIE);
@@ -95,8 +106,15 @@ export function exigirSessao(db: Db, agora: () => Date = () => new Date()): Requ
         res.status(401).json({ erro: 'sessao_expirada' });
         return;
       }
-      if (!eAtualizacaoAutomatica(req) || typeof ultima !== 'number') req.session.ultimaAtividade = agoraMs;
+      if (bloqueio.bloqueada && !permitirBloqueada) {
+        res.status(423).json({ erro: 'sessao_bloqueada' });
+        return;
+      }
+      if (!bloqueio.bloqueada && (!eAtualizacaoAutomatica(req) || typeof ultima !== 'number')) {
+        req.session.ultimaAtividade = agoraMs;
+      }
       req.perfil = perfil;
+      req.bloqueio = bloqueio;
       next();
     } catch (e) {
       next(e);

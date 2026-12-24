@@ -12,7 +12,7 @@ import {
   prescricoes,
   visitas,
 } from '../../db/esquema';
-import type { EpisodioUHD, NotaEvolucao, PrescricaoAtiva, TipoProcedimento } from '../../../src/types/uhd';
+import type { EpisodioUHD, NotaEvolucao, PrescricaoAtiva, TipoProcedimento, VisitaTardia } from '../../../src/types/uhd';
 import { dataLisboa, diasEntre, somarDias } from '../datas';
 import { ConflitoVersaoError, type ContextoGravacao } from '../erros';
 import { garantirDoente, idadeEm } from './doentes';
@@ -251,6 +251,39 @@ async function gravarVisitaDeHoje(tx: Tx, e: EpisodioUHD, agora: Date) {
 }
 
 /**
+ * Registo de uma visita de outro dia: cria a linha desse dia ou preenche só o que o registo traz. Uma hora já
+ * gravada só é substituída por uma posterior, e o atraso soma-se.
+ */
+async function gravarVisitaTardia(tx: Tx, e: EpisodioUHD, v: VisitaTardia) {
+  const modo = v.checkInModo ?? null;
+  await tx
+    .insert(visitas)
+    .values({
+      episodioId: e.id,
+      data: v.data,
+      ordemNaRota: e.ordemNaRota,
+      tempoPrevistoMin: e.duracaoVisitaMin,
+      concluida: v.concluida ?? false,
+      checkInAt: v.checkInAt ?? null,
+      checkInModo: modo,
+      checkOutAt: v.checkOutAt ?? null,
+      atrasoAcumuladoMin: v.atrasoMin ?? 0,
+    })
+    .onConflictDoUpdate({
+      target: [visitas.episodioId, visitas.data],
+      set: {
+        ...(v.concluida && { concluida: true }),
+        ...(v.checkInAt !== undefined && {
+          checkInAt: sql`greatest(${visitas.checkInAt}, ${v.checkInAt}::time)`,
+          checkInModo: sql`case when ${visitas.checkInAt} > ${v.checkInAt}::time then ${visitas.checkInModo} else excluded.check_in_modo end`,
+        }),
+        ...(v.checkOutAt !== undefined && { checkOutAt: sql`greatest(${visitas.checkOutAt}, ${v.checkOutAt}::time)` }),
+        ...(v.atrasoMin !== undefined && { atrasoAcumuladoMin: sql`${visitas.atrasoAcumuladoMin} + ${v.atrasoMin}` }),
+      },
+    });
+}
+
+/**
  * As notas são só de acrescentar (nunca mudam); a identidade é texto + autor + hora. `ordem` acompanha a posição
  * na lista do domínio, pelo que as notas existentes podem mudar de posição quando uma nova entra à frente.
  */
@@ -380,6 +413,9 @@ export async function gravarEpisodio(
   if (visitaDiferente(antes, depois)) await gravarVisitaDeHoje(tx, { ...depois, id: antes.id }, ctx.agora);
   if (sinaisDiferem(antes.sinaisVitaisAtuais, depois.sinaisVitaisAtuais)) {
     await inserirSinais(tx, doenteId, { episodioId: antes.id }, depois.sinaisVitaisAtuais, ctx.agora);
+  }
+  for (const v of depois.visitasTardias ?? []) {
+    await gravarVisitaTardia(tx, { ...depois, id: antes.id }, v);
   }
   for (const s of depois.leiturasTardias ?? []) {
     await inserirSinais(tx, doenteId, { episodioId: antes.id }, s, ctx.agora);

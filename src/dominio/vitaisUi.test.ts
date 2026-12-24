@@ -19,14 +19,14 @@ test('lerVitais: um campo vazio é recusado, não preenchido com um valor normal
 });
 
 test('lerVitais: zero e valores fora dos limites do servidor são recusados', () => {
-  assert.equal(lerVitais({ ...CAMPOS, fc: '0' }).erro, 'Valor não aceite: FC (20 a 300, sem casas decimais).');
-  assert.equal(lerVitais({ ...CAMPOS, spo2: '101' }).erro, 'Valor não aceite: SpO2 (1 a 100, sem casas decimais).');
-  assert.equal(lerVitais({ ...CAMPOS, temp: '366' }).erro, 'Valor não aceite: Temp (25 a 45).');
+  assert.equal(lerVitais({ ...CAMPOS, fc: '0' }).erro, 'Valor não aceite: FC (30 a 200, sem casas decimais). Repita a medição; se se confirmar, ligue à Coordenação UHD.');
+  assert.equal(lerVitais({ ...CAMPOS, spo2: '101' }).erro, 'Valor não aceite: SpO2 (1 a 100, sem casas decimais). Repita a medição; se se confirmar, ligue à Coordenação UHD.');
+  assert.equal(lerVitais({ ...CAMPOS, temp: '366' }).erro, 'Valor não aceite: Temp (30 a 42). Repita a medição; se se confirmar, ligue à Coordenação UHD.');
 });
 
-test('lerVitais: valores muito graves são aceites; os que a base arredondaria não', () => {
-  assert.deepEqual(lerVitais({ pas: '38', pad: '15', fc: '260', spo2: '48', temp: '28.5' }).valores, {
-    pas: 38, pad: 15, fc: 260, spo2: 48, temp: 28.5,
+test('lerVitais: aceita os extremos que se podem registar e recusa casas decimais no pulso', () => {
+  assert.deepEqual(lerVitais({ pas: '38', pad: '15', fc: '200', spo2: '48', temp: '30' }).valores, {
+    pas: 38, pad: 15, fc: 200, spo2: 48, temp: 30,
   });
   assert.match(lerVitais({ ...CAMPOS, fc: '80.5' }).erro!, /FC/);
 });

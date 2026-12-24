@@ -247,17 +247,19 @@ Domicílio sem continuidade · Domicílio com seguimento nos cuidados de saúde 
 |---|---|---|---|
 | PAD | abaixo de 50, ou 110 e acima | 100 a 109 | Fontes acima |
 | PAS | abaixo de 90 ou acima de 180 | 90 a 99, 156 a 180 | Já existia |
-| FC | abaixo de 50 ou acima de 125 | 50 a 54, 106 a 125 | Já existia |
+| FC | abaixo de 50 ou acima de 125 | 50 a 59, 121 a 125 | Alerta: já existia. Normal de 60 a 120: indicado pelo responsável do projeto |
 | SpO2 | abaixo de 90 | 90 a 93 | Já existia |
 | Temperatura | abaixo de 35,5, ou 39,0 e acima | 37,8 a 38,9 | Já existia |
 
-Valores que se conseguem gravar (só para apanhar enganos a escrever): PAS 30 a 300, PAD 10 a 250, FC 20 a 300, SpO2 1 a 100, temperatura 25 a 45.
+Valores que se conseguem gravar (só para apanhar enganos a escrever): PAS 30 a 300, PAD 10 a 250, FC 30 a 200, SpO2 1 a 100, temperatura 30 a 42. Os de FC e temperatura foram indicados pelo responsável do projeto. Fora deles a app não grava nem cria alerta: pede para repetir a medição e ligar à Coordenação.
 
 Análise em falta na admissão: o critério fica «por validar» e um enfermeiro pode admitir. É o comportamento atual e o responsável do projeto quis mantê-lo.
 
 **Perguntas.**
 - Estes limites servem para os doentes desta unidade?
 - O NEWS2 dá a pontuação máxima a SpO2 de 91% ou menos; a aplicação só alerta abaixo de 90. Deve subir? E nos doentes com DPOC, com alvo de 88 a 92%?
+- A FC normal até 120 deixa sem reavaliação os valores de 106 a 120, que antes a pediam; o NEWS2 já pontua a partir de 91. Está bem assim?
+- Uma FC real acima de 200 (taquicardia) ou abaixo de 30 (bloqueio cardíaco) não se consegue registar. Devem os limites ser mais largos?
 - Um médico deve poder definir limites próprios para um doente?
 - A coordenação médica concorda que um enfermeiro admita com uma análise por medir?
 

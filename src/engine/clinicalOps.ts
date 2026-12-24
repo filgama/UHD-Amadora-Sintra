@@ -118,7 +118,7 @@ export function classificarSinaisVitais(sv: SinaisVitais): {
   else if (sv.pad >= PAD_ELEVADA) ligeiros.push(`PAD ${sv.pad} mmHg`);
 
   if (sv.fc < 50 || sv.fc > 125) criticos.push(`FC ${sv.fc} bpm`);
-  else if (sv.fc < 55 || sv.fc > 105) ligeiros.push(`FC ${sv.fc} bpm`);
+  else if (sv.fc < 60 || sv.fc > 120) ligeiros.push(`FC ${sv.fc} bpm`);
 
   if (sv.spo2 < 90) criticos.push(`SpO2 ${sv.spo2}%`);
   else if (sv.spo2 < 94) ligeiros.push(`SpO2 ${sv.spo2}%`);

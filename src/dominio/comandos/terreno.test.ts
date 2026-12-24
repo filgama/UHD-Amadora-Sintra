@@ -94,11 +94,11 @@ test('registarSinaisVitais: não apaga o aviso de que o doente vai a caminho do 
   }
 });
 
-test('registarSinaisVitais: aceita valores muito graves e recusa os impossíveis', () => {
+test('registarSinaisVitais: aceita valores graves até aos limites de registo e recusa os que os passam', () => {
   const aceita = (v: object) =>
     registarSinaisVitais.entrada.safeParse({ ...base, episodioId: 'ep-3', vitais: { ...SINAIS_BONS, ...v } }).success;
-  for (const v of [{ spo2: 48 }, { fc: 260 }, { pas: 38 }, { pad: 15 }, { temp: 28 }]) assert.ok(aceita(v), JSON.stringify(v));
-  for (const v of [{ spo2: 0 }, { spo2: 101 }, { fc: 0 }, { fc: 80.5 }, { pas: 1200 }]) assert.ok(!aceita(v), JSON.stringify(v));
+  for (const v of [{ spo2: 48 }, { fc: 30 }, { fc: 200 }, { pas: 38 }, { pad: 15 }, { temp: 30 }, { temp: 42 }]) assert.ok(aceita(v), JSON.stringify(v));
+  for (const v of [{ spo2: 0 }, { spo2: 101 }, { fc: 29 }, { fc: 201 }, { fc: 80.5 }, { temp: 29.9 }, { temp: 42.1 }, { pas: 1200 }]) assert.ok(!aceita(v), JSON.stringify(v));
 });
 
 test('comandos de terreno recusam um episódio com alta concluída', () => {

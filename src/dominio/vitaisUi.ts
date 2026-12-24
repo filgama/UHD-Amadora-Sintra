@@ -24,7 +24,7 @@ export function lerVitais(campos: CamposVitais): LeituraVitais {
   if (vazios.length + errados.length === 0) return { valores, erro: null };
   const partes = [
     ...(vazios.length > 0 ? [`Falta medir: ${vazios.join(', ')}.`] : []),
-    ...(errados.length > 0 ? [`Valor não aceite: ${errados.join(', ')}.`] : []),
+    ...(errados.length > 0 ? [`Valor não aceite: ${errados.join(', ')}. Repita a medição; se se confirmar, ligue à Coordenação UHD.`] : []),
   ];
   return { valores: null, erro: partes.join(' ') };
 }

@@ -183,6 +183,14 @@ test('classificarSinaisVitais: a PAD sozinha também gera alerta', () => {
   assert.deepEqual([50, 75, 99].map(nivel), ['normal', 'normal', 'normal']);
 });
 
+test('classificarSinaisVitais: a FC é normal entre 60 e 120', () => {
+  const nivel = (fc: number) =>
+    classificarSinaisVitais({ pas: 125, pad: 75, fc, spo2: 97, temp: 36.5, registadoEm: '09:00' }).nivel;
+  assert.deepEqual([60, 120].map(nivel), ['normal', 'normal']);
+  assert.deepEqual([50, 59, 121, 125].map(nivel), Array(4).fill('desvio_ligeiro'));
+  assert.deepEqual([49, 126].map(nivel), ['critico', 'critico']);
+});
+
 test('Smart Bag aggregates consumables per team and Reverse Logistics advances states accurately', () => {
   const malaA = gerarMalaEquipa('eq-a', SEED_EPISODIOS_UHD);
   assert.ok(malaA.length >= 5);

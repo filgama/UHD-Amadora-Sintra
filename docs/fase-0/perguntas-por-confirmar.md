@@ -25,6 +25,7 @@ Antes de decidir, ler `enquadramento-e-boas-praticas.md`.
 | 11 | Ficha, plano se piorar e reunião | Coordenação médica | Uso real da ficha e da reunião |
 | 12 | NEWS2 | Coordenação médica, direção clínica | Alertas e ordenação pelo NEWS2 |
 | 13 | Indicadores da norma, satisfação e nutrição | Direção clínica, qualidade | Uso oficial dos números |
+| 14 | Percurso do doente | Equipa clínica, assistentes sociais | Etapas P1 a P5 do plano do percurso |
 
 ---
 
@@ -35,7 +36,7 @@ Antes de decidir, ler `enquadramento-e-boas-praticas.md`.
 **O que já se sabe.**
 - A norma exige «processo individual eletrónico, baseado nos sistemas de informação em uso no hospital» para registos clínicos, prescrição de MCDT e nota de alta (Norma DGS 020/2018, ponto 11; Despacho 9323-A/2018, art. 16.º). [Confirmado]
 - O Despacho 10401/2025 atribui à SPMS a adequação dos sistemas de informação da HD. [Confirmado]
-- Qual é o sistema usado nesta unidade (SClínico ou outro): **[Desconhecido]**.
+- O responsável do projeto indicou, em 24/12/2026, que os pedidos de colaboração e a nota de alta se fazem no SClínico. Falta saber o que mais lá se regista sobre estes doentes.
 
 **Perguntas.**
 - Qual é o sistema do processo clínico dos doentes da UHD? Todos os profissionais têm acesso?
@@ -192,7 +193,8 @@ Domicílio sem continuidade · Domicílio com seguimento nos cuidados de saúde 
 - A aplicação usa sessão com Active Directory e timeouts; isso ajuda mas não define permissões por perfil.
 
 **Perguntas.**
-- O assistente social, o nutricionista e a farmácia usam a app? Precisam de perfil próprio?
+- A assistente social passa a ter acesso próprio (decidido em 24/12/2026). O que pode ver e fazer, além da sua avaliação? Sugestão: ver a ficha, sem alterar dados clínicos, e tratar das tarefas.
+- O nutricionista e a farmácia usam a app? Precisam de perfil próprio?
 - A direção vê dados individuais de doentes ou só agregados?
 - A informática vê dados clínicos ou só configuração?
 - Um enfermeiro vê todos os doentes ou só os da sua equipa?
@@ -268,7 +270,7 @@ Prioridade na lista (1 é a mais alta), até ser confirmada: 1 com alerta clíni
 - A FC normal até 120 deixa sem reavaliação os valores de 106 a 120, que antes a pediam; o NEWS2 já pontua a partir de 91. Está bem assim?
 - Uma PAS acima de 150 deve pedir reavaliação em 60 minutos, como agora, ou dar logo alerta clínico?
 - Um médico deve poder definir limites próprios para um doente?
-- A coordenação médica concorda que um enfermeiro admita com uma análise por medir?
+- A coordenação médica concorda que um enfermeiro admita com uma análise por medir? Depende também da pergunta 14.2: se só o médico registar a decisão, esta deixa de se pôr.
 
 **Quem responde.** Coordenação médica, com a enfermagem.
 
@@ -325,6 +327,36 @@ Prioridade na lista (1 é a mais alta), até ser confirmada: 1 com alerta clíni
 - Que instrumento se usa no rastreio nutricional? A app guarda só «com risco» ou «sem risco».
 
 **Quem responde.** Direção clínica e gabinete da qualidade.
+
+---
+
+## 14. Percurso do doente
+
+**Porque importa.** São as decisões de que depende o [plano do percurso](../superpowers/plans/2026-12-24-percurso-do-doente.md). As sugestões são minhas ou suposições de trabalho: nenhuma está decidida.
+
+**O que já está decidido** pelo responsável do projeto, em 24/12/2026: três avaliações antes da decisão; a social é sempre da assistente social, com uma de chamada à noite e ao fim de semana; telefonema à chegada a casa; aviso ao centro de saúde em todas as altas.
+
+| # | Pergunta | Etapa | Sugestão |
+|---|---|---|---|
+| 14.1 | Um «não» evidente pode fechar o pedido sem as três avaliações? | P2 | Sim, com motivo escrito |
+| 14.2 | Só o médico regista a decisão final? Hoje um enfermeiro também pode admitir, mesmo com uma análise por medir (tema 10) | P2 | Só o médico, ou a direção clínica |
+| 14.3 | Que perguntas entram em cada avaliação, sobretudo na social? | P2 | Partir do formulário atual e fechar com as assistentes sociais |
+| 14.4 | A assistente social de chamada vem ao hospital ou avalia por telefone? | P2 | Aceitar as duas formas e registar qual foi. Ela própria escreve, com o seu acesso |
+| 14.5 | Que serviços aparecem na lista? | P1 | Começar pelos que já mandam doentes, mais «Outro» |
+| 14.6 | Que nome dar ao «Radar SU»? | P1 | «Candidatos» |
+| 14.7 | Mostrar também os dias que já esteve no hospital? | P3 | Sim, à parte. O «Dia N» continua a contar desde a admissão na UHD |
+| 14.8 | As 24 horas até à primeira visita contam desde a admissão ou desde a chegada a casa? | P3 | A norma diz «após a admissão». Usar a mesma regra nas 72 horas do tema 13 |
+| 14.9 | O doente vai sempre de ambulância? | P3 | Assumir que sim, com possibilidade de escolher outro transporte |
+| 14.10 | Quem marca «Chegou a casa»? | P3 | Quem fizer o telefonema à chegada: qualquer médico ou enfermeiro da UHD |
+| 14.11 | A primeira visita é sempre com médico e enfermeiro? | P3 | Assumir que sim |
+| 14.12 | Quem fala com a equipa de gestão de altas, e quando? | P4 | Decidir na reunião da manhã, nos primeiros dias |
+| 14.13 | Um doente estável pode ir direto a uma cama do internamento? Quem a pede, a quem, e em que horário? | P5 | Sim, se houver cama, pedida pelo médico da UHD |
+| 14.14 | Por que meio se avisa o centro de saúde: email, telefone ou outro? | P4 | Ver com a equipa o que os centros de saúde preferem |
+| 14.15 | O registo de visitas fica só nesta aplicação? Os Formulários Clínicos têm um igual | Nenhuma | Sim, para não registar duas vezes |
+| 14.16 | Quantos lugares tem a unidade? A aplicação diz 10, outro documento da ULS diz 12 | Nenhuma | Confirmar com a coordenação |
+| 14.17 | Se o doente for à urgência e voltar a casa, como fica no SONHO? A ACSS diz que é o mesmo episódio; na ULS, um internado que piora é transferido de serviço | P5 | Na aplicação, o internamento só fecha se ele ficar no hospital |
+
+**Quem responde.** Equipa clínica e assistentes sociais. A 14.13 e a 14.17 também precisam de quem gere as camas e da informática.
 
 ---
 

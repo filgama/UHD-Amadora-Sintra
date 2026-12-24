@@ -1,6 +1,6 @@
 # Plano — centrar a aplicação no doente e na equipa clínica
 
-Data: 2026-12-14 · Estado: proposta para aprovação
+Data: 2026-12-14 · Estado: **substituída** pelo [plano geral](../plans/2026-12-24-plano-geral-aplicacao.md). Guarda-se como história. A página «O meu dia» (fase 4) fica de fora, por sugestão do [plano do percurso](../plans/2026-12-24-percurso-do-doente.md)
 
 ## Porquê
 

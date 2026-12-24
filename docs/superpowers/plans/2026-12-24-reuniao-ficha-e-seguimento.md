@@ -1,8 +1,10 @@
 # Plano: ficha do doente, reunião da manhã e seguimento
 
-Data: 2026-12-24 · Estado: proposta, por aprovar · **A medicação fica de fora** (ver «O que não entra»)
+Data: 2026-12-24 · Estado: etapas 1 a 5 programadas, com regras por aprovar pela equipa; falta a sessão da etapa 0 e a etapa 6 · **A medicação fica de fora** (ver «O que não entra»)
 
 A ordem de todo o projeto está em [`2026-12-24-plano-geral-aplicacao.md`](2026-12-24-plano-geral-aplicacao.md). Este documento detalha as fases 1, 3 e 7, e parte da 8 e da 9.
+
+O que vem antes e depois do internamento (proposta, avaliações, chegada a casa, continuidade após a alta) está em [`2026-12-24-percurso-do-doente.md`](2026-12-24-percurso-do-doente.md), que acrescenta a estes ecrãs sem os refazer. O texto abaixo é o plano original: «O que falta hoje» descreve a aplicação antes destas etapas.
 
 ## Em resumo
 

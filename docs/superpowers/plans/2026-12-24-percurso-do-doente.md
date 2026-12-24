@@ -2,6 +2,24 @@
 
 **Estado: rascunho, para afinar. Nada disto está feito.**
 
+## Como se liga aos outros planos
+
+- O [plano geral](2026-12-24-plano-geral-aplicacao.md) manda na ordem de todo o projeto. Este plano é lá a fase «Percurso do doente».
+- O [plano da ficha, reunião e seguimento](2026-12-24-reuniao-ficha-e-seguimento.md) já está quase todo programado. Este parte do que lá se fez: **acrescenta, não refaz**.
+- Se dois documentos disserem coisas diferentes sobre o percurso, vale este.
+
+| Parte deste plano | O que já existe na aplicação | O que se acrescenta |
+|---|---|---|
+| B, C. Entrada e pedido | Candidatos vindos da urgência, por mensagem do hospital | Outras portas, quem pediu e como |
+| D. Avaliações | Um formulário único e o histórico de avaliações | Três partes e a decisão. O formulário único deixa de se usar para doentes novos |
+| E, G. Percurso e história | Linha do tempo na ficha | A faixa é um resumo da linha do tempo, sem registos próprios |
+| F. Ida para casa | Pedido de transporte com estados; hora de entrada e saída de cada visita | Telefonema à chegada e destaque da primeira visita |
+| G. Chamadas | Pedidos de visita não programada | As chamadas que não dão visita entram nesse mesmo registo, não numa lista nova |
+| H. Alta | Alta com tipo, destino e autor | Aviso ao centro de saúde, lista do dia da alta e «contra parecer médico» |
+| I. Ida ao hospital | «Foi para o hospital», «Voltou a casa» e alta por transferência; plano «Se piorar», que diz se o doente aceita voltar | O caminho escolhido e quem foi avisado |
+| J. Depois da alta | Destino previsto, no plano de cuidados | Só o estado do pedido à RNCCI. O destino não se pergunta outra vez |
+| Tarefas | Texto, responsável, prazo e conclusão | Se trava a alta e de quem depende |
+
 ## Para quem é
 
 Médicos e enfermeiros do hospital, e a assistente social para a avaliação social. Não é para o doente nem para o cuidador.
@@ -16,7 +34,7 @@ Do modelo da ACSS para a hospitalização domiciliária (maio de 2020), ainda ci
 
 - **De onde vem o doente** é um indicador nacional, com cinco opções: urgência, internamento, consulta externa, hospital de dia e admissão direta.
 - **Vindo do internamento**, o episódio do hospital fecha com destino «Hospitalização Domiciliária» e abre-se um novo. São dois episódios seguidos do mesmo doente.
-- **Ida à urgência durante a hospitalização em casa:** fica dentro do mesmo episódio.
+- **Ida à urgência durante a hospitalização em casa:** fica dentro do mesmo episódio. No SONHO, o que se sabe é que um doente internado não volta à urgência: é transferido de serviço. Falta confirmar como se regista lá uma ida à urgência sem transferência (14.17).
 - **Se ficar internado no hospital:** dá-se alta da hospitalização domiciliária e começa um episódio de internamento.
 - **Como sai:** alta clínica, alta contra parecer médico, transferência ou óbito. A nossa aplicação não tem «contra parecer médico».
 - **Dias de estada:** contam desde a admissão na UHD, sem o dia da alta. Só para a faturação, quem veio da urgência conta desde a admissão na urgência.
@@ -147,6 +165,7 @@ Combinado com o responsável do projeto em 24/12/2026.
 - A decisão guarda se foi aceite ou não, porquê, quem decidiu e quando. É a resposta para quem pediu.
 - Uma parte por fazer diz «por fazer». Nunca conta como favorável.
 - Mantém-se: sem data de consentimento não há admissão, e só um médico ou a direção clínica admite contra os critérios.
+- **Por acertar (14.2):** hoje um enfermeiro pode admitir quem cumpre os critérios, mesmo com uma análise por medir, porque assim foi pedido. Se só o médico registar a decisão, isso deixa de ser possível.
 - Hoje a avaliação é um só formulário, enviado de uma vez por uma pessoa. Esta é a maior mudança do plano.
 - **Pronto quando:** se vê, para cada doente proposto, o que falta, por quem e há quanto tempo.
 
@@ -167,11 +186,11 @@ Combinado com o responsável do projeto em 24/12/2026.
 - Se algo não estiver bem, escreve-se o quê, e fica à vista da equipa.
 - **Primeira visita com médico e enfermeiro juntos** (suposição de trabalho de 24/12/2026, por confirmar com a equipa). Fica registado quem foi.
 - Se só um puder ir, a visita regista-se na mesma e a ficha mostra que falta o outro. A aplicação não impede.
-- Mostrar o tempo desde a admissão até à primeira visita. A norma (ponto 8e) pede-a nas primeiras 24 horas.
+- Mostrar o tempo desde a admissão até à primeira visita, na ficha e nas Métricas. A norma (ponto 8e) pede-a nas primeiras 24 horas.
 - Começa só por informar, sem alarme.
 
 ### G. A história completa
-- As chamadas do doente ou da família.
+- As chamadas do doente ou da família, no registo dos pedidos de visita não programada, que já existe. Uma chamada pode acabar sem visita.
 - O resultado de cada avaliação, com o motivo quando não foi admitido e a justificação quando houve exceção médica.
 - Os internamentos anteriores em casa, a um toque na ficha.
 
@@ -181,7 +200,7 @@ Como é hoje, segundo o responsável do projeto (24/12/2026): a alta da UHD é c
 - **A aplicação não repete a nota de alta** nem a envia.
 - A nota estar disponível não quer dizer que alguém a viu. Por isso regista-se o aviso ao centro de saúde, na admissão e na alta: quem avisou, quando e como. A norma pede as duas coisas (pontos 8d e 8f).
 - **Avisa-se em todas as altas** (decidido em 24/12/2026). Se houver algo para o centro de saúde fazer (penso, análises, consulta), escreve-se o quê e até quando, e a alta aparece em destaque.
-- Lista curta no dia da alta, com quem fez e quando: visita da alta, nota de alta feita no SClínico e entregue ao doente, centro de saúde avisado, equipamento recolhido.
+- Lista curta no dia da alta, com quem fez e quando: visita da alta com médico e enfermeiro, como pede a norma (ponto 8e-f), nota de alta feita no SClínico e entregue ao doente, centro de saúde avisado, equipamento recolhido.
 - O que ficar por fazer não impede a alta, mas continua à vista até alguém o resolver.
 
 ### I. Ida ao hospital e saída
@@ -195,6 +214,7 @@ Três caminhos, aceites pelo responsável do projeto em 24/12/2026 e **por confi
 | Está instável, precisa de exames urgentes, não há cama ou é de noite | Urgência, avisada antes pela UHD |
 | Perigo de vida | 112, e a UHD avisa a urgência |
 
+- O plano «Se piorar» do doente aparece junto da escolha: o que fazer, os limites ao tratamento e se aceita voltar ao hospital.
 - O médico escolhe o caminho. A aplicação regista a escolha, o motivo, a hora e quem foi avisado. Não sugere nem decide.
 - Em perigo de vida liga-se primeiro e regista-se depois.
 - O motivo pode não ser clínico: também acontece por cansaço de quem cuida ou por vontade do doente.
@@ -203,11 +223,11 @@ Três caminhos, aceites pelo responsável do projeto em 24/12/2026 e **por confi
 - A entrada direta segue a guia espanhola e o hospital de Tudela. Não encontrámos um regulamento português que descreva esse circuito.
 - Para comparar: em Gaia voltaram 155 de 2253 doentes (7%), em Torres Vedras 87 de 1003 (8,7%).
 
-- Quando o doente vai à urgência, perguntar o que aconteceu a seguir: voltou a casa (o internamento continua) ou ficou internado (fecha com transferência).
-- Acrescentar a alta contra parecer médico.
+- O desfecho já se regista: voltou a casa (o internamento continua) ou ficou internado (fecha com transferência). Passa a pedir-se no mesmo sítio, em vez de só lembrar.
+- Acrescentar a alta contra parecer médico, também nas Métricas.
 
 ### J. Preparar a continuidade desde o início
-- Na ficha, uma linha «Depois da alta»: médico de família, ECCI, outra resposta da RNCCI, ou nada.
+- Na ficha, uma linha «Depois da alta», que mostra o destino previsto já escrito no plano de cuidados.
 - Se for RNCCI: pedido feito ou por fazer, em que dia, e se já há vaga. A aplicação só regista. O pedido continua a ser feito pela EGA no GestCare.
 - **Pronto quando:** na reunião da manhã se vê quem vai precisar da rede e ainda não tem pedido.
 
@@ -230,13 +250,13 @@ Há um [modelo para experimentar](2026-12-24-modelo-candidatos.html), com doente
 - A faixa do percurso (E) fica no topo.
 - **«O que falta para a alta»** usa as tarefas que já existem, com três informações novas: se trava a alta, quem da equipa a resolve, e se depende de nós ou se está à espera de fora.
 - No dia da alta aparece a lista curta da parte H.
-- «Imprimir resumo»: uma folha para levar ou entregar, sem nada que não esteja na ficha.
+- **Imprimir não entra por agora.** Espera pela resposta da proteção de dados (tema 6), como já dizia o plano da ficha.
 
 ### Reunião da manhã
 Antes de passar aos doentes, mostra o que ficou da noite e por assumir, os candidatos parados e há quanto tempo, e as altas travadas.
 
 ### Tarefas
-Sugestão: não criar um ecrã «As minhas tarefas», que seria mais uma lista para vigiar. As avaliações estão em Candidatos, as restantes na ficha e na reunião. Se a equipa sentir falta, junta-se depois.
+Sugestão: não criar um ecrã «As minhas tarefas» nem a página «O meu dia», prevista na proposta de 14/12/2026. Seriam mais listas para vigiar; o filtro «À minha espera» faz esse papel. As avaliações estão em Candidatos, as restantes na ficha e na reunião. Se a equipa sentir falta, junta-se depois.
 
 ### Falta desenhar
 - A admissão contra os critérios, com a justificação do médico.
@@ -247,7 +267,7 @@ Sugestão: não criar um ecrã «As minhas tarefas», que seria mais uma lista p
 | De onde | Entra | Fica de fora |
 |---|---|---|
 | Gestão de Altas | O que trava a alta, quem resolve, à espera de fora | As três escalas (fragilidade, autonomia, complexidade social), até a equipa dizer se as usa. Os limites estão por validar |
-| Formulários Clínicos | Contar o que falta, devolver com nota, folha para imprimir | O construtor de formulários e o motor de processos. A assinatura no ecrã precisa de parecer jurídico. As substituições por ausência ficam para depois |
+| Formulários Clínicos | Contar o que falta, devolver com nota | A folha para imprimir, até a proteção de dados responder. O construtor de formulários e o motor de processos. A assinatura no ecrã precisa de parecer jurídico. As substituições por ausência ficam para depois |
 | Pulso | A passagem do que ficou da noite | A telemonitorização |
 
 ## Por que ordem se faz
@@ -256,13 +276,15 @@ Cada etapa é entregue e experimentada antes de começar a seguinte. Nenhuma com
 
 | Etapa | O que inclui | O que fica a funcionar | Tem de estar decidido antes |
 |---|---|---|---|
-| 1. Quem é e de onde vem | A, B, C | Registar um candidato do internamento, com data de nascimento e origem certas | 5, 6 |
-| 2. As três avaliações | D, acesso da assistente social, página do candidato | O doente é avaliado pelos três e a decisão fica registada | 1, 2, 3, 4, 16 |
-| 3. O percurso à vista | E, F, G | A faixa, a chegada a casa, a primeira visita e a história | 7 a 11 |
-| 4. Preparar a alta | H, J, o que trava a alta, reunião, folha para imprimir | Vê-se na reunião o que impede cada alta | 13, 15 |
-| 5. Ida ao hospital | I | Os três caminhos e o desfecho | 14 |
+| P1. Quem é e de onde vem | A, B, C | Registar um candidato do internamento, com data de nascimento e origem certas | 14.5, 14.6 |
+| P2. As três avaliações | D, acesso da assistente social, página do candidato | O doente é avaliado pelos três e a decisão fica registada | 14.1 a 14.4, tema 7 |
+| P3. O percurso à vista | E, F, G | A faixa, a chegada a casa, a primeira visita e a história | 14.7 a 14.11 |
+| P4. Preparar a alta | H, J, o que trava a alta, reunião | Vê-se na reunião o que impede cada alta | 14.12, 14.14 |
+| P5. Ida ao hospital | I | Os três caminhos e o desfecho | 14.13, 14.17 |
 
-As perguntas 12, 17 e 18 não travam nenhuma etapa, mas convém levá-las à equipa logo no início.
+As etapas chamam-se P1 a P5 para não se confundirem com as fases do plano geral.
+
+**Sugestão:** P1 a P3 antes do piloto com doentes reais, porque mudam a forma como o doente entra. P4 e P5 podem vir durante o piloto: a alta e a ida ao hospital já se registam hoje, com menos pormenor.
 
 ### Cuidados em todas as etapas
 - **Avaliações antigas:** ficam como estão, legíveis, marcadas como feitas no formulário anterior. Não se inventa quem fez cada parte.
@@ -276,34 +298,13 @@ As perguntas 12, 17 e 18 não travam nenhuma etapa, mas convém levá-las à equ
 
 - Medicação.
 - Aparelhos que medem à distância.
-- Ligação automática ao SONHO, ao SClínico ou ao GestCare: depende do hospital e da SPMS.
+- Ligação automática ao SONHO, ao SClínico ou ao GestCare: é a fase 8 do plano geral e depende do hospital e da SPMS.
 - Qualquer mudança nos critérios ou nos limites clínicos.
 - Um ecrã para o doente ou para o cuidador.
 
 ## O que falta decidir
 
-| # | Pergunta | Parte | Sugestão |
-|---|---|---|---|
-| 1 | Confirmar que um «não» pode fechar o pedido sem as três avaliações | D | Sim, com motivo escrito |
-| 2 | Só o médico regista a decisão final? Hoje um enfermeiro também pode admitir | D | Só o médico, ou a direção clínica |
-| 3 | Que perguntas entram em cada avaliação, sobretudo na social? | D | Partir do formulário atual e fechar com as assistentes sociais |
-| 4 | A assistente social de chamada vem ao hospital ou avalia por telefone? | D | Aceitar as duas formas e registar qual foi. Ela própria escreve, com o seu acesso |
-| 5 | Que serviços aparecem na lista? | B, C | Começar pelos que já mandam doentes, mais «Outro» |
-| 6 | Que nome dar ao «Radar SU»? | C | «Candidatos», como está no modelo |
-| 7 | Mostrar também os dias que já esteve no hospital? | B, E | Sim, à parte. O «Dia N» continua a contar desde a admissão na UHD, como na ACSS |
-| 8 | As 24 horas contam desde a admissão ou desde a chegada a casa? | F | A norma diz «após a admissão». Confirmar com a equipa |
-| 9 | O doente vai sempre de ambulância? | F | Assumir que sim, com possibilidade de escolher outro |
-| 10 | Quem marca «Chegou a casa»? | F | Quem fizer o telefonema à chegada: qualquer médico ou enfermeiro da UHD |
-| 11 | A primeira visita é sempre com médico e enfermeiro? | F | Assumir que sim |
-| 12 | O que já se regista hoje no SClínico sobre estes doentes? | Todas | Ver com a equipa, para não duplicar |
-| 13 | Quem fala com a EGA, e quando? | J | Decidir na reunião da manhã, nos primeiros dias |
-| 14 | Um doente estável pode ir direto a uma cama do internamento? Quem a pede, a quem, e em que horário? | I | Sim, se houver cama, pedida pelo médico da UHD |
-| 15 | Por que meio se avisa o centro de saúde: email, telefone ou outro? | H | Ver com a equipa o que os centros de saúde preferem |
-| 16 | O que pode a assistente social ver e fazer, além da sua avaliação? | D | Ver a ficha, sem alterar dados clínicos, e tratar das tarefas |
-| 17 | O registo de visitas fica só nesta aplicação? Os Formulários Clínicos têm um igual | Ecrãs | Sim, para não registar duas vezes |
-| 18 | Quantos lugares tem a unidade? A aplicação diz 10, outro documento da ULS diz 12 | Ecrãs | Confirmar com a coordenação |
-
-As perguntas 1 a 5, 7 a 9 e 11 a 18 devem ser confirmadas com a equipa clínica e as assistentes sociais.
+As perguntas estão todas num só sítio: tema 14 de [perguntas por confirmar](../../fase-0/perguntas-por-confirmar.md#14-percurso-do-doente). Neste plano, «14.3» quer dizer a pergunta 3 desse tema.
 
 ## Fontes
 

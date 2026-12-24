@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useRef } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -32,6 +33,7 @@ import {
   EdsTabs,
   type EdsSeverity,
 } from './eds/EdsPrimitives';
+import { contar } from '../../shared/texto';
 
 interface RadarSUViewProps {
   perfilAtivo: PerfilUtilizador;
@@ -51,6 +53,8 @@ interface RadarSUViewProps {
   onAbrirMapaAjustePin: (candidatoId: string) => void;
   onAbrirCriterios: () => void;
 }
+
+const estreito = () => window.matchMedia('(max-width: 79.99rem)').matches;
 
 export function RadarSUView({
   perfilAtivo,
@@ -74,6 +78,9 @@ export function RadarSUView({
   const [formularioDe, setFormularioDe] = useState<string | null>(null);
   const [whatIfResult, setWhatIfResult] = useState<SimulacaoWhatIf | null>(null);
   const [emReavaliacao, setEmReavaliacao] = useState(false);
+  /** Em ecrãs estreitos, a lista e o doente ocupam o mesmo lugar, um de cada vez. */
+  const [doenteAberto, setDoenteAberto] = useState(false);
+  const posicaoLista = useRef(0);
   const [mostrarTodosCriterios, setMostrarTodosCriterios] = useState(false);
 
   const pendentes = useMemo(
@@ -174,6 +181,21 @@ export function RadarSUView({
   const mostrarFormulario =
     Boolean(itemAtivo) && (Boolean(pendenteAtivo) || emReavaliacao || formularioDe === itemAtivo.candidato.id);
 
+  const abrirDoente = (id: string) => {
+    posicaoLista.current = window.scrollY;
+    setSelecionadoId(id);
+    setFormularioDe(null);
+    setWhatIfResult(null);
+    setEmReavaliacao(false);
+    setMostrarTodosCriterios(false);
+    setDoenteAberto(true);
+    if (estreito()) requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+  };
+  const voltarALista = () => {
+    setDoenteAberto(false);
+    requestAnimationFrame(() => window.scrollTo({ top: posicaoLista.current }));
+  };
+
   const getStatusMeta = (
     candidato: CandidatoSU,
     semaforo: 'verde' | 'amarelo' | 'vermelho'
@@ -182,7 +204,7 @@ export function RadarSUView({
       return { icon: CheckCircle2, severity: 'success', text: 'Admitido' };
     }
     if (candidato.estadoTriagem === 'recusado') {
-      return { icon: XCircle, severity: 'high', text: 'Não Admitido' };
+      return { icon: XCircle, severity: 'high', text: 'Não admitido' };
     }
     if (semaforo === 'verde') {
       return { icon: CheckCircle2, severity: 'success', text: 'Elegível' };
@@ -196,10 +218,10 @@ export function RadarSUView({
   return (
     <div className="space-y-5">
       {/* Contextual Capacity & Active Clinical Policy Header */}
-      <div className="eds-card px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div className={`eds-card px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 ${doenteAberto ? 'max-xl:hidden' : ''}`}>
         <div className="space-y-1">
           <h2 className="eds-h3 font-bold text-[var(--eds-text-icon-default)]">
-            Radar da Urgência
+            Doentes na urgência
           </h2>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[var(--eds-text-icon-label)]">
             <span className="font-mono-tabular text-[var(--eds-text-icon-default)] font-semibold">
@@ -207,7 +229,7 @@ export function RadarSUView({
             </span>
             <EdsBadge severity={vagasDisponiveis > 0 ? 'success' : 'high'}>
               {vagasDisponiveis > 0
-                ? `${vagasDisponiveis} vaga(s) disponível(eis) · ${equipasAtivasCount} equipas ativas`
+                ? `${contar(vagasDisponiveis, 'vaga', 'vagas')} · ${contar(equipasAtivasCount, 'equipa ativa', 'equipas ativas')}`
                 : 'Sem vagas disponíveis'}
             </EdsBadge>
           </div>
@@ -216,7 +238,7 @@ export function RadarSUView({
         <div className="flex items-center gap-2 shrink-0">
           <EdsButton variant="neutral" size="sm" onClick={onAbrirCriterios}>
             <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-            Critérios de Elegibilidade
+            Ver critérios
           </EdsButton>
         </div>
       </div>
@@ -226,7 +248,7 @@ export function RadarSUView({
         {/* Left: Candidate Queue (Pendentes + Avaliados / Recusados for Reavaliação) */}
         <section
           aria-label="Lista de candidatos do Serviço de Urgência"
-          className="xl:col-span-5 xl:sticky xl:top-16 eds-card overflow-hidden"
+          className={`xl:col-span-5 xl:sticky xl:top-16 eds-card overflow-hidden ${doenteAberto ? 'max-xl:hidden' : ''}`}
         >
           <div className="border-b border-[var(--eds-border-subtle-divider)]">
             <EdsTabs
@@ -240,7 +262,7 @@ export function RadarSUView({
               }}
               tabs={[
                 { id: 'pendentes', label: 'Pendentes', count: pendentes.length },
-                { id: 'historico', label: 'Avaliados / Recusados', count: jaAvaliados.length },
+                { id: 'historico', label: 'Avaliados', count: jaAvaliados.length },
               ]}
             />
           </div>
@@ -263,7 +285,7 @@ export function RadarSUView({
 
             {modoFila === 'pendentes' && (
               <div
-                className="grid grid-cols-4 gap-1 p-1 bg-[var(--eds-background-fill-03)] border border-[var(--eds-border-subtle-divider)] rounded-[var(--eds-shape-small)]"
+                className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 bg-[var(--eds-background-fill-03)] border border-[var(--eds-border-subtle-divider)] rounded-[var(--eds-shape-small)]"
                 role="tablist"
                 aria-label="Filtrar por semáforo DGS"
               >
@@ -299,16 +321,16 @@ export function RadarSUView({
               <p className="text-sm font-semibold text-[var(--eds-text-icon-default)]">
                 {modoFila === 'pendentes'
                   ? 'Sem candidatos pendentes para este filtro.'
-                  : 'Ainda não existem candidatos avaliados ou recusados nesta sessão.'}
+                  : 'Ainda não há doentes avaliados.'}
               </p>
               <p className="text-xs text-[var(--eds-text-icon-label)]">
                 {modoFila === 'pendentes'
                   ? 'Novos doentes sinalizados no Serviço de Urgência surgem automaticamente nesta lista.'
-                  : 'Assim que concluir uma Avaliação UHD (Admissão ou Não Admissão), o registo fica disponível aqui para consulta ou Reavaliação.'}
+                  : 'Os doentes avaliados ficam aqui, para consultar ou reavaliar.'}
               </p>
             </div>
           ) : (
-            <ul className="divide-y divide-[var(--eds-border-subtle-divider)] max-h-[680px] overflow-y-auto">
+            <ul className="divide-y divide-[var(--eds-border-subtle-divider)] xl:max-h-[680px] xl:overflow-y-auto">
               {filtrados.map(({ candidato, decisao }) => {
                 const isSelected = itemAtivo?.candidato.id === candidato.id;
                 const numAvals = (avaliacoesPorCandidato.get(candidato.id) ?? []).length;
@@ -319,13 +341,7 @@ export function RadarSUView({
                   <li key={candidato.id}>
                     <button
                       type="button"
-                      onClick={() => {
-                        setSelecionadoId(candidato.id);
-                        setFormularioDe(null);
-                        setWhatIfResult(null);
-                        setEmReavaliacao(false);
-                        setMostrarTodosCriterios(false);
-                      }}
+                      onClick={() => abrirDoente(candidato.id)}
                       className={`w-full text-left pl-[17px] pr-5 py-4 transition-colors cursor-pointer border-l-[3px] ${
                         isSelected
                           ? 'bg-[var(--eds-background-selected)] border-l-[var(--eds-border-container-selected)]'
@@ -384,8 +400,14 @@ export function RadarSUView({
         {/* Right: Official EDS Patient Banner + DGS Summary + Avaliação UHD Form & History */}
         <section
           aria-label="Detalhe do candidato e Avaliação UHD"
-          className="xl:col-span-7 space-y-5"
+          className={`xl:col-span-7 space-y-5 ${doenteAberto ? '' : 'max-xl:hidden'}`}
         >
+          {doenteAberto && (
+            <EdsButton variant="neutral" className="xl:!hidden" autoFocus onClick={voltarALista}>
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              Voltar à lista
+            </EdsButton>
+          )}
           {!itemAtivo ? (
             <div className="eds-card py-16 px-6 text-center text-sm text-[var(--eds-text-icon-label)]">
               Selecione um candidato da lista da urgência para rever os critérios DGS e preencher a
@@ -406,12 +428,12 @@ export function RadarSUView({
                     diagnostico={itemAtivo.candidato.diagnostico}
                     metadata={[
                       {
-                        label: 'Janela Sugerida',
+                        label: 'Janela sugerida',
                         value: `${itemAtivo.candidato.janelaHorariaSugerida.inicio}–${itemAtivo.candidato.janelaHorariaSugerida.fim}`,
                         mono: true,
                       },
                       {
-                        label: 'Sinalizado SU',
+                        label: 'Sinalizado',
                         value: `às ${itemAtivo.candidato.hl7Timestamp}`,
                         mono: true,
                       },
@@ -444,11 +466,11 @@ export function RadarSUView({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
-                            Critérios de Elegibilidade
+                            Critérios de elegibilidade
                           </h3>
                           <span className="text-xs text-[var(--eds-text-icon-label)] font-mono-tabular">
                             {itemAtivo.decisao.failedRules.length > 0
-                              ? `${itemAtivo.decisao.failedRules.length} exclusão(ões) · ${itemAtivo.decisao.passedRules.length} cumpridos`
+                              ? `${contar(itemAtivo.decisao.failedRules.length, 'exclusão', 'exclusões')} · ${itemAtivo.decisao.passedRules.length} cumpridos`
                               : itemAtivo.decisao.pendingRules.length > 0
                                 ? `${itemAtivo.decisao.pendingRules.length} por validar · ${itemAtivo.decisao.passedRules.length} cumpridos`
                                 : `Todos cumpridos (${itemAtivo.decisao.passedRules.length}/${totalCriterios})`}
@@ -537,7 +559,7 @@ export function RadarSUView({
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <h4 className="text-sm font-semibold text-[var(--eds-text-icon-default)]">
-                        Impacto na Rota de Amanhã
+                        Impacto na rota de amanhã
                       </h4>
                       <p className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
                         Estima o acréscimo de tempo e equipa recomendada antes da admissão.
@@ -638,11 +660,11 @@ export function RadarSUView({
                           <strong>
                             {itemAtivo.candidato.estadoTriagem === 'admitido'
                               ? 'Admitido em Internados UHD'
-                              : 'Não Admitido (disponível para Reavaliação)'}
+                              : 'Não admitido (pode ser reavaliado)'}
                           </strong>
                         </span>
                         <span className="font-mono-tabular text-[var(--eds-text-icon-label)]">
-                          {avaliacoesDoItemAtivo.length} registo(s) de avaliação
+                          {contar(avaliacoesDoItemAtivo.length, 'avaliação', 'avaliações')}
                         </span>
                       </div>
                     </EdsSystemNotification>
@@ -652,8 +674,8 @@ export function RadarSUView({
                       onIniciarReavaliacao={() => setEmReavaliacao(true)}
                       textoBotaoReavaliacao={
                         itemAtivo.candidato.estadoTriagem === 'recusado'
-                          ? 'Iniciar Reavaliação UHD'
-                          : 'Registar Nova Reavaliação'
+                          ? 'Reavaliar'
+                          : 'Nova reavaliação'
                       }
                     />
                   </div>

@@ -42,10 +42,10 @@ O registo oficial fica no SClínico. A aplicação mostra o percurso e coordena 
 
 | Exemplo | O que fazem | O que aproveitamos |
 |---|---|---|
-| **Cambridge** (HSJ Digital 2024) | Qualquer especialidade propõe um doente, com um pedido no processo clínico. Um enfermeiro fala com o doente antes de o aceitar. Se for à urgência, o internamento em casa fica em pausa e não fecha | Proposta formal, com autor e data. A «pausa» coincide com a regra da ACSS |
+| **Cambridge** (HSJ Digital 2024) | Qualquer especialidade propõe um doente, com um pedido no processo clínico. Um enfermeiro fala com o doente antes de o aceitar. Se for à urgência, o internamento em casa fica em pausa e não fecha | Proposta formal, com autor e data. A «pausa» coincide com a regra da ACSS. O centro de saúde é avisado à entrada e à saída |
 | **Royal Devon** (premiado em 2026, segundo o resumo da pesquisa) | Alguns doentes vão da urgência para casa sem passar por uma enfermaria. A equipa vê todos os doentes num só sistema | A entrada direta pela urgência |
 | **Noroeste de Londres** (HSJ Digital 2026) | Um só modelo para vários hospitais, com registos partilhados | Só li resumos: a página do prémio não abriu |
-| **Garcia de Orta** (Boas Práticas em Saúde, 2016) | Começou com 5 lugares e só doentes de Medicina, depois alargou à Cirurgia. Em cinco anos chegou aos 25 | Começar com poucos serviços e alargar |
+| **Garcia de Orta** (Boas Práticas em Saúde, 2016) | Começou com 5 lugares e só doentes de Medicina, depois alargou à Cirurgia. Em cinco anos chegou aos 25. No primeiro ano, 85% vieram da urgência e 10% do internamento | Começar com poucos serviços e alargar. Mostrar no percurso as chamadas do doente ou da família |
 
 ### Outras unidades portuguesas (congresso nacional de 2025, sem prémio)
 
@@ -65,7 +65,7 @@ Proposta: usar as cinco opções da ACSS, com as duas mais usadas à cabeça.
 
 Hoje a aplicação só tem a primeira.
 
-Os números não são iguais em todo o lado. Em Coimbra, o internamento é a primeira porta. No despacho nacional sobre 2024, só 12% vieram da urgência, 48% dos cuidados primários, 20% da consulta e 20% do hospital de dia; esse texto não menciona o internamento. Falta saber como é na nossa unidade.
+Os números não são iguais em todo o lado. No Garcia de Orta, no primeiro ano, 85% vieram da urgência. Em Coimbra, o internamento é a primeira porta. No despacho nacional sobre 2024, só 12% vieram da urgência, 48% dos cuidados primários, 20% da consulta e 20% do hospital de dia; esse texto não menciona o internamento. Falta saber como é na nossa unidade.
 
 ## O percurso que queremos ver
 
@@ -73,7 +73,8 @@ Os números não são iguais em todo o lado. Em Coimbra, o internamento é a pri
 |---|---|---|---|
 | 1. Entrada | Hora de chegada à urgência | Serviço e dia em que foi internado | Só a hora da urgência, sem o dia |
 | 2. Proposta para a UHD | Quem propôs e quando | Igual | Não existe |
-| 3. Avaliação | Admitido ou não, e porquê | Igual | Existe, mas o histórico não mostra o resultado |
+| 3. Avaliações | Médica, de enfermagem e social | Igual | Um só formulário, sem parte da assistente social |
+| 3a. Decisão da equipa | Aceite ou não, e porquê | Igual | Existe, mas o histórico não mostra o resultado |
 | 4. Admissão | Dia da admissão | Igual | Existe |
 | 5. Chegada a casa | Dia e hora | Igual | Só a data prevista |
 | 6. Primeira visita | Dia e hora | Igual | Existe, mas sem destaque |
@@ -93,38 +94,55 @@ Os números não são iguais em todo o lado. Em Coimbra, o internamento é a pri
 - Mostrar isso na lista de candidatos e na ficha.
 - **Pronto quando:** se distingue à primeira vista um doente da urgência de um do internamento.
 
-### C. A segunda porta: propor um doente internado
-- Um formulário curto: identificação, serviço, quem propõe, diagnóstico, sinais vitais medidos e morada.
-- Depois segue o mesmo caminho: mesma lista, mesmos critérios, mesmo consentimento, mesma avaliação.
-- Um valor por medir fica por medir. Nunca se preenche com um valor suposto.
-- O ecrã deixa de se poder chamar só «Radar SU», porque passa a ter as duas portas.
+### C. O pedido, venha de onde vier
+- Hoje um médico do internamento avisa por uma extensão da equipa ou por um pedido de colaboração no SClínico. A aplicação **não cria um terceiro pedido**.
+- A equipa da UHD regista que o pedido chegou: identificação do doente, serviço, quem pediu, quando, e se foi por telefone ou pelo SClínico.
+- A história clínica não se copia para a aplicação.
+- O ecrã deixa de se poder chamar só «Radar SU», porque passa a ter várias portas.
 - **Pronto quando:** um doente do internamento chega a casa sem passar por uma urgência inventada.
 
-### D. O percurso à vista
+### D. Três avaliações e uma decisão
+Combinado com o responsável do projeto em 24/12/2026.
+
+1. **Médica:** processo visto no SClínico, situação clínica, critérios, tratamento e exames.
+2. **Enfermagem:** doente visto no serviço, medicamentos, ensino, o que é preciso levar para casa.
+3. **Social:** família e cuidador, condições da casa, apoios que já tem ou precisa. É feita pela assistente social, que passa a ter acesso próprio.
+
+- Fazem-se por qualquer ordem, ou ao mesmo tempo. Cada uma grava-se sozinha, com nome e hora.
+- Cada uma acaba com uma conclusão: favorável, favorável com condições, ou desfavorável com o motivo.
+- **Só com as três feitas se abre a decisão da equipa**, e logo que a última fica pronta. Não se espera pela reunião da manhã.
+- A decisão guarda se foi aceite ou não, porquê, quem decidiu e quando. É a resposta para quem pediu.
+- Uma parte por fazer diz «por fazer». Nunca conta como favorável.
+- Mantém-se: sem data de consentimento não há admissão, e só um médico ou a direção clínica admite contra os critérios.
+- Hoje a avaliação é um só formulário, enviado de uma vez por uma pessoa. Esta é a maior mudança do plano.
+- **Pronto quando:** se vê, para cada doente proposto, o que falta, por quem e há quanto tempo.
+
+### E. O percurso à vista
 - Uma faixa no topo da ficha, com o que já aconteceu, onde está agora e o que falta:
   - `Urgência 22/12 → Avaliado → Admitido 23/12 → Em casa (por confirmar) → 1.ª visita → Alta`
   - `Medicina 18/12 → Avaliado → Admitido 23/12 → Em casa 23/12 → 1.ª visita → Alta`
 - Um passo sem registo diz «por confirmar». Nunca aparece como feito.
 - **Pronto quando:** se percebe onde está o doente sem abrir mais nada.
 
-### E. Chegada a casa e primeira visita
+### F. Chegada a casa e primeira visita
 - Um botão «Chegou a casa», com a hora.
 - Mostrar o tempo desde a admissão até à primeira visita. A norma (ponto 8e) pede-a nas primeiras 24 horas.
 - Começa só por informar, sem alarme.
 
-### F. A história completa
+### G. A história completa
+- As chamadas do doente ou da família.
 - O resultado de cada avaliação, com o motivo quando não foi admitido e a justificação quando houve exceção médica.
 - Os internamentos anteriores em casa, a um toque na ficha.
 
-### G. Fechar o ciclo
+### H. Fechar o ciclo
 - Marcar que o centro de saúde foi avisado, na admissão e na alta. A norma pede as duas coisas (pontos 8d e 8f).
 - A aplicação só regista que foi feito. Não envia nada.
 
-### H. Ida ao hospital e saída
+### I. Ida ao hospital e saída
 - Quando o doente vai à urgência, perguntar o que aconteceu a seguir: voltou a casa (o internamento continua) ou ficou internado (fecha com transferência).
 - Acrescentar a alta contra parecer médico.
 
-### I. Preparar a continuidade desde o início
+### J. Preparar a continuidade desde o início
 - Na ficha, uma linha «Depois da alta»: médico de família, ECCI, outra resposta da RNCCI, ou nada.
 - Se for RNCCI: pedido feito ou por fazer, em que dia, e se já há vaga. A aplicação só regista. O pedido continua a ser feito pela EGA no GestCare.
 - **Pronto quando:** na reunião da manhã se vê quem vai precisar da rede e ainda não tem pedido.
@@ -140,17 +158,19 @@ Os números não são iguais em todo o lado. Em Coimbra, o internamento é a pri
 
 | # | Pergunta | Parte | Sugestão |
 |---|---|---|---|
-| 1 | Quem regista o doente do internamento: a equipa da UHD ou o médico do serviço? | C | A equipa da UHD, porque os serviços não têm acesso à aplicação |
-| 2 | Que serviços aparecem na lista? | B, C | Começar pelos que já mandam doentes, mais «Outro» |
-| 3 | Que nome dar ao «Radar SU»? | C | «Candidatos» |
-| 4 | Mostrar também os dias que já esteve no hospital? | B, D | Sim, à parte. O «Dia N» continua a contar desde a admissão na UHD, como na ACSS |
-| 5 | As 24 horas contam desde a admissão ou desde a chegada a casa? | E | A norma diz «após a admissão». Confirmar com a equipa |
-| 6 | Quem marca «Chegou a casa»? | E | Qualquer médico ou enfermeiro da UHD |
+| 1 | Confirmar que um «não» pode fechar o pedido sem as três avaliações | D | Sim, com motivo escrito |
+| 2 | Só o médico regista a decisão final? Hoje um enfermeiro também pode admitir | D | Só o médico, ou a direção clínica |
+| 3 | Que perguntas entram em cada avaliação, sobretudo na social? | D | Partir do formulário atual e fechar com as assistentes sociais |
+| 4 | Há assistente social ao fim de semana? Se não, o doente espera | D | Mostrar há quanto tempo e por quem se espera |
+| 5 | Que serviços aparecem na lista? | B, C | Começar pelos que já mandam doentes, mais «Outro» |
+| 6 | Que nome dar ao «Radar SU»? | C | «Candidatos» |
+| 7 | Mostrar também os dias que já esteve no hospital? | B, E | Sim, à parte. O «Dia N» continua a contar desde a admissão na UHD, como na ACSS |
+| 8 | As 24 horas contam desde a admissão ou desde a chegada a casa? | F | A norma diz «após a admissão». Confirmar com a equipa |
+| 9 | Quem marca «Chegou a casa»? | F | Qualquer médico ou enfermeiro da UHD |
+| 10 | O que já se regista hoje no SClínico sobre estes doentes? | Todas | Ver com a equipa, para não duplicar |
+| 11 | Quem fala com a EGA, e quando? | J | Decidir na reunião da manhã, nos primeiros dias |
 
-| 7 | O que já se regista hoje no SClínico sobre estes doentes? | Todas | Ver com a equipa, para não duplicar |
-| 8 | Quem fala com a EGA, e quando? | I | Decidir na reunião da manhã, nos primeiros dias |
-
-As perguntas 2, 4, 5, 7 e 8 devem ser confirmadas com a equipa clínica.
+As perguntas 1 a 5, 7, 8, 10 e 11 devem ser confirmadas com a equipa clínica e as assistentes sociais.
 
 ## Fontes
 
@@ -160,7 +180,7 @@ As perguntas 2, 4, 5, 7 e 8 devem ser confirmadas com a equipa clínica.
 - [Números nacionais de 2024](https://foreveryoung.sapo.pt/alargada-hospitalizacao-domiciliaria-a-todos-os-hospitais-do-sns/)
 - [SONHO e SClínico na ULS Amadora/Sintra](https://observador.pt/2026/06/26/uls-amadora-sintra-avisa-para-atrasos-no-atendimento-com-entrada-em-vigor-de-novos-sistemas-informaticos-a-partir-de-sabado/)
 - [Esperas na RNCCI, ERS](https://www.ers.pt/media/pxwb3wym/rncci_2025_pub.pdf), [papel da EGA, ACSS](https://www.acss.min-saude.pt/2016/07/22/referenciacao/) (só o resumo) e [estudo de Lisboa Ocidental](https://revistas.rcaap.pt/referencia/article/download/37468/27513/178711)
-- [Cambridge e Royal Devon](https://www.epicshare.org/share-and-learn/efficiency-and-satisfaction-with-hospital-at-home) (página do fabricante do sistema) e [Cambridge, 2023](https://blog.hettshow.co.uk/cambridge-university-hospitals-virtual-ward-lessons-from-the-first-500)
+- [Cambridge e Royal Devon](https://www.epicshare.org/share-and-learn/efficiency-and-satisfaction-with-hospital-at-home) (página do fabricante do sistema) e [Cambridge, o circuito](https://www.cuh.nhs.uk/our-services/virtual-wards/) e [2023](https://blog.hettshow.co.uk/cambridge-university-hospitals-virtual-ward-lessons-from-the-first-500)
 - [Noroeste de Londres](https://www.hsj.co.uk/news/hsj-digital-awards-2026-driving-virtual-wards-and-hospital-at-home-through-digital/7041632.article) (só o resumo)
-- [Garcia de Orta](https://justnews.pt/noticias/hospitalizacao-domiciliaria-do-hgo-5-anos-a-inspirar-a-criacao-de-novas-unidades-em-portugal)
+- [Garcia de Orta, primeiro ano](https://www.spmi.pt/revista/vol24/vol24_n4_2017_290_295.pdf) e [cinco anos](https://justnews.pt/noticias/hospitalizacao-domiciliaria-do-hgo-5-anos-a-inspirar-a-criacao-de-novas-unidades-em-portugal)
 - [Congresso nacional de 2025](https://www.admedic.pt/uploads/programa_5-congresso-de-hospitalizacao-domicili-ria.pdf)

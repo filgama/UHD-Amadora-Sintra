@@ -206,10 +206,13 @@ Um botão «Imprimir / PDF» na ficha abre a impressão do browser, que também 
 |---|---|
 | Cabeçalho com o símbolo da ULS, título e código QR que abre o registo (pede sempre a entrada na aplicação) | O QR abre a ficha do doente e não leva dados do doente |
 | Caixa com a identificação do doente | Junta data de nascimento, de onde veio, dia de internamento e alergias |
-| Secções numeradas, com pergunta à esquerda e resposta à direita | As visitas, chamadas e idas ao hospital vão numa tabela, por ordem de data |
+| Secções com título, e cada resposta ao pé da sua pergunta | O título da secção fica numa coluna à esquerda. Visitas, chamadas e idas ao hospital vão agrupadas por dia |
 | Obrigatório por preencher aparece com um traço | Diz «por confirmar», «por definir», «por medir» ou «por fazer» |
 | Rodapé com quem imprimiu, quando, e «Página 1 de 2» | Em todas as páginas, com o nome e o processo do doente em cima, para uma folha solta não se perder |
 
+- **Leitura em três níveis**, pedida em 24/12/2026 porque a primeira versão estava amontoada: o nome do doente em grande; os títulos das secções; e em cada dado a pergunta pequena, a resposta a negrito e o pormenor a cinzento.
+- Espaço em vez de linhas: só um traço entre secções. A decisão da equipa é a única caixa com fundo.
+- O que falta tem uma moldura tracejada, para se ver também a preto e branco.
 - **Ordem da folha:** identificação e alergias, faixa do percurso, de onde veio, avaliações e decisão, ida para casa, durante o internamento, plano se piorar, preparar a alta, alta.
 - Só tem o que está na ficha e diz «não substitui o processo clínico».
 - Só imprime quem pode ver a ficha. O servidor regista quem pediu e quando, antes de abrir a impressão. Se não conseguir registar, não imprime e diz porquê.

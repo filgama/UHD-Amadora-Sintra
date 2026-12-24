@@ -10,6 +10,7 @@ import type {
   TipoAvaliacaoUHD,
   TipoTransporteUHD,
 } from '../types/uhd';
+import { dataLisboa } from '../../shared/datas';
 import { dataOuVazio } from '../../shared/esquemaFormularios';
 
 export const MAX_JUSTIFICACAO_CHARS = 1500;
@@ -216,10 +217,7 @@ export function inferirMotivosSugeridosDGS(
 }
 
 export function hojeISODate(now = new Date()): string {
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return dataLisboa(now);
 }
 
 export function gerarRascunhoAvaliacaoUHD(params: {

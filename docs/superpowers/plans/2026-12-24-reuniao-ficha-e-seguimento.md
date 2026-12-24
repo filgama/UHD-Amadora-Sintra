@@ -2,6 +2,8 @@
 
 Data: 2026-12-24 · Estado: proposta, por aprovar · **A medicação fica de fora** (ver «O que não entra»)
 
+A ordem de todo o projeto está em [`2026-12-24-plano-geral-aplicacao.md`](2026-12-24-plano-geral-aplicacao.md). Este documento detalha as fases 1, 3 e 7, e parte da 8 e da 9.
+
 ## Em resumo
 
 | Etapa | O que a equipa ganha | Depende de |

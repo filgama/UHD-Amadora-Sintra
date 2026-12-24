@@ -12,7 +12,7 @@
 |---|---|---|
 | B, C. Entrada e pedido | Candidatos vindos da urgência, por mensagem do hospital | Outras portas, quem pediu e como |
 | D. Avaliações | Um formulário único e o histórico de avaliações | Três partes e a decisão. O formulário único deixa de se usar para doentes novos |
-| E, G. Percurso e história | Linha do tempo na ficha | A faixa é um resumo da linha do tempo, sem registos próprios |
+| E, G. Percurso e história | Linha do tempo na ficha | A faixa é um resumo da linha do tempo, sem registos próprios. A folha para imprimir sai dos mesmos dados |
 | F. Ida para casa | Pedido de transporte com estados; hora de entrada e saída de cada visita | Telefonema à chegada e destaque da primeira visita |
 | G. Chamadas | Pedidos de visita não programada | As chamadas que não dão visita entram nesse mesmo registo, não numa lista nova |
 | H. Alta | Alta com tipo, destino e autor | Aviso ao centro de saúde, lista do dia da alta e «contra parecer médico» |
@@ -34,7 +34,7 @@ Do modelo da ACSS para a hospitalização domiciliária (maio de 2020), ainda ci
 
 - **De onde vem o doente** é um indicador nacional, com cinco opções: urgência, internamento, consulta externa, hospital de dia e admissão direta.
 - **Vindo do internamento**, o episódio do hospital fecha com destino «Hospitalização Domiciliária» e abre-se um novo. São dois episódios seguidos do mesmo doente.
-- **Ida à urgência durante a hospitalização em casa:** fica dentro do mesmo episódio. No SONHO, o que se sabe é que um doente internado não volta à urgência: é transferido de serviço. Falta confirmar como se regista lá uma ida à urgência sem transferência (14.17).
+- **Ida à urgência durante a hospitalização em casa:** fica dentro do mesmo episódio. É a regra que seguimos (decidido em 24/12/2026).
 - **Se ficar internado no hospital:** dá-se alta da hospitalização domiciliária e começa um episódio de internamento.
 - **Como sai:** alta clínica, alta contra parecer médico, transferência ou óbito. A nossa aplicação não tem «contra parecer médico».
 - **Dias de estada:** contam desde a admissão na UHD, sem o dia da alta. Só para a faturação, quem veio da urgência conta desde a admissão na urgência.
@@ -165,7 +165,9 @@ Combinado com o responsável do projeto em 24/12/2026.
 - A decisão guarda se foi aceite ou não, porquê, quem decidiu e quando. É a resposta para quem pediu.
 - Uma parte por fazer diz «por fazer». Nunca conta como favorável.
 - Mantém-se: sem data de consentimento não há admissão, e só um médico ou a direção clínica admite contra os critérios.
-- **Por acertar (14.2):** hoje um enfermeiro pode admitir quem cumpre os critérios, mesmo com uma análise por medir, porque assim foi pedido. Se só o médico registar a decisão, isso deixa de ser possível.
+- **Um profissional sozinho já não admite** (decidido em 24/12/2026). Cada um faz a sua avaliação e a decisão é da equipa. O enfermeiro deixa de poder admitir por si, como hoje pode.
+- A decisão é registada por um médico ou pela direção clínica, em nome da equipa.
+- Uma análise por medir continua «por validar» e aparece junto da decisão. Nunca conta como normal.
 - Hoje a avaliação é um só formulário, enviado de uma vez por uma pessoa. Esta é a maior mudança do plano.
 - **Pronto quando:** se vê, para cada doente proposto, o que falta, por quem e há quanto tempo.
 
@@ -193,6 +195,15 @@ Combinado com o responsável do projeto em 24/12/2026.
 - As chamadas do doente ou da família, no registo dos pedidos de visita não programada, que já existe. Uma chamada pode acabar sem visita.
 - O resultado de cada avaliação, com o motivo quando não foi admitido e a justificação quando houve exceção médica.
 - Os internamentos anteriores em casa, a um toque na ficha.
+- **Imprimir o percurso** (decidido em 24/12/2026, sem esperar pela proteção de dados). Um botão na ficha dá uma folha com:
+  - quem é o doente e de onde veio;
+  - a faixa do percurso, com dias e horas;
+  - as três avaliações e a decisão da equipa;
+  - chegada a casa, visitas, chamadas e idas ao hospital, por ordem;
+  - alta, destino e aviso ao centro de saúde.
+- A folha só tem o que está na ficha. O que falta sai como «por confirmar».
+- Em cada página: nome e processo do doente, quem imprimiu, quando, e «não substitui o processo clínico». Fica registado quem imprimiu.
+- Só imprime quem pode ver a ficha.
 
 ### H. Fechar o ciclo
 Como é hoje, segundo o responsável do projeto (24/12/2026): a alta da UHD é como uma alta de internamento. A nota de alta faz-se no SClínico e fica no Registo de Saúde Eletrónico, que os centros de saúde podem consultar. Ninguém avisa o centro de saúde.
@@ -223,6 +234,7 @@ Três caminhos, aceites pelo responsável do projeto em 24/12/2026 e **por confi
 - A entrada direta segue a guia espanhola e o hospital de Tudela. Não encontrámos um regulamento português que descreva esse circuito.
 - Para comparar: em Gaia voltaram 155 de 2253 doentes (7%), em Torres Vedras 87 de 1003 (8,7%).
 
+- **Ir à urgência não fecha o internamento em casa** (decidido em 24/12/2026, segundo a regra da ACSS). Fica em pausa: o doente sai da rota e volta a ela quando regressar. Só fecha se ficar internado no hospital.
 - O desfecho já se regista: voltou a casa (o internamento continua) ou ficou internado (fecha com transferência). Passa a pedir-se no mesmo sítio, em vez de só lembrar.
 - Acrescentar a alta contra parecer médico, também nas Métricas.
 
@@ -250,7 +262,7 @@ Há um [modelo para experimentar](2026-12-24-modelo-candidatos.html), com doente
 - A faixa do percurso (E) fica no topo.
 - **«O que falta para a alta»** usa as tarefas que já existem, com três informações novas: se trava a alta, quem da equipa a resolve, e se depende de nós ou se está à espera de fora.
 - No dia da alta aparece a lista curta da parte H.
-- **Imprimir não entra por agora.** Espera pela resposta da proteção de dados (tema 6), como já dizia o plano da ficha.
+- **«Imprimir percurso»:** ver a parte G.
 
 ### Reunião da manhã
 Antes de passar aos doentes, mostra o que ficou da noite e por assumir, os candidatos parados e há quanto tempo, e as altas travadas.
@@ -267,7 +279,7 @@ Sugestão: não criar um ecrã «As minhas tarefas» nem a página «O meu dia»
 | De onde | Entra | Fica de fora |
 |---|---|---|
 | Gestão de Altas | O que trava a alta, quem resolve, à espera de fora | As três escalas (fragilidade, autonomia, complexidade social), até a equipa dizer se as usa. Os limites estão por validar |
-| Formulários Clínicos | Contar o que falta, devolver com nota | A folha para imprimir, até a proteção de dados responder. O construtor de formulários e o motor de processos. A assinatura no ecrã precisa de parecer jurídico. As substituições por ausência ficam para depois |
+| Formulários Clínicos | Contar o que falta, devolver com nota, folha para imprimir | O construtor de formulários e o motor de processos. A assinatura no ecrã precisa de parecer jurídico. As substituições por ausência ficam para depois |
 | Pulso | A passagem do que ficou da noite | A telemonitorização |
 
 ## Por que ordem se faz
@@ -277,10 +289,10 @@ Cada etapa é entregue e experimentada antes de começar a seguinte. Nenhuma com
 | Etapa | O que inclui | O que fica a funcionar | Tem de estar decidido antes |
 |---|---|---|---|
 | P1. Quem é e de onde vem | A, B, C | Registar um candidato do internamento, com data de nascimento e origem certas | 14.5, 14.6 |
-| P2. As três avaliações | D, acesso da assistente social, página do candidato | O doente é avaliado pelos três e a decisão fica registada | 14.1 a 14.4, tema 7 |
-| P3. O percurso à vista | E, F, G | A faixa, a chegada a casa, a primeira visita e a história | 14.7 a 14.11 |
+| P2. As três avaliações | D, acesso da assistente social, página do candidato | O doente é avaliado pelos três e a decisão fica registada | 14.1, 14.3, 14.4, tema 7 |
+| P3. O percurso à vista | E, F, G | A faixa, a chegada a casa, a primeira visita, a história e a folha do percurso para imprimir | 14.7 a 14.11 |
 | P4. Preparar a alta | H, J, o que trava a alta, reunião | Vê-se na reunião o que impede cada alta | 14.12, 14.14 |
-| P5. Ida ao hospital | I | Os três caminhos e o desfecho | 14.13, 14.17 |
+| P5. Ida ao hospital | I | Os três caminhos e o desfecho | 14.13 |
 
 As etapas chamam-se P1 a P5 para não se confundirem com as fases do plano geral.
 

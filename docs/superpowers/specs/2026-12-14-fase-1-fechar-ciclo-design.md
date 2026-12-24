@@ -19,7 +19,7 @@ A Fase 1 inclui também duas peças que a ficha do doente (Fase 2) vai precisar.
 
 - A **urgência** é um episódio próprio. Para passar do SU para o internamento, dá-se alta da urgência e faz-se uma admissão ao internamento.
 - A **UHD é um serviço de internamento** com código próprio. Dentro de um episódio de internamento, o doente pode ser transferido para outro serviço.
-- **Um doente internado não volta ao SU.** Se piora, é transferido para outro serviço do hospital, e isso fecha o internamento na UHD.
+- *(Ultrapassado em 24/12/2026: uma ida à urgência fica no mesmo internamento e só o fecha se o doente ficar no hospital. Ver o [plano do percurso](../plans/2026-12-24-percurso-do-doente.md), parte I.)* **Um doente internado não volta ao SU.** Se piora, é transferido para outro serviço do hospital, e isso fecha o internamento na UHD.
 
 ## Objetivos
 

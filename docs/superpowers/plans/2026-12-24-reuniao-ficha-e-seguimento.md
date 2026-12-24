@@ -148,7 +148,7 @@ Usa-se com uma pessoa a registar, em ecrã partilhado. Pode interromper-se e con
 - **Comandos:** `iniciarReuniao`, `registarDecisaoReuniao`, `fecharReuniao`, `criarTarefa`, `concluirTarefa`.
 - **Rotas e mala:** `src/engine/geoRouting.ts` inclui hoje todos os internados. Passa a retirar só os que têm «não» expresso para o dia. A mala segue a rota.
 - **Ecrã:** separador «Reunião» com `ReuniaoView.tsx`, que usa os componentes da ficha.
-- **Impressão:** não entra enquanto a proteção de dados não disser o que pode ir em papel.
+- **Impressão do resumo da reunião:** não entra enquanto a proteção de dados não disser o que pode ir em papel. A folha do percurso do doente é outra coisa e entra pelo [plano do percurso](2026-12-24-percurso-do-doente.md).
 
 ### Divide-se em três PR
 

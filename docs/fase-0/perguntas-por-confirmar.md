@@ -173,6 +173,8 @@ Domicílio sem continuidade · Domicílio com seguimento nos cuidados de saúde 
 - A aplicação pode ser aberta num ecrã partilhado na sala?
 - Quanto tempo se guardam as decisões da reunião na app?
 
+**Decidido pelo responsável do projeto em 24/12/2026:** a folha do percurso do doente imprime-se, sem esperar por esta resposta. As opções abaixo ficam só para o resumo da reunião.
+
 **Opções para a impressão.**
 | Opção | Efeito |
 |---|---|
@@ -270,7 +272,7 @@ Prioridade na lista (1 é a mais alta), até ser confirmada: 1 com alerta clíni
 - A FC normal até 120 deixa sem reavaliação os valores de 106 a 120, que antes a pediam; o NEWS2 já pontua a partir de 91. Está bem assim?
 - Uma PAS acima de 150 deve pedir reavaliação em 60 minutos, como agora, ou dar logo alerta clínico?
 - Um médico deve poder definir limites próprios para um doente?
-- A coordenação médica concorda que um enfermeiro admita com uma análise por medir? Depende também da pergunta 14.2: se só o médico registar a decisão, esta deixa de se pôr.
+- A coordenação médica concorda que um enfermeiro admita com uma análise por medir? **Ultrapassada em 24/12/2026** pelo plano do percurso: a decisão passa a ser da equipa, registada por um médico ou pela direção clínica. Até isso estar programado, a aplicação continua como está.
 
 **Quem responde.** Coordenação médica, com a enfermagem.
 
@@ -334,12 +336,11 @@ Prioridade na lista (1 é a mais alta), até ser confirmada: 1 com alerta clíni
 
 **Porque importa.** São as decisões de que depende o [plano do percurso](../superpowers/plans/2026-12-24-percurso-do-doente.md). As sugestões são minhas ou suposições de trabalho: nenhuma está decidida.
 
-**O que já está decidido** pelo responsável do projeto, em 24/12/2026: três avaliações antes da decisão; a social é sempre da assistente social, com uma de chamada à noite e ao fim de semana; telefonema à chegada a casa; aviso ao centro de saúde em todas as altas.
+**O que já está decidido** pelo responsável do projeto, em 24/12/2026: três avaliações antes da decisão; a social é sempre da assistente social, com uma de chamada à noite e ao fim de semana; decisão final da equipa, registada por um médico ou pela direção clínica; telefonema à chegada a casa; ida à urgência dentro do mesmo internamento, segundo a ACSS; impressão do percurso; aviso ao centro de saúde em todas as altas. Os números 14.2 e 14.17 eram perguntas que ficaram assim respondidas.
 
 | # | Pergunta | Etapa | Sugestão |
 |---|---|---|---|
 | 14.1 | Um «não» evidente pode fechar o pedido sem as três avaliações? | P2 | Sim, com motivo escrito |
-| 14.2 | Só o médico regista a decisão final? Hoje um enfermeiro também pode admitir, mesmo com uma análise por medir (tema 10) | P2 | Só o médico, ou a direção clínica |
 | 14.3 | Que perguntas entram em cada avaliação, sobretudo na social? | P2 | Partir do formulário atual e fechar com as assistentes sociais |
 | 14.4 | A assistente social de chamada vem ao hospital ou avalia por telefone? | P2 | Aceitar as duas formas e registar qual foi. Ela própria escreve, com o seu acesso |
 | 14.5 | Que serviços aparecem na lista? | P1 | Começar pelos que já mandam doentes, mais «Outro» |
@@ -354,9 +355,8 @@ Prioridade na lista (1 é a mais alta), até ser confirmada: 1 com alerta clíni
 | 14.14 | Por que meio se avisa o centro de saúde: email, telefone ou outro? | P4 | Ver com a equipa o que os centros de saúde preferem |
 | 14.15 | O registo de visitas fica só nesta aplicação? Os Formulários Clínicos têm um igual | Nenhuma | Sim, para não registar duas vezes |
 | 14.16 | Quantos lugares tem a unidade? A aplicação diz 10, outro documento da ULS diz 12 | Nenhuma | Confirmar com a coordenação |
-| 14.17 | Se o doente for à urgência e voltar a casa, como fica no SONHO? A ACSS diz que é o mesmo episódio; na ULS, um internado que piora é transferido de serviço | P5 | Na aplicação, o internamento só fecha se ele ficar no hospital |
 
-**Quem responde.** Equipa clínica e assistentes sociais. A 14.13 e a 14.17 também precisam de quem gere as camas e da informática.
+**Quem responde.** Equipa clínica e assistentes sociais. A 14.13 também precisa de quem gere as camas.
 
 ---
 

@@ -162,6 +162,8 @@ Combinado com o responsável do projeto em 24/12/2026.
 - Só depois desse telefonema se marca «Em casa», com a hora de chegada e quem ligou.
 - Se ninguém atender, regista-se a tentativa e o doente continua «chegada por confirmar». Nunca passa sozinho a «Em casa».
 - Se algo não estiver bem, escreve-se o quê, e fica à vista da equipa.
+- **Primeira visita com médico e enfermeiro juntos** (suposição de trabalho de 24/12/2026, por confirmar com a equipa). Fica registado quem foi.
+- Se só um puder ir, a visita regista-se na mesma e a ficha mostra que falta o outro. A aplicação não impede.
 - Mostrar o tempo desde a admissão até à primeira visita. A norma (ponto 8e) pede-a nas primeiras 24 horas.
 - Começa só por informar, sem alarme.
 
@@ -205,10 +207,11 @@ Combinado com o responsável do projeto em 24/12/2026.
 | 8 | As 24 horas contam desde a admissão ou desde a chegada a casa? | F | A norma diz «após a admissão». Confirmar com a equipa |
 | 9 | O doente vai sempre de ambulância? | F | Assumir que sim, com possibilidade de escolher outro |
 | 10 | Quem marca «Chegou a casa»? | F | Quem fizer o telefonema à chegada: qualquer médico ou enfermeiro da UHD |
-| 11 | O que já se regista hoje no SClínico sobre estes doentes? | Todas | Ver com a equipa, para não duplicar |
-| 12 | Quem fala com a EGA, e quando? | J | Decidir na reunião da manhã, nos primeiros dias |
+| 11 | A primeira visita é sempre com médico e enfermeiro? | F | Assumir que sim |
+| 12 | O que já se regista hoje no SClínico sobre estes doentes? | Todas | Ver com a equipa, para não duplicar |
+| 13 | Quem fala com a EGA, e quando? | J | Decidir na reunião da manhã, nos primeiros dias |
 
-As perguntas 1 a 5, 7, 8, 9, 11 e 12 devem ser confirmadas com a equipa clínica e as assistentes sociais.
+As perguntas 1 a 5, 7 a 9 e 11 a 13 devem ser confirmadas com a equipa clínica e as assistentes sociais.
 
 ## Fontes
 

@@ -25,6 +25,7 @@ export const configuracaoIt = pgTable(
     raioGeofenceHospitalMetros: integer('raio_geofence_hospital_metros').notNull(),
     intervaloCheckRedeSegundos: integer('intervalo_check_rede_segundos').notNull(),
     sincronizacaoAutomaticaRedeHff: boolean('sincronizacao_automatica_rede_hff').notNull(),
+    telefoneCoordenacao: text('telefone_coordenacao').notNull().default(''),
     // Rótulos de apresentação do domínio (`atualizadoPor`/`atualizadoEm` são texto livre);
     // distintos das colunas de auditoria `atualizado_por` (FK) e `atualizado_em` (instante).
     atualizadoPorRotulo: text('atualizado_por_rotulo').notNull(),

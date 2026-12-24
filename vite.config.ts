@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import {createHash} from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
@@ -25,6 +26,25 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+        },
+      },
+      // Escreve dist/sw.js com a lista dos ficheiros desta versão, para a aplicação abrir sem rede.
+      {
+        name: 'uhd-abrir-sem-rede',
+        apply: 'build',
+        closeBundle(error?: Error): void {
+          if (error) return;
+          const distDir = path.resolve(__dirname, 'dist');
+          const assets = fs.readdirSync(path.join(distDir, 'assets')).filter((f) => !f.endsWith('.map') && !f.endsWith('.woff'));
+          const icones = fs.readdirSync(path.join(distDir, 'icones'));
+          const ficheiros = ['/', '/manifest.webmanifest', ...assets.map((f) => `/assets/${f}`), ...icones.map((f) => `/icones/${f}`)];
+          const modelo = fs.readFileSync(path.resolve(__dirname, 'src/sw.js'), 'utf8');
+          const hash = createHash('sha256').update(modelo).update(fs.readFileSync(path.join(distDir, 'index.html')));
+          ficheiros.forEach((f) => hash.update(f));
+          fs.writeFileSync(
+            path.join(distDir, 'sw.js'),
+            modelo.replace('__FICHEIROS__', JSON.stringify(ficheiros)).replace('__VERSAO__', hash.digest('hex').slice(0, 12)),
+          );
         },
       },
     ],

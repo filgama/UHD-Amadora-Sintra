@@ -50,9 +50,16 @@ export function criarApp({ db, pool, config, agora = () => new Date(), registo =
 
   if (config.nodeEnv === 'production') {
     const dist = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(dist));
+    app.use(
+      express.static(dist, {
+        // A página e o ficheiro que a abre sem rede têm de ser sempre os da versão atual.
+        setHeaders: (res, ficheiro) => {
+          if (/(index\.html|sw\.js)$/.test(ficheiro)) res.setHeader('Cache-Control', 'no-cache');
+        },
+      }),
+    );
     app.get(/^\/(?!api(\/|$)).*/, (_req, res) => {
-      res.sendFile(path.join(dist, 'index.html'));
+      res.sendFile(path.join(dist, 'index.html'), { headers: { 'Cache-Control': 'no-cache' } });
     });
   }
 

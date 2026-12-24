@@ -142,3 +142,11 @@ O modo piloto **não valida palavras-passe**. Antes de introduzir dados de doent
 - [ ] Porta da base de dados não exposta (remover o mapeamento `ports` do `db`).
 - [ ] Cópias de segurança agendadas e restauro testado.
 - [ ] Acertar com a equipa o registo da alta na aplicação (a alta oficial continua no SClínico e não há integração automática); sem ele os números de Produção nas Métricas não são fiáveis.
+
+## Terreno sem rede
+
+- A aplicação abre sem rede depois de ter sido aberta uma vez com rede. No telemóvel, instala-se em «Adicionar ao ecrã principal» e abre logo no Modo Terreno.
+- Só os ficheiros da aplicação ficam guardados para isso (`src/sw.js`). As respostas do servidor nunca ficam, por isso a lista de doentes não aparece se a aplicação for fechada e reaberta sem rede.
+- Os registos por enviar, os recusados, os de emergência e o que está a meio de ser escrito ficam no dispositivo, cifrados (`src/api/cofre.ts`). O que está a meio apaga-se ao gravar, ao terminar a sessão ou passadas 24 horas.
+- Tudo isto precisa de HTTPS. Sem HTTPS a aplicação não abre sem rede, e a fila fica sem cifra no `localStorage`, como antes.
+- A cifra protege contra quem copie os ficheiros do telemóvel. Não protege de quem o tenha na mão desbloqueado: o telemóvel precisa de código.

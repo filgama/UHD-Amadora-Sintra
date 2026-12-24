@@ -150,6 +150,8 @@ export interface ConfiguracaoIntegracaoIT {
   raioGeofenceHospitalMetros: number;
   intervaloCheckRedeSegundos: number;
   sincronizacaoAutomaticaRedeHFF: boolean;
+  /** Para onde a equipa liga a qualquer hora. Vazio = por definir. */
+  telefoneCoordenacao: string;
   atualizadoPor: string;
   atualizadoEm: string;
 }

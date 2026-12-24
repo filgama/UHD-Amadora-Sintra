@@ -25,6 +25,12 @@ export const ESTADOS_GATEWAY = new Set([502, 503, 504]);
 /** Cabeçalho das leituras automáticas (polling): não contam como atividade do utilizador no servidor. */
 export const CABECALHO_ATUALIZACAO = 'X-UHD-Atualizacao';
 
+/**
+ * Com rede fraca um pedido pode nunca acabar. Passado este tempo conta como falta de ligação: o registo vai para a
+ * fila e, se afinal tinha chegado, o `idComando` impede que fique em duplicado.
+ */
+export const PRAZO_PEDIDO_MS = 15_000;
+
 let aoBloquear: (() => void) | null = null;
 
 /** Quem quer saber que o servidor respondeu «sessão bloqueada» a um pedido (o ecrã tem de bloquear). */
@@ -39,7 +45,13 @@ export async function pedido<T>(
   cabecalhosExtra: Record<string, string> = {},
   sinal?: AbortSignal,
 ): Promise<T> {
+  const prazo = new AbortController();
+  const cancelar = () => prazo.abort();
+  sinal?.addEventListener('abort', cancelar);
+  if (sinal?.aborted) cancelar();
+  const relogio = setTimeout(cancelar, PRAZO_PEDIDO_MS);
   let resposta: Response;
+  let json: unknown;
   try {
     resposta = await fetch(`/api${caminho}`, {
       method: metodo,
@@ -50,18 +62,21 @@ export async function pedido<T>(
         ...cabecalhosExtra,
       },
       body: corpo === undefined ? undefined : JSON.stringify(corpo),
-      ...(sinal && { signal: sinal }),
+      signal: prazo.signal,
     });
+    const texto = await resposta.text();
+    try {
+      json = JSON.parse(texto);
+    } catch {
+      json = undefined;
+    }
   } catch {
     throw new ErroApi(0, 'rede', 'Sem ligação ao servidor.');
+  } finally {
+    clearTimeout(relogio);
+    sinal?.removeEventListener('abort', cancelar);
   }
   if (resposta.status === 204) return undefined as T;
-  let json: unknown;
-  try {
-    json = await resposta.json();
-  } catch {
-    json = undefined;
-  }
   if (resposta.ok) {
     if (json === undefined) throw new ErroApi(resposta.status, 'erro_http', 'Resposta inválida do servidor.');
     return json as T;

@@ -1,9 +1,8 @@
+import type { RegistoEmergencia } from '../dominio/emergencia';
 import { ErroApi } from './cliente';
+import { idDe, type Cofre, type ConteudoCofre, type Gaveta, type Operacao } from './cofre';
 
-/** Chave da fila de comandos de terreno feitos sem rede (localStorage). */
-export const CHAVE_FILA_OFFLINE = 'uhd_fila_offline_v1';
-/** Pedidos recusados pelo servidor no reenvio, por dispensar. */
-export const CHAVE_RECUSADOS_OFFLINE = 'uhd_fila_offline_recusados_v1';
+const VALIDADE_RASCUNHO_MS = 24 * 3600_000;
 
 export interface PedidoFila {
   /** Gerado uma vez na ação do utilizador e mantido em todos os reenvios (o servidor é idempotente por ele). */
@@ -41,70 +40,108 @@ export interface ResultadoReenvio<R = unknown> {
   ultimo?: R;
 }
 
-export interface ArmazenamentoFila {
-  getItem(chave: string): string | null;
-  setItem(chave: string, valor: string): void;
-  removeItem(chave: string): void;
-}
-
-function lerFila(armazenamento: ArmazenamentoFila, chave = CHAVE_FILA_OFFLINE): PedidoFila[] {
-  try {
-    const bruto = armazenamento.getItem(chave);
-    if (!bruto) return [];
-    const lista: unknown = JSON.parse(bruto);
-    if (!Array.isArray(lista)) return [];
-    return lista.filter(
-      (p): p is PedidoFila =>
-        !!p && typeof p.idComando === 'string' && typeof p.nome === 'string' && typeof p.utilizadorId === 'string',
-    );
-  } catch {
-    return [];
-  }
-}
-
-export function criarFilaOffline(armazenamento: ArmazenamentoFila) {
+/**
+ * Fila de comandos por enviar. As leituras são imediatas (cópia em memória); cada escrita só conta depois de
+ * gravada no cofre do dispositivo.
+ */
+export function criarFilaOffline(cofre: Cofre) {
   let emCurso = false;
+  let memoria: ConteudoCofre = { fila: [], recusados: [], emergencias: [], rascunhos: [] };
+  let ilegiveis = 0;
+  const ouvintes = new Set<() => void>();
 
-  const guardar = (lista: unknown[], chave = CHAVE_FILA_OFFLINE): boolean => {
+  /** Leituras e escritas uma de cada vez: uma leitura antiga nunca apaga da memória o que se acabou de gravar. */
+  let serie: Promise<unknown> = Promise.resolve();
+  const emSerie = <T>(f: () => Promise<T>): Promise<T> => {
+    const p = serie.then(f);
+    serie = p.catch(() => undefined);
+    return p;
+  };
+
+  const recarregar = () => emSerie(async () => {
+    const { ilegiveis: n, ...conteudo } = await cofre.carregar();
+    memoria = conteudo;
+    ilegiveis = n;
+    ouvintes.forEach((f) => f());
+  });
+
+  /** `false` se não ficou gravado: a memória também não muda. */
+  const gravar = (operacoes: Operacao[]): Promise<boolean> => emSerie(async () => {
+    if (operacoes.length === 0) return true;
     try {
-      if (lista.length === 0) armazenamento.removeItem(chave);
-      else armazenamento.setItem(chave, JSON.stringify(lista));
-      return true;
+      await cofre.gravar(operacoes);
     } catch {
       return false;
     }
-  };
+    const nova = { ...memoria };
+    for (const { gaveta, id, valor } of operacoes) {
+      const resto = (nova[gaveta] as { id?: string; idComando?: string }[]).filter((x) => idDe(x) !== id);
+      nova[gaveta] = (valor === undefined ? resto : [...resto, valor]) as never;
+    }
+    memoria = nova;
+    ouvintes.forEach((f) => f());
+    return true;
+  });
+
+  const doUtilizador = <T extends PedidoFila>(lista: T[], utilizadorId?: string): T[] =>
+    lista.filter((p) => utilizadorId === undefined || p.utilizadorId === utilizadorId);
 
   return {
-    itens: (utilizadorId?: string): PedidoFila[] =>
-      lerFila(armazenamento).filter((p) => utilizadorId === undefined || p.utilizadorId === utilizadorId),
-
-    tamanho: (utilizadorId?: string): number =>
-      lerFila(armazenamento).filter((p) => utilizadorId === undefined || p.utilizadorId === utilizadorId).length,
-
-    /** `false` se não foi possível guardar (storage cheia/indisponível): o chamador não deve dar a ação por guardada. */
-    enfileirar(pedido: PedidoFila): boolean {
-      return guardar([...lerFila(armazenamento), pedido]);
+    recarregar,
+    cifrado: cofre.cifrado,
+    /** Registos guardados que não se conseguiram abrir. */
+    get ilegiveis(): number {
+      return ilegiveis;
+    },
+    aoMudar(ouvinte: () => void): () => void {
+      ouvintes.add(ouvinte);
+      return () => void ouvintes.delete(ouvinte);
     },
 
-    /** Esvazia a fila e os recusados (limpeza RGPD). */
-    limpar(): void {
-      guardar([]);
-      guardar([], CHAVE_RECUSADOS_OFFLINE);
-    },
+    itens: (utilizadorId?: string): PedidoFila[] => doUtilizador(memoria.fila, utilizadorId),
+    tamanho: (utilizadorId?: string): number => doUtilizador(memoria.fila, utilizadorId).length,
 
-    recusados: (utilizadorId?: string): PedidoRecusado[] =>
-      (lerFila(armazenamento, CHAVE_RECUSADOS_OFFLINE) as PedidoRecusado[]).filter(
-        (p) => utilizadorId === undefined || p.utilizadorId === utilizadorId,
+    /** `false` se não foi possível guardar (sem espaço/indisponível): o chamador não deve dar a ação por guardada. */
+    enfileirar: (pedido: PedidoFila): Promise<boolean> =>
+      gravar([{ gaveta: 'fila', id: pedido.idComando, valor: pedido }]),
+
+    /** Esvazia tudo o que está no dispositivo (limpeza RGPD). `false` se não conseguiu. */
+    limpar: (): Promise<boolean> =>
+      gravar(
+        (Object.keys(memoria) as Gaveta[]).flatMap((gaveta) =>
+          (memoria[gaveta] as { id?: string; idComando?: string }[]).map((x) => ({ gaveta, id: idDe(x) })),
+        ),
       ),
 
+    recusados: (utilizadorId?: string): PedidoRecusado[] => doUtilizador(memoria.recusados, utilizadorId),
+
     /** O utilizador tomou conhecimento: remove o pedido recusado. */
-    dispensarRecusado(idComando: string): void {
-      guardar(
-        lerFila(armazenamento, CHAVE_RECUSADOS_OFFLINE).filter((p) => p.idComando !== idComando),
-        CHAVE_RECUSADOS_OFFLINE,
-      );
+    dispensarRecusado: (idComando: string): Promise<boolean> => gravar([{ gaveta: 'recusados', id: idComando }]),
+
+    emergencias: (): RegistoEmergencia[] => memoria.emergencias,
+    guardarEmergencia: (r: RegistoEmergencia): Promise<boolean> =>
+      gravar([{ gaveta: 'emergencias', id: r.id, valor: r }]),
+    apagarEmergencia: (id: string): Promise<boolean> => gravar([{ gaveta: 'emergencias', id }]),
+
+    /** O que está a meio de ser escrito. Só com cifra; passadas 24 h já não se mostra. */
+    rascunho<T>(id: string): { valor: T; guardadoEm: string } | undefined {
+      const r = memoria.rascunhos.find((x) => x.id === id);
+      return r && Date.now() - Date.parse(r.guardadoEm) < VALIDADE_RASCUNHO_MS ? { valor: r.valor as T, guardadoEm: r.guardadoEm } : undefined;
     },
+    guardarRascunho: async (id: string, valor: unknown | undefined): Promise<void> => {
+      if (!cofre.cifrado) return;
+      if (valor === undefined && !memoria.rascunhos.some((x) => x.id === id)) return;
+      await gravar([
+        { gaveta: 'rascunhos', id, valor: valor === undefined ? undefined : { id, guardadoEm: new Date().toISOString(), valor } },
+      ]);
+    },
+    /** Apaga os rascunhos fora de prazo e, com `prefixo`, os dessa pessoa. */
+    limparRascunhos: (prefixo?: string): Promise<boolean> =>
+      gravar(
+        memoria.rascunhos
+          .filter((x) => (prefixo && x.id.startsWith(prefixo)) || Date.now() - Date.parse(x.guardadoEm) >= VALIDADE_RASCUNHO_MS)
+          .map((x) => ({ gaveta: 'rascunhos' as const, id: x.id })),
+      ),
 
     /** Há um reenvio em curso (ver `reenviarFila`). */
     get ocupada(): boolean {
@@ -125,12 +162,14 @@ export function criarFilaOffline(armazenamento: ArmazenamentoFila) {
       if (emCurso) return resultado;
       emCurso = true;
       try {
+        // Outro separador pode ter mexido na fila; se não se conseguir ler, vale o que está em memória.
+        await recarregar().catch(() => undefined);
         // Repete enquanto houver pedidos (entraram durante o reenvio) e a última volta tiver progredido sem parar.
         const tentados = new Set<string>();
         let progresso = true;
         while (progresso && resultado.paragem === null) {
           const antes = resultado.enviados + resultado.falhados;
-          const lote = lerFila(armazenamento).filter((p) => p.utilizadorId === utilizadorId && !tentados.has(p.idComando));
+          const lote = memoria.fila.filter((p) => p.utilizadorId === utilizadorId && !tentados.has(p.idComando));
           if (lote.length === 0) break;
           await enviarLote(lote, tentados);
           progresso = resultado.enviados + resultado.falhados > antes;
@@ -143,12 +182,10 @@ export function criarFilaOffline(armazenamento: ArmazenamentoFila) {
       async function enviarLote(lote: PedidoFila[], tentados: Set<string>) {
         for (const pedido of lote) {
           tentados.add(pedido.idComando);
-          const remover = () =>
-            guardar(lerFila(armazenamento).filter((p) => p.idComando !== pedido.idComando));
           try {
             resultado.ultimo = await executar(pedido);
             resultado.enviados += 1;
-            if (!remover()) {
+            if (!(await gravar([{ gaveta: 'fila', id: pedido.idComando }]))) {
               resultado.paragem = 'armazenamento';
               break;
             }
@@ -170,15 +207,19 @@ export function criarFilaOffline(armazenamento: ArmazenamentoFila) {
               resultado.paragem = 'servidor';
               break;
             }
-            const gravado = guardar(
-              [
-                ...lerFila(armazenamento, CHAVE_RECUSADOS_OFFLINE).filter((p) => p.idComando !== pedido.idComando),
-                { ...pedido, estado: e.estado, codigo: e.codigo, mensagem: e.mensagem, recusadoEm: new Date().toISOString() },
-              ],
-              CHAVE_RECUSADOS_OFFLINE,
-            );
-            // Sem registo dos recusados o pedido não sai da fila (não se perde um registo clínico).
-            if (!gravado || !remover()) {
+            // Sai da fila e entra nos recusados na mesma gravação: um registo clínico nunca fica fora das duas listas.
+            const recusado: PedidoRecusado = {
+              ...pedido,
+              estado: e.estado,
+              codigo: e.codigo,
+              mensagem: e.mensagem,
+              recusadoEm: new Date().toISOString(),
+            };
+            const gravado = await gravar([
+              { gaveta: 'recusados', id: pedido.idComando, valor: recusado },
+              { gaveta: 'fila', id: pedido.idComando },
+            ]);
+            if (!gravado) {
               resultado.paragem = 'armazenamento';
               break;
             }

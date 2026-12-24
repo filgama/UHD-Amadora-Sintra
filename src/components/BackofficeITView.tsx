@@ -862,6 +862,27 @@ export function BackofficeITView({
                       Limites seguros: 10–300 s
                     </span>
                   </div>
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="it-telefone-coordenacao"
+                      className="text-xs font-semibold text-[var(--eds-text-icon-default)]"
+                    >
+                      Telefone da Coordenação (24 horas)
+                    </label>
+                    <input
+                      id="it-telefone-coordenacao"
+                      type="tel"
+                      maxLength={20}
+                      value={draftConfig.telefoneCoordenacao}
+                      onChange={(e) =>
+                        editarDraftConfig((prev) => ({ ...prev, telefoneCoordenacao: e.target.value }))
+                      }
+                      className="eds-input w-full px-3 py-2 text-xs font-mono-tabular"
+                    />
+                    <span className="text-[11px] text-[var(--eds-text-icon-hint)]">
+                      Aparece à equipa quando há um alerta por enviar e no plano se piorar
+                    </span>
+                  </div>
                 </div>
 
                 <label

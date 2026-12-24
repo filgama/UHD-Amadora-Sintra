@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ErroApi } from './cliente';
-import { CHAVE_FILA_OFFLINE, criarFilaOffline, type ArmazenamentoFila, type PedidoFila } from './filaOffline';
+import 'fake-indexeddb/auto';
+import { cofreCifrado, cofreSimples, migrar, type ArmazenamentoSimples, type Cofre } from './cofre';
+import { criarFilaOffline, type PedidoFila } from './filaOffline';
 
-function memoria(): ArmazenamentoFila & { dados: Map<string, string> } {
+const CHAVE_FILA_OFFLINE = 'uhd_fila_offline_v1';
+const abrir = async (a: ArmazenamentoSimples) => {
+  const fila = criarFilaOffline(cofreSimples(a));
+  await fila.recarregar();
+  return fila;
+};
+
+function memoria(): ArmazenamentoSimples & { dados: Map<string, string> } {
   const dados = new Map<string, string>();
   return {
     dados,
@@ -23,8 +32,8 @@ const pedido = (n: number, utilizadorId = 'u1'): PedidoFila => ({
 
 describe('filaOffline', () => {
   it('reenvia 3 pedidos com sucesso: fila vazia, enviados = 3, por ordem', async () => {
-    const fila = criarFilaOffline(memoria());
-    [1, 2, 3].forEach((n) => fila.enfileirar(pedido(n)));
+    const fila = await abrir(memoria());
+    for (const n of [1, 2, 3]) await fila.enfileirar(pedido(n));
     const vistos: string[] = [];
     const r = await fila.reenviarFila(async (p) => void vistos.push(p.idComando), 'u1');
     assert.equal(r.enviados, 3);
@@ -34,8 +43,8 @@ describe('filaOffline', () => {
   });
 
   it('erro de rede no 2.º: enviados = 1 e 2 ficam na fila pela mesma ordem', async () => {
-    const fila = criarFilaOffline(memoria());
-    [1, 2, 3].forEach((n) => fila.enfileirar(pedido(n)));
+    const fila = await abrir(memoria());
+    for (const n of [1, 2, 3]) await fila.enfileirar(pedido(n));
     let chamadas = 0;
     const r = await fila.reenviarFila(async () => {
       chamadas += 1;
@@ -49,8 +58,8 @@ describe('filaOffline', () => {
 
   it('408, 425 e 429 são passageiros: o registo fica na fila', async () => {
     for (const estado of [408, 425, 429]) {
-      const fila = criarFilaOffline(memoria());
-      fila.enfileirar(pedido(1));
+      const fila = await abrir(memoria());
+      await fila.enfileirar(pedido(1));
       const r = await fila.reenviarFila(async () => {
         throw new ErroApi(estado, 'passageiro');
       }, 'u1');
@@ -60,8 +69,8 @@ describe('filaOffline', () => {
   });
 
   it('409 no 1.º: removido da fila e devolvido como falhado; os seguintes continuam', async () => {
-    const fila = criarFilaOffline(memoria());
-    [1, 2].forEach((n) => fila.enfileirar(pedido(n)));
+    const fila = await abrir(memoria());
+    for (const n of [1, 2]) await fila.enfileirar(pedido(n));
     const r = await fila.reenviarFila(async (p) => {
       if (p.idComando === 'id-1') throw new ErroApi(409, 'id_comando_reutilizado', 'reutilizado');
     }, 'u1');
@@ -73,8 +82,8 @@ describe('filaOffline', () => {
   });
 
   it('reenviar duas vezes o mesmo pedido usa o mesmo idComando', async () => {
-    const fila = criarFilaOffline(memoria());
-    fila.enfileirar(pedido(1));
+    const fila = await abrir(memoria());
+    await fila.enfileirar(pedido(1));
     const ids: string[] = [];
     const falhaRede = async (p: PedidoFila) => {
       ids.push(p.idComando);
@@ -86,8 +95,8 @@ describe('filaOffline', () => {
   });
 
   it('401 pára e mantém o pedido; 5xx também', async () => {
-    const fila = criarFilaOffline(memoria());
-    [1, 2].forEach((n) => fila.enfileirar(pedido(n)));
+    const fila = await abrir(memoria());
+    for (const n of [1, 2]) await fila.enfileirar(pedido(n));
     const r = await fila.reenviarFila(async () => {
       throw new ErroApi(401, 'sessao_expirada');
     }, 'u1');
@@ -101,8 +110,8 @@ describe('filaOffline', () => {
   });
 
   it('423 (ecrã bloqueado) pára sem perder nem recusar registos', async () => {
-    const fila = criarFilaOffline(memoria());
-    [1, 2].forEach((n) => fila.enfileirar(pedido(n)));
+    const fila = await abrir(memoria());
+    for (const n of [1, 2]) await fila.enfileirar(pedido(n));
     const r = await fila.reenviarFila(async () => {
       throw new ErroApi(423, 'sessao_bloqueada');
     }, 'u1');
@@ -113,10 +122,10 @@ describe('filaOffline', () => {
   });
 
   it('não reenvia pedidos de outro utilizador e mantém-nos', async () => {
-    const fila = criarFilaOffline(memoria());
-    fila.enfileirar(pedido(1, 'u1'));
-    fila.enfileirar(pedido(2, 'u2'));
-    fila.enfileirar(pedido(3, 'u1'));
+    const fila = await abrir(memoria());
+    await fila.enfileirar(pedido(1, 'u1'));
+    await fila.enfileirar(pedido(2, 'u2'));
+    await fila.enfileirar(pedido(3, 'u1'));
     const vistos: string[] = [];
     const r = await fila.reenviarFila(async (p) => void vistos.push(p.idComando), 'u1');
     assert.equal(r.enviados, 2);
@@ -126,25 +135,24 @@ describe('filaOffline', () => {
     assert.equal(fila.tamanho('u2'), 1);
   });
 
-  it('persiste na chave uhd_fila_offline_v1, sobrevive a nova instância e limpar esvazia', () => {
+  it('persiste na chave uhd_fila_offline_v1, sobrevive a nova instância e limpar esvazia', async () => {
     const m = memoria();
-    criarFilaOffline(m).enfileirar(pedido(1));
-    assert.equal(CHAVE_FILA_OFFLINE, 'uhd_fila_offline_v1');
-    assert.equal(criarFilaOffline(m).tamanho(), 1);
-    criarFilaOffline(m).limpar();
+    await (await abrir(m)).enfileirar(pedido(1));
+    assert.equal((await abrir(m)).tamanho(), 1);
+    await (await abrir(m)).limpar();
     assert.equal(m.dados.has(CHAVE_FILA_OFFLINE), false);
-    assert.equal(criarFilaOffline(m).tamanho(), 0);
+    assert.equal((await abrir(m)).tamanho(), 0);
   });
 
-  it('conteúdo corrompido na storage é tratado como fila vazia', () => {
+  it('conteúdo corrompido na storage é tratado como fila vazia', async () => {
     const m = memoria();
     m.setItem(CHAVE_FILA_OFFLINE, '{nao json');
-    assert.equal(criarFilaOffline(m).tamanho(), 0);
+    assert.equal((await abrir(m)).tamanho(), 0);
   });
 
   it('reenvios concorrentes: o segundo não executa em paralelo', async () => {
-    const fila = criarFilaOffline(memoria());
-    fila.enfileirar(pedido(1));
+    const fila = await abrir(memoria());
+    await fila.enfileirar(pedido(1));
     let chamadas = 0;
     const executar = async () => {
       chamadas += 1;
@@ -157,42 +165,42 @@ describe('filaOffline', () => {
 
   it('um 400 vai para a lista de recusados (com o motivo) e não se perde; dispensar remove-o', async () => {
     const m = memoria();
-    const fila = criarFilaOffline(m);
-    fila.enfileirar(pedido(1));
-    fila.enfileirar(pedido(2, 'u2'));
+    const fila = await abrir(m);
+    await fila.enfileirar(pedido(1));
+    await fila.enfileirar(pedido(2, 'u2'));
     await fila.reenviarFila(async () => {
       throw new ErroApi(400, 'invalido', 'registadoEm demasiado antigo (mais de 72 h).');
     }, 'u1');
     assert.equal(fila.tamanho(), 1);
-    const rec = criarFilaOffline(m).recusados('u1');
+    const rec = (await abrir(m)).recusados('u1');
     assert.equal(rec.length, 1);
     assert.equal(rec[0].idComando, 'id-1');
     assert.equal(rec[0].estado, 400);
     assert.equal(rec[0].mensagem, 'registadoEm demasiado antigo (mais de 72 h).');
     assert.ok(rec[0].recusadoEm);
     assert.equal(fila.recusados('u2').length, 0);
-    fila.dispensarRecusado('id-1');
+    await fila.dispensarRecusado('id-1');
     assert.equal(fila.recusados().length, 0);
   });
 
   it('limpar esvazia também os recusados', async () => {
-    const fila = criarFilaOffline(memoria());
-    fila.enfileirar(pedido(1));
+    const fila = await abrir(memoria());
+    await fila.enfileirar(pedido(1));
     await fila.reenviarFila(async () => {
       throw new ErroApi(400, 'invalido');
     }, 'u1');
     assert.equal(fila.recusados().length, 1);
-    fila.limpar();
+    await fila.limpar();
     assert.equal(fila.recusados().length, 0);
   });
 
   it('pedido enfileirado durante um reenvio é enviado na mesma chamada', async () => {
-    const fila = criarFilaOffline(memoria());
-    fila.enfileirar(pedido(1));
+    const fila = await abrir(memoria());
+    await fila.enfileirar(pedido(1));
     const vistos: string[] = [];
     const r = await fila.reenviarFila(async (p) => {
       vistos.push(p.idComando);
-      if (p.idComando === 'id-1') fila.enfileirar(pedido(2));
+      if (p.idComando === 'id-1') await fila.enfileirar(pedido(2));
     }, 'u1');
     assert.deepEqual(vistos, ['id-1', 'id-2']);
     assert.equal(r.enviados, 2);
@@ -200,8 +208,8 @@ describe('filaOffline', () => {
   });
 
   it('o ciclo de reenvio pára quando há erro de rede (não repete sem fim)', async () => {
-    const fila = criarFilaOffline(memoria());
-    fila.enfileirar(pedido(1));
+    const fila = await abrir(memoria());
+    await fila.enfileirar(pedido(1));
     let chamadas = 0;
     const r = await fila.reenviarFila(async () => {
       chamadas += 1;
@@ -214,7 +222,7 @@ describe('filaOffline', () => {
   it('storage que falha ao escrever: termina, cada pedido é enviado no máximo uma vez, paragem armazenamento', async () => {
     const m = memoria();
     let falhar = false;
-    const fila = criarFilaOffline({
+    const fila = await abrir({
       getItem: m.getItem,
       setItem: (k, v) => {
         if (falhar) throw new Error('quota');
@@ -225,7 +233,7 @@ describe('filaOffline', () => {
         m.removeItem(k);
       },
     });
-    [1, 2].forEach((n) => fila.enfileirar(pedido(n)));
+    for (const n of [1, 2]) await fila.enfileirar(pedido(n));
     falhar = true;
     const vistos: string[] = [];
     const r = await fila.reenviarFila(async (p) => void vistos.push(p.idComando), 'u1');
@@ -235,7 +243,7 @@ describe('filaOffline', () => {
 
   it('falha a gravar os recusados: o pedido não sai da fila e pára com armazenamento', async () => {
     const m = memoria();
-    const fila = criarFilaOffline({
+    const fila = await abrir({
       getItem: m.getItem,
       setItem: (k, v) => {
         if (k === 'uhd_fila_offline_recusados_v1') throw new Error('quota');
@@ -243,12 +251,78 @@ describe('filaOffline', () => {
       },
       removeItem: m.removeItem,
     });
-    fila.enfileirar(pedido(1));
+    await fila.enfileirar(pedido(1));
     const r = await fila.reenviarFila(async () => {
       throw new ErroApi(400, 'invalido', 'antigo');
     }, 'u1');
     assert.equal(r.paragem, 'armazenamento');
     assert.equal(r.falhados, 0);
     assert.deepEqual(fila.itens().map((p) => p.idComando), ['id-1']);
+  });
+});
+
+describe('cofre cifrado', () => {
+  const cofre = () => cofreCifrado(indexedDB, globalThis.crypto);
+  const esvaziar = async (c: Cofre) => {
+    const fila = criarFilaOffline(c);
+    await fila.recarregar();
+    await fila.limpar();
+  };
+
+  it('guarda, mantém a ordem depois de reabrir e não deixa nomes à vista', async () => {
+    await esvaziar(await cofre());
+    const fila = criarFilaOffline(await cofre());
+    for (const n of [3, 1, 2]) assert.equal(await fila.enfileirar({ ...pedido(n), entrada: { nota: 'Maria Segredo' } }), true);
+    const reaberta = criarFilaOffline(await cofre());
+    await reaberta.recarregar();
+    assert.deepEqual(reaberta.itens().map((p) => p.idComando), ['id-3', 'id-1', 'id-2']);
+    const linhas = await new Promise<{ dados: ArrayBuffer }[]>((ok) => {
+      const p = indexedDB.open('uhd_dispositivo');
+      p.onsuccess = () => {
+        const g = p.result.transaction('registos').objectStore('registos').getAll();
+        g.onsuccess = () => ok(g.result);
+      };
+    });
+    assert.equal(linhas.length, 3);
+    for (const l of linhas) assert.ok(!Buffer.from(l.dados).toString('utf8').includes('Segredo'));
+  });
+
+  it('passa os registos da versão anterior uma só vez e só depois os apaga de lá', async () => {
+    await esvaziar(await cofre());
+    const antigo = memoria();
+    antigo.setItem('uhd_fila_offline_v1', JSON.stringify([pedido(1), pedido(2)]));
+    antigo.setItem('uhd_fila_offline_recusados_v1', JSON.stringify([{ ...pedido(3), estado: 400, codigo: 'invalido' }]));
+    const semEspaco: Cofre = { cifrado: true, carregar: (await cofre()).carregar, gravar: async () => { throw new Error('quota'); } };
+    await assert.rejects(migrar(antigo, semEspaco));
+    assert.equal(antigo.dados.size, 2);
+    await migrar(antigo, await cofre());
+    await migrar(antigo, await cofre());
+    assert.equal(antigo.dados.size, 0);
+    const fila = criarFilaOffline(await cofre());
+    await fila.recarregar();
+    assert.deepEqual(fila.itens().map((p) => p.idComando), ['id-1', 'id-2']);
+    assert.equal(fila.recusados().length, 1);
+  });
+
+  it('dois separadores a gravar ao mesmo tempo não perdem registos', async () => {
+    await esvaziar(await cofre());
+    const [a, b] = [criarFilaOffline(await cofre()), criarFilaOffline(await cofre())];
+    await Promise.all([a.recarregar(), b.recarregar()]);
+    await Promise.all([a.enfileirar(pedido(1)), b.enfileirar(pedido(2))]);
+    await a.recarregar();
+    assert.equal(a.tamanho(), 2);
+  });
+
+  it('rascunhos: só com cifra', async () => {
+    const m = memoria();
+    const simples = await abrir(m);
+    await simples.guardarRascunho('u1:visita:ep-1', { pas: '120' });
+    assert.equal(simples.rascunho('u1:visita:ep-1'), undefined);
+    assert.equal(m.dados.size, 0);
+    const fila = criarFilaOffline(await cofre());
+    await fila.guardarRascunho('u1:visita:ep-1', { pas: '120' });
+    assert.deepEqual(fila.rascunho<{ pas: string }>('u1:visita:ep-1')?.valor, { pas: '120' });
+    await fila.limparRascunhos('u1:');
+    assert.equal(fila.rascunho('u1:visita:ep-1'), undefined);
   });
 });

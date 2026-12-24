@@ -31,7 +31,7 @@ const MARGEM_FUTURO_MS = 5 * 60_000;
 const LIMITE_PASSADO_MS = 72 * 3600_000;
 const id100 = z.string().min(1).max(100);
 
-const baseTerreno = {
+export const baseTerreno = {
   /** Instante ISO capturado no clique (preserva a hora real num reenvio offline). */
   registadoEm: z.string().datetime({ offset: true }),
   /** Metadados de auditoria (não decidem a deteção de conflitos). */
@@ -42,7 +42,7 @@ const baseTerreno = {
 };
 const basePrescricaoObrigatoria = z.number().int().min(1);
 
-interface BaseTerreno {
+export interface BaseTerreno {
   registadoEm: string;
   estadoRede: EstadoRedeTerreno;
   modoAviao: boolean;
@@ -51,7 +51,7 @@ interface BaseTerreno {
 
 const permitido = (perfil: Parameters<typeof permitirClinico>[0]) => permitirClinico(perfil);
 
-function instante(entrada: BaseTerreno, ctx: ContextoComando): Date {
+export function instante(entrada: BaseTerreno, ctx: ContextoComando): Date {
   const d = new Date(entrada.registadoEm);
   if (Number.isNaN(d.getTime())) throw new ErroComando('invalido', 'registadoEm inválido.');
   if (d.getTime() > ctx.agora.getTime() + MARGEM_FUTURO_MS) {
@@ -80,7 +80,7 @@ const comVisitaTardia = (e: EpisodioUHD, visita: VisitaTardia): EpisodioUHD => (
 const mensagemTardia = (o_que: string, ep: EpisodioUHD, dia: string) =>
   `${o_que} de ${ep.nome}: ficou no dia ${diaMes(dia)}. A visita de hoje não foi alterada.`;
 
-function episodioDe(estado: EstadoDominio, id: string): EpisodioUHD {
+export function episodioDe(estado: EstadoDominio, id: string): EpisodioUHD {
   const ep = estado.episodios.find((e) => e.id === id);
   if (!ep) throw new ErroComando('nao_encontrado', `Episódio ${id.slice(0, 100)} não encontrado.`);
   // Um episódio fechado não volta a ser alterado: gravá-lo reabria-o e apagava `data_alta`.

@@ -1,3 +1,4 @@
+import { lerRascunhoGuardado, prefixoRascunhos, useRascunhoGuardado } from './useRascunhoGuardado';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ChevronDown,
@@ -68,7 +69,9 @@ export function MonitorizacaoVisitaForm({
   onCancelar,
   bloqueado = false,
 }: MonitorizacaoVisitaFormProps) {
-  const [rascunho, setRascunho] = useState<RascunhoMonitorizacaoVisita>(() =>
+  const idRascunho = `${prefixoRascunhos(perfilAtivo.id)}monitorizacao:${episodio.id}`;
+  const [guardado] = useState(() => lerRascunhoGuardado<RascunhoMonitorizacaoVisita>(idRascunho));
+  const [inicial] = useState<RascunhoMonitorizacaoVisita>(() =>
     gerarRascunhoMonitorizacao({
       contexto,
       episodio,
@@ -78,6 +81,7 @@ export function MonitorizacaoVisitaForm({
       notaInicial: notaSugerida,
     })
   );
+  const [rascunho, setRascunho] = useState<RascunhoMonitorizacaoVisita>(guardado?.valor ?? inicial);
 
   const [tipoEquipaPresManual, setTipoEquipaPresManual] = useState(false);
   const [tipoEquipaTelManual, setTipoEquipaTelManual] = useState(false);
@@ -85,11 +89,12 @@ export function MonitorizacaoVisitaForm({
   const [mostrarTodosTel, setMostrarTodosTel] = useState(false);
   const [erros, setErros] = useState<string[]>([]);
   const [errosPorCampo, setErrosPorCampo] = useState<Record<string, string>>({});
-  const [ultimoGuardado, setUltimoGuardado] = useState<string | null>(null);
+  const [ultimoGuardado, setUltimoGuardado] = useState<string | null>(guardado?.aviso ?? null);
   const [aSubmeter, setASubmeter] = useState(false);
   /** O que já foi gravado: o mesmo registo não se grava duas vezes. */
   const [gravado, setGravado] = useState<string | null>(null);
   const jaGravado = gravado !== null && gravado === JSON.stringify(rascunho);
+  useRascunhoGuardado(idRascunho, jaGravado || JSON.stringify(rascunho) === JSON.stringify(inicial) ? undefined : rascunho);
 
   const limparErroCampo = (campo: string) => {
     setErrosPorCampo((prev) => {

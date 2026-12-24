@@ -1,4 +1,5 @@
 import { horaLisboa } from '../../shared/datas';
+import { lerRascunhoGuardado, prefixoRascunhos, useRascunhoGuardado } from './useRascunhoGuardado';
 import { localizacaoFiavel } from '../engine/uhdAssessment';
 import { useMemo, useState } from 'react';
 import {
@@ -202,10 +203,22 @@ export function ModoTerrenoView({
   if (episodioAtivo && episodioAtivo.id !== visitIdSelecionado) setVisitIdSelecionado(episodioAtivo.id);
   const teveAlta = episodioAtivo?.estado === 'alta_concluida';
 
-  const [rascunho, setRascunho] = useState<RascunhoVisita>(() => rascunhoVisita(episodioAtivo));
+  const idRascunho = (episodioId: string) => `${prefixoRascunhos(perfilAtivo.id)}visita:${episodioId}`;
+  /** O que ficou por gravar deste doente, se a aplicação fechou a meio. */
+  const comecarRascunho = (ep: EpisodioUHD | null): RascunhoVisita => {
+    const guardado = ep && lerRascunhoGuardado<Partial<RascunhoVisita>>(idRascunho(ep.id));
+    return { ...rascunhoVisita(ep), ...(guardado && { ...guardado.valor, feedback: guardado.aviso }) };
+  };
+  const [rascunho, setRascunho] = useState<RascunhoVisita>(() => comecarRascunho(episodioAtivo));
   // Outro doente no ecrã: nada do que foi preenchido passa para ele (ajuste durante o render).
-  if (rascunho.episodioId !== (episodioAtivo?.id ?? '')) setRascunho(rascunhoVisita(episodioAtivo));
+  if (rascunho.episodioId !== (episodioAtivo?.id ?? '')) setRascunho(comecarRascunho(episodioAtivo));
   const { pas, pad, fc, spo2, temp, notaEvolucao, decisaoEquipAlta, feedback, abaMonitorizacao } = rascunho;
+  useRascunhoGuardado(
+    idRascunho(rascunho.episodioId),
+    [pas, pad, fc, spo2, temp, notaEvolucao, decisaoEquipAlta].some((v) => v !== '')
+      ? { pas, pad, fc, spo2, temp, notaEvolucao, decisaoEquipAlta }
+      : undefined
+  );
   /** Só altera o rascunho se o doente `id` ainda é o do ecrã (as respostas do servidor chegam mais tarde). */
   const alterarRascunho = (id: string, alterar: (r: RascunhoVisita) => Partial<RascunhoVisita>) =>
     setRascunho((r) => (r.episodioId === id ? { ...r, ...alterar(r) } : r));

@@ -8,7 +8,7 @@
 import { MAX_TENTATIVAS_PIN } from '../../shared/pin';
 import type { SessaoAD } from '../types/uhd';
 import { ErroApi, pedido } from './cliente';
-import type { ArmazenamentoFila } from './filaOffline';
+import type { ArmazenamentoSimples } from './cofre';
 
 export const CHAVE_BLOQUEIO_PENDENTE = 'uhd_bloqueio_pendente';
 export const CHAVE_FIM_PENDENTE = 'uhd_fim_sessao_por_concluir';
@@ -33,7 +33,7 @@ interface Verificador {
 const semServidor = (e: unknown): boolean => !(e instanceof ErroApi) || e.codigo === 'rede' || e.estado >= 500;
 
 export function criarSessaoDispositivo(
-  armazenamento: ArmazenamentoFila | null,
+  armazenamento: ArmazenamentoSimples | null,
   /** `undefined` fora de um contexto seguro (HTTP sem ser localhost): não há desbloqueio sem rede. */
   subtle: SubtleCrypto | undefined = globalThis.crypto?.subtle,
 ) {

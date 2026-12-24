@@ -36,8 +36,14 @@ import type {
 } from './types/uhd';
 import type { EstadoDominio as PersistedState, ResultadoComando } from '../shared/estado';
 import { ErroComando } from '../shared/estado';
-import { criarFilaOffline, type FilaOffline, type PedidoFila, type PedidoRecusado } from './api/filaOffline';
-import { aplicarPedidoLocal, descreverRecusado, reaplicarFila } from './api/aplicacaoLocal';
+import type { PedidoFila, PedidoRecusado } from './api/filaOffline';
+import { cofreIndisponivel, filaOffline, guardarTelefoneCoordenacao } from './api/dispositivo';
+import { EmergenciasPorAssociar } from './components/EmergenciasPorAssociar';
+import { prefixoRascunhos } from './components/useRascunhoGuardado';
+import { AberturaSemRede } from './components/AberturaSemRede';
+import { AlertaPorEnviar, IndicadorRede } from './components/IndicadorRede';
+import { comandosDaEmergencia, type RegistoEmergencia } from './dominio/emergencia';
+import { alertasPorEnviar, aplicarPedidoLocal, descreverRecusado, reaplicarFila } from './api/aplicacaoLocal';
 import {
   definirAoBloquear,
   ErroApi,
@@ -114,10 +120,6 @@ const INTERVALO_REPETICAO_SESSAO_MS = 10_000;
 const AVISO_FIM_POR_CONCLUIR =
   'O fim da sessão anterior ainda não chegou ao servidor (sem ligação ou servidor indisponível). A aplicação volta a tentar sozinha; até lá, ninguém entra nessa sessão neste dispositivo.';
 
-/** Fila dos comandos de terreno feitos sem rede (localStorage; indisponível fora do browser). */
-const filaOffline: FilaOffline | null =
-  typeof window !== 'undefined' && window.localStorage ? criarFilaOffline(window.localStorage) : null;
-
 /** Comandos de terreno que se podem guardar na fila offline (os que devolvem `ResultadoEnvio`). */
 const COMANDOS_FILAVEIS = new Set([
   'registarCheckIn',
@@ -127,6 +129,7 @@ const COMANDOS_FILAVEIS = new Set([
   'registarAtrasoCascata',
   'registarCheckOut',
   'registarMonitorizacaoVisita',
+  'escreverNota',
 ]);
 
 /** Nomes, para o aviso ao terminar a sessão, das ações que não se podem guardar no dispositivo. */
@@ -144,7 +147,9 @@ const NOMES_ACOES_SEM_FILA: Record<string, string> = {
 
 /** Estado do servidor + a fila offline do utilizador por cima. */
 const comFila = (estado: PersistedState, perfil: SessaoAD['perfil']): PersistedState =>
-  reaplicarFila(estado, filaOffline?.itens(perfil.id) ?? [], perfil);
+  reaplicarFila(estado, filaOffline.itens(perfil.id), perfil);
+
+const comPedido = (estado: PersistedState, p: PedidoFila, perfil: SessaoAD['perfil']): PersistedState => reaplicarFila(estado, [p], perfil);
 
 const MSG_CONFLITO = 'Este registo foi alterado por outro utilizador. Os dados foram atualizados.';
 const MSG_REDE =
@@ -292,12 +297,21 @@ export default function App() {
 
   if (fase.tipo === 'login') {
     return (
-      <LoginADView
-        aviso={fimPorConcluir ? AVISO_FIM_POR_CONCLUIR : undefined}
-        themeMode={themeMode}
-        onChangeThemeMode={setThemeMode}
-        onAutenticado={(sessao) => void carregar(sessao, `Bem-vindo(a), ${sessao.perfil.nome}.`)}
-      />
+      <>
+        {fimPorConcluir && (
+          <div className="bg-[var(--eds-background-fill-02)] p-4 flex justify-center">
+            <div className="w-full max-w-md">
+              <AberturaSemRede />
+            </div>
+          </div>
+        )}
+        <LoginADView
+          aviso={fimPorConcluir ? AVISO_FIM_POR_CONCLUIR : undefined}
+          themeMode={themeMode}
+          onChangeThemeMode={setThemeMode}
+          onAutenticado={(sessao) => void carregar(sessao, `Bem-vindo(a), ${sessao.perfil.nome}.`)}
+        />
+      </>
     );
   }
 
@@ -333,6 +347,7 @@ export default function App() {
             <RefreshCw className="w-4 h-4" />
             Tentar novamente
           </EdsButton>
+          <AberturaSemRede />
         </div>
       ) : (
         <div role="status" className="inline-flex items-center gap-2 text-sm text-[var(--eds-text-icon-label)]">
@@ -381,13 +396,29 @@ function AreaAutenticada({
   const [state, setState] = useState<PersistedState>(() => comFila(estadoInicial, sessaoInicial.perfil));
   const [sessaoAD, setSessaoAD] = useState<SessaoAD>(sessaoInicial);
   const [recusadosOffline, setRecusadosOffline] = useState<PedidoRecusado[]>(
-    () => filaOffline?.recusados(sessaoInicial.perfil.id) ?? []
+    () => filaOffline.recusados(sessaoInicial.perfil.id)
   );
-  const [filaOfflineCount, setFilaOfflineCount] = useState<number>(
-    () => filaOffline?.tamanho(sessaoInicial.perfil.id) ?? 0
-  );
+  const [filaDoUtilizador, setFilaDoUtilizador] = useState<PedidoFila[]>(() => filaOffline.itens(sessaoInicial.perfil.id));
+  const filaOfflineCount = filaDoUtilizador.length;
+  const [emergencias, setEmergencias] = useState<RegistoEmergencia[]>(() => filaOffline.emergencias());
+  /** A última leitura do servidor falhou por falta de ligação. */
+  const [servidorInacessivel, setServidorInacessivel] = useState(false);
+  const [semLigacao, setSemLigacao] = useState(() => navigator.onLine === false);
+  useEffect(() => {
+    const mudou = () => setSemLigacao(navigator.onLine === false);
+    window.addEventListener('online', mudou);
+    window.addEventListener('offline', mudou);
+    return () => {
+      window.removeEventListener('online', mudou);
+      window.removeEventListener('offline', mudou);
+    };
+  }, []);
   const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
-    podeAcederBackofficeIT(sessaoInicial.perfil) ? 'backoffice' : 'radar'
+    podeAcederBackofficeIT(sessaoInicial.perfil)
+      ? 'backoffice'
+      : new URLSearchParams(window.location.search).get('modo') === 'terreno'
+        ? 'terreno'
+        : 'radar'
   );
   const [fatorTransito, setFatorTransito] = useState<number>(1.1);
   const [estadoRedeTerreno, setEstadoRedeTerreno] = useState<EstadoRedeTerreno>('4g_rua');
@@ -449,9 +480,13 @@ function AreaAutenticada({
   const showErro = (texto: string) => setNotificacao({ texto, erro: true });
 
   const atualizarContagemFila = () => {
-    setFilaOfflineCount(filaOffline?.tamanho(sessaoAD.perfil.id) ?? 0);
-    setRecusadosOffline(filaOffline?.recusados(sessaoAD.perfil.id) ?? []);
+    setFilaDoUtilizador(filaOffline.itens(sessaoAD.perfil.id));
+    setRecusadosOffline(filaOffline.recusados(sessaoAD.perfil.id));
+    setEmergencias(filaOffline.emergencias());
   };
+  // Também muda quando outro separador envia ou guarda registos.
+  useEffect(() => filaOffline.aoMudar(atualizarContagemFila), [sessaoAD.perfil.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => guardarTelefoneCoordenacao(state.configuracaoIT.telefoneCoordenacao), [state.configuracaoIT.telefoneCoordenacao]);
 
   /** Estado vindo do servidor (com as ações ainda na fila offline por cima). */
   const aplicarEstadoServidor = (estado: PersistedState) => {
@@ -505,22 +540,22 @@ function AreaAutenticada({
    * O pedido segue com `modoAviao: true`/`estadoRede: 'offline'`: o dispositivo está sem rede, e os eventos ficam
    * `criadoOffline` e por sincronizar.
    */
-  const enfileirarPedido = (pedido: PedidoComando): boolean => {
-    if (!filaOffline) return false;
+  const enfileirarPedido = async (pedido: PedidoComando): Promise<boolean> => {
     const item = itemDaFila(pedido);
-    let novoEstado: PersistedState;
     try {
-      novoEstado = aplicarPedidoLocal(stateRef.current, item, sessaoAD.perfil);
+      aplicarPedidoLocal(stateRef.current, item, sessaoAD.perfil);
     } catch (e) {
       showErro(e instanceof ErroComando ? e.message : MSG_REDE);
       return false;
     }
-    if (!filaOffline.enfileirar(item)) {
+    if (!(await filaOffline.enfileirar(item))) {
       showErro('Sem ligação ao servidor e sem espaço para guardar o registo no dispositivo.');
       return false;
     }
     idsPorConfirmar.libertar(pedido.idComando);
     geracaoEstadoRef.current += 1;
+    // Aplica-se ao estado de agora: enquanto se gravava pode ter chegado outro do servidor.
+    const novoEstado = comPedido(stateRef.current, item, sessaoAD.perfil);
     stateRef.current = novoEstado;
     setState(novoEstado);
     atualizarContagemFila();
@@ -528,6 +563,8 @@ function AreaAutenticada({
     return true;
   };
 
+  /** Sempre a versão atual, para os temporizadores (o modo sem rede muda). */
+  const reenviarFilaRef = useRef<() => Promise<void>>(async () => undefined);
   /** Reenvio em curso (um só de cada vez; quem chega a meio recebe a mesma promessa). */
   const reenvioRef = useRef<Promise<void> | null>(null);
 
@@ -538,7 +575,7 @@ function AreaAutenticada({
    */
   const reenviarFilaOffline = (): Promise<void> => {
     if (reenvioRef.current) return reenvioRef.current;
-    if (!filaOffline || filaOffline.tamanho(sessaoAD.perfil.id) === 0) return Promise.resolve();
+    if (filaOffline.tamanho(sessaoAD.perfil.id) === 0) return Promise.resolve();
     if (modoAviao || (typeof navigator !== 'undefined' && navigator.onLine === false)) return Promise.resolve();
     const execucao = (async () => {
       if ((await sincronizarSessao()) !== 'ok') return;
@@ -581,6 +618,7 @@ function AreaAutenticada({
     reenvioRef.current = execucao;
     return execucao;
   };
+  reenviarFilaRef.current = reenviarFilaOffline;
 
   /**
    * Envia um comando e aplica o estado devolvido. Devolve o resultado, ou `null` se falhou (o erro já foi
@@ -620,7 +658,8 @@ function AreaAutenticada({
       }
       if (erro.codigo === 'rede') {
         // Comandos de terreno: guarda na fila e aplica localmente (o chamador vê 'em_fila' pelo idComando).
-        if (!(COMANDOS_FILAVEIS.has(pedido.nome) && enfileirarPedido(pedido))) {
+        setServidorInacessivel(true);
+        if (!(COMANDOS_FILAVEIS.has(pedido.nome) && (await enfileirarPedido(pedido)))) {
           idsPorConfirmar.semResposta(pedido.nome, pedido.entrada, pedido.idComando);
           falhar(MSG_REDE);
         }
@@ -672,11 +711,15 @@ function AreaAutenticada({
       ultimaLeituraRef.current = Date.now();
       try {
         const estado = await obterEstado({ auto: !houveInteracao });
+        setServidorInacessivel(false);
         if (cancelado || comandosEmCursoRef.current > 0 || geracao !== geracaoEstadoRef.current) return;
         idsPorConfirmar.estadoAtualizado();
         setState(comFila(estado, sessaoAD.perfil));
+        // Há ligação e registos à espera: não se conta só com o aviso de rede do browser.
+        if (filaOffline.tamanho(sessaoAD.perfil.id) > 0) void reenviarFilaRef.current();
       } catch (e) {
         if (!cancelado && e instanceof ErroApi && e.estado === 401) marcarSessaoExpirada();
+        if (e instanceof ErroApi && e.codigo === 'rede') setServidorInacessivel(true);
         // Outras falhas (rede): mantém o estado atual e tenta no próximo ciclo.
       }
     };
@@ -733,7 +776,6 @@ function AreaAutenticada({
   // Reenvio da fila offline: ao carregar, ao voltar a rede (evento `online`, saída do modo offline, rede HFF) e ao
   // reautenticar. Itens de outro utilizador ficam guardados (só o próprio os envia).
   useEffect(() => {
-    if (!filaOffline) return;
     const outros = filaOffline.tamanho() - filaOffline.tamanho(sessaoAD.perfil.id);
     if (outros > 0) {
       showToast(
@@ -897,9 +939,10 @@ function AreaAutenticada({
       );
       if (!ok) return;
     }
-    const porGuardar = pendentes.filter(
-      (p) => COMANDOS_FILAVEIS.has(p.nome) && !filaOffline?.enfileirar(itemDaFila(p))
-    );
+    const porGuardar: ComandoPendente[] = [];
+    for (const p of pendentes) {
+      if (COMANDOS_FILAVEIS.has(p.nome) && !(await filaOffline.enfileirar(itemDaFila(p)))) porGuardar.push(p);
+    }
     if (porGuardar.length > 0) {
       const ok = window.confirm(
         `Não foi possível guardar ${porGuardar.length} registo(s) neste dispositivo. Se terminar a sessão, perdem-se. Para os guardar, carregue em Cancelar e volte a entrar neste ecrã. Terminar mesmo assim?`
@@ -917,6 +960,7 @@ function AreaAutenticada({
     // Sem rede, o fim fica por concluir e repete-se: nunca se volta a entrar sozinho nesta sessão.
     await sessaoDispositivo.terminar();
     pendentes.forEach((p) => p.concluir(null));
+    await filaOffline.limparRascunhos(prefixoRascunhos(sessaoAD.perfil.id));
     onSessaoTerminada();
   };
 
@@ -1093,17 +1137,21 @@ function AreaAutenticada({
    * Comando de terreno com o resultado que a vista usa para o feedback: 'ok' (confirmado pelo servidor),
    * 'em_fila' (sem rede: aplicado localmente e guardado na fila offline para reenvio) ou 'falhou' (recusado).
    */
-  const comandoTerreno = async (nome: string, entrada: unknown): Promise<ResultadoEnvio> => {
-    const pedido: PedidoComando = { nome, entrada, idComando: idsPorConfirmar.idPara(nome, entrada) };
+  const comandoTerreno = async (
+    nome: string,
+    entrada: unknown,
+    idComando = idsPorConfirmar.idPara(nome, entrada)
+  ): Promise<ResultadoEnvio> => {
+    const pedido: PedidoComando = { nome, entrada, idComando };
     // Sem rede (ou com ações anteriores ainda por enviar, para manter a ordem): vai direto para a fila.
     const semRede = modoAviao || (typeof navigator !== 'undefined' && navigator.onLine === false);
-    if (semRede || (filaOffline?.tamanho(sessaoAD.perfil.id) ?? 0) > 0) {
-      if (!enfileirarPedido(pedido)) return 'falhou';
+    if (semRede || filaOffline.tamanho(sessaoAD.perfil.id) > 0) {
+      if (!(await enfileirarPedido(pedido))) return 'falhou';
       if (!semRede) void reenviarFilaOffline();
       return 'em_fila';
     }
     if (await enviarComando(pedido)) return 'ok';
-    return filaOffline?.itens(sessaoAD.perfil.id).some((p) => p.idComando === pedido.idComando) ? 'em_fila' : 'falhou';
+    return filaOffline.itens(sessaoAD.perfil.id).some((p) => p.idComando === pedido.idComando) ? 'em_fila' : 'falhou';
   };
 
   const handleRegistarCheckIn = async (
@@ -1198,6 +1246,14 @@ function AreaAutenticada({
     });
   };
 
+  /** Passa o registo para a ficha do doente que a pessoa confirmou. Só sai do dispositivo se tudo ficar entregue. */
+  const handleAssociarEmergencia = async (r: RegistoEmergencia, ep: EpisodioUHD): Promise<boolean> => {
+    for (const c of comandosDaEmergencia(r, ep)) {
+      if ((await comandoTerreno(c.nome, c.entrada, c.idComando)) === 'falhou') return false;
+    }
+    return filaOffline.apagarEmergencia(r.id);
+  };
+
   const handleAgendarVisitaNaoProgramada = (pedidoId: string) =>
     void comando('agendarVisitaNaoProgramada', { pedidoId });
 
@@ -1207,7 +1263,7 @@ function AreaAutenticada({
   const executarSincronizacaoLote = async (origem: 'automatica_rede_hff' | 'manual') => {
     // As ações feitas sem rede têm de chegar ao servidor antes de sincronizar os eventos.
     await reenviarFilaOffline();
-    if ((filaOffline?.tamanho(sessaoAD.perfil.id) ?? 0) > 0) return;
+    if (filaOffline.tamanho(sessaoAD.perfil.id) > 0) return;
     if (!stateRef.current.eventosLog.some((e) => !e.sincronizado)) return;
     const r = await comando<ResumoSincronizacao>('sincronizarEventosTerreno', {
       origem: origem === 'manual' ? 'manual' : 'automatica',
@@ -1267,17 +1323,21 @@ function AreaAutenticada({
     showToast('Localização atualizada.');
   };
 
-  const handleLimparCacheRGPD = () => {
+  const handleLimparCacheRGPD = async () => {
     // A limpeza RGPD esvazia também a fila offline e os recusados; o ecrã volta ao estado do servidor.
-    const naFila = filaOffline?.tamanho() ?? 0;
-    const recusados = filaOffline?.recusados().length ?? 0;
-    if (naFila + recusados > 0) {
+    const naFila = filaOffline.tamanho();
+    const recusados = filaOffline.recusados().length;
+    const semDoente = filaOffline.emergencias().length;
+    if (naFila + recusados + semDoente > 0) {
       const ok = window.confirm(
-        `Existem ${naFila} registo(s) offline por enviar e ${recusados} não aceite(s) pelo servidor neste dispositivo. A limpeza descarta-os definitivamente. Continuar?`
+        `Existem ${naFila} registo(s) offline por enviar, ${recusados} não aceite(s) pelo servidor e ${semDoente} de emergência sem doente confirmado neste dispositivo. A limpeza descarta-os definitivamente. Continuar?`
       );
       if (!ok) return;
     }
-    filaOffline?.limpar();
+    if (!(await filaOffline.limpar())) {
+      showErro('Não foi possível limpar os dados deste dispositivo. Tente de novo ou fale com a Informática.');
+      return;
+    }
     atualizarContagemFila();
     void recarregarEstado();
     const concluidos = state.episodios.filter((e) => e.visitaConcluidaHoje).length;
@@ -1467,13 +1527,12 @@ function AreaAutenticada({
             <div className="flex items-center gap-2.5 min-w-0">
               <div
                 aria-hidden="true"
-                className="w-7 h-7 rounded-[var(--eds-shape-small)] bg-[var(--eds-button-primary)] text-[var(--eds-text-icon-inverse)] font-bold text-xs flex items-center justify-center shrink-0"
+                className="w-7 h-7 rounded-[var(--eds-shape-small)] bg-[var(--eds-button-primary)] text-[var(--eds-text-icon-inverse)] font-bold text-xs hidden sm:flex items-center justify-center shrink-0"
               >
                 UHD
               </div>
               <span className="text-base font-bold text-[var(--eds-text-icon-default)] whitespace-nowrap">
                 <span className="hidden sm:inline">UHD Amadora-Sintra</span>
-                <span className="sm:hidden">UHD · HFF</span>
               </span>
             </div>
 
@@ -1496,6 +1555,17 @@ function AreaAutenticada({
 
           {/* Masthead Utilities (EDS Utility Sequence: Primary Mode Action -> User -> Lock -> Sign out) */}
           <div className="flex items-center gap-2 shrink-0">
+            {!podeAcederIT && (
+              <IndicadorRede
+                semRede={modoAviao || semLigacao || servidorInacessivel}
+                pedidos={filaDoUtilizador}
+                episodios={state.episodios}
+                cifrado={filaOffline.cifrado}
+                ilegiveis={filaOffline.ilegiveis}
+                cofreIndisponivel={cofreIndisponivel}
+                onEnviar={() => void reenviarFilaOffline()}
+              />
+            )}
             {!podeAcederIT && (
             <EdsButton
               variant="primary"
@@ -1746,6 +1816,24 @@ function AreaAutenticada({
               </div>
             )}
 
+            {alertasPorEnviar(filaDoUtilizador).length > 0 && (
+              <div className="px-4 sm:px-6 pt-4 sticky top-12 z-20">
+                <AlertaPorEnviar
+                  quantos={alertasPorEnviar(filaDoUtilizador).length}
+                  telefone={state.configuracaoIT.telefoneCoordenacao}
+                />
+              </div>
+            )}
+            {!podeAcederIT && (
+              <EmergenciasPorAssociar
+                emergencias={emergencias}
+                episodios={state.episodios}
+                mecanografico={perfilAtivo.numeroMecanografico}
+                onAssociar={handleAssociarEmergencia}
+                onDescartar={(id) => filaOffline.apagarEmergencia(id)}
+              />
+            )}
+
             {/* Active View Canvas */}
             <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">
           {activeTab === 'radar' && (
@@ -1848,7 +1936,7 @@ function AreaAutenticada({
               filaOfflineCount={filaOfflineCount}
               recusadosOffline={recusadosDescritos}
               onDispensarRecusado={(id) => {
-                filaOffline?.dispensarRecusado(id);
+                void filaOffline.dispensarRecusado(id);
                 atualizarContagemFila();
               }}
               conflitosAbertosCount={conflitosAbertosCount}

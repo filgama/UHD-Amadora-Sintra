@@ -88,6 +88,7 @@ export const CONFIG_INTEGRACAO_IT_BASE: ConfiguracaoIntegracaoIT = {
   retencaoCacheHoras: 24,
   ...DEFAULTS_TIMEOUT_HOSPITALAR,
   ...DEFAULTS_SYNC_HOSPITALAR,
+  telefoneCoordenacao: '',
   atualizadoPor: 'Eng. Rui Cardoso (IT)',
   atualizadoEm: 'Configuração base piloto',
 };

@@ -129,6 +129,7 @@ const configSchema = z.object({
   raioGeofenceHospitalMetros: z.number(),
   intervaloCheckRedeSegundos: z.number(),
   sincronizacaoAutomaticaRedeHFF: z.boolean(),
+  telefoneCoordenacao: z.string().max(20).regex(/^[0-9+ ]*$/, 'Telefone da Coordenação: só algarismos, espaços e +.').default(''),
   // O servidor atribui autor e hora; os valores do cliente são ignorados.
   atualizadoPor: texto(200).optional(),
   atualizadoEm: texto(100).optional(),

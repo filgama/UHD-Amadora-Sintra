@@ -255,7 +255,7 @@ Valores que se registam sem perguntas (indicados pelo responsável do projeto, e
 
 Análise em falta na admissão: o critério fica «por validar» e um enfermeiro pode admitir. É o comportamento atual e o responsável do projeto quis mantê-lo.
 
-Prioridade na lista (1 é a mais alta), até ser confirmada: 1 com alerta clínico ou a caminho do hospital, 2 com reavaliação pedida, 3 nos restantes. Desce quando os sinais voltam ao normal ou quando o pedido de visita se resolve. Só serve para ordenar.
+Prioridade na lista (1 é a mais alta), até ser confirmada: 1 com alerta clínico, a caminho do hospital ou com pedido de visita por resolver, 2 com reavaliação pedida, 3 nos restantes. Desce quando os sinais voltam ao normal ou quando o pedido de visita se resolve. Só serve para ordenar.
 
 **Perguntas.**
 - Estes níveis de prioridade estão certos? Que outras situações deviam subir um doente na lista?

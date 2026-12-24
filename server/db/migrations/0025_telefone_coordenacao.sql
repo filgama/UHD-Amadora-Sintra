@@ -1,0 +1,1 @@
+ALTER TABLE "configuracao_it" ADD COLUMN "telefone_coordenacao" text DEFAULT '' NOT NULL;

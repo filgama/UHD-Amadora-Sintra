@@ -33,7 +33,8 @@ interface FormFichaProps<T extends object> {
   textoGravar?: string;
   children: (valor: T, mudar: (novos: Partial<T>) => void) => ReactNode;
   onGravar: (valor: T, versao: number) => Promise<string | null>;
-  onFechar: () => void;
+  /** Sem isto não há «Cancelar»: o formulário é o próprio ecrã e não há para onde voltar. */
+  onFechar?: () => void;
 }
 
 /**
@@ -68,7 +69,7 @@ export function FormFicha<T extends object>({
     setMexido(false);
     // O rascunho apaga-se já: o formulário vai sair do ecrã antes de o temporizador correr.
     apagarRascunho(rascunhoId);
-    onFechar();
+    onFechar?.();
   };
 
   return (
@@ -116,9 +117,11 @@ export function FormFicha<T extends object>({
         <EdsButton type="submit" variant="primary" size="touch" disabled={aEnviar || colegaGravou}>
           {aEnviar ? 'A gravar…' : textoGravar}
         </EdsButton>
-        <EdsButton variant="neutral" size="touch" disabled={aEnviar} onClick={terminar}>
-          Cancelar
-        </EdsButton>
+        {onFechar && (
+          <EdsButton variant="neutral" size="touch" disabled={aEnviar} onClick={terminar}>
+            Cancelar
+          </EdsButton>
+        )}
       </div>
     </form>
   );
@@ -144,14 +147,28 @@ export function Seccao({ titulo, acao, children }: { titulo: string; acao?: Reac
   );
 }
 
-export function Linha({ rotulo, valor }: { rotulo: string; valor?: string }) {
+/** O que está preenchido, campo a campo; o que falta, numa só linha com os nomes todos. */
+export function Linhas({ linhas, children }: { linhas: [rotulo: string, valor: string | undefined][]; children?: ReactNode }) {
+  const emFalta = linhas.filter(([, valor]) => !valor).map(([rotulo]) => rotulo);
   return (
-    <div>
-      <dt className="text-xs font-semibold text-[var(--eds-text-icon-label)]">{rotulo}</dt>
-      <dd className={`text-sm whitespace-pre-wrap break-words ${valor ? 'text-[var(--eds-text-icon-default)]' : 'text-[var(--eds-text-icon-orange)]'}`}>
-        {valor || 'Por definir'}
-      </dd>
-    </div>
+    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {linhas.map(
+        ([rotulo, valor]) =>
+          valor && (
+            <div key={rotulo}>
+              <dt className="text-xs font-semibold text-[var(--eds-text-icon-label)]">{rotulo}</dt>
+              <dd className="text-sm whitespace-pre-wrap break-words text-[var(--eds-text-icon-default)]">{valor}</dd>
+            </div>
+          )
+      )}
+      {children}
+      {emFalta.length > 0 && (
+        <div className="sm:col-span-2 text-sm text-[var(--eds-text-icon-orange)]">
+          <dt className="inline font-semibold">Por definir: </dt>
+          <dd className="inline">{emFalta.join(' · ')}</dd>
+        </div>
+      )}
+    </dl>
   );
 }
 

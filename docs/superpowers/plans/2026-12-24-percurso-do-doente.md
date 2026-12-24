@@ -173,8 +173,13 @@ Combinado com o responsável do projeto em 24/12/2026.
 - Os internamentos anteriores em casa, a um toque na ficha.
 
 ### H. Fechar o ciclo
-- Marcar que o centro de saúde foi avisado, na admissão e na alta. A norma pede as duas coisas (pontos 8d e 8f).
-- A aplicação só regista que foi feito. Não envia nada.
+Como é hoje, segundo o responsável do projeto (24/12/2026): a alta da UHD é como uma alta de internamento. A nota de alta faz-se no SClínico e fica no Registo de Saúde Eletrónico, que os centros de saúde podem consultar. Ninguém avisa o centro de saúde.
+
+- **A aplicação não repete a nota de alta** nem a envia.
+- A nota estar disponível não quer dizer que alguém a viu. Por isso regista-se o aviso ao centro de saúde, na admissão e na alta: quem avisou, quando e como. A norma pede as duas coisas (pontos 8d e 8f).
+- Se houver algo para o centro de saúde fazer (penso, análises, consulta), escreve-se o quê e até quando.
+- Lista curta no dia da alta, com quem fez e quando: visita da alta, nota de alta feita no SClínico e entregue ao doente, centro de saúde avisado, equipamento recolhido.
+- O que ficar por fazer não impede a alta, mas continua à vista até alguém o resolver.
 
 ### I. Ida ao hospital e saída
 O doente em casa já está internado. Voltar ao internamento é «uma transferência de serviço» (Despacho 9323-A/2018), não uma entrada nova.
@@ -229,8 +234,9 @@ Três caminhos, aceites pelo responsável do projeto em 24/12/2026 e **por confi
 | 12 | O que já se regista hoje no SClínico sobre estes doentes? | Todas | Ver com a equipa, para não duplicar |
 | 13 | Quem fala com a EGA, e quando? | J | Decidir na reunião da manhã, nos primeiros dias |
 | 14 | Um doente estável pode ir direto a uma cama do internamento? Quem a pede, a quem, e em que horário? | I | Sim, se houver cama, pedida pelo médico da UHD |
+| 15 | Avisar o centro de saúde em todas as altas, ou só quando há algo para fazer? E por que meio? | H | Em todas, porque a norma o pede, com destaque quando há algo para fazer |
 
-As perguntas 1 a 5, 7 a 9 e 11 a 14 devem ser confirmadas com a equipa clínica e as assistentes sociais.
+As perguntas 1 a 5, 7 a 9 e 11 a 15 devem ser confirmadas com a equipa clínica e as assistentes sociais.
 
 ## Fontes
 

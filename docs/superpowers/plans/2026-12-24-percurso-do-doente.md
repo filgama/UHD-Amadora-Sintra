@@ -47,6 +47,36 @@ O registo oficial fica no SClínico. A aplicação mostra o percurso e coordena 
 | **Noroeste de Londres** (HSJ Digital 2026) | Um só modelo para vários hospitais, com registos partilhados | Só li resumos: a página do prémio não abriu |
 | **Garcia de Orta** (Boas Práticas em Saúde, 2016) | Começou com 5 lugares e só doentes de Medicina, depois alargou à Cirurgia. Em cinco anos chegou aos 25. No primeiro ano, 85% vieram da urgência e 10% do internamento | Começar com poucos serviços e alargar. Mostrar no percurso as chamadas do doente ou da família |
 
+#### Como funciona em Cambridge
+
+1. O médico do serviço faz o pedido e discute o plano com a equipa de casa.
+2. A equipa faz a triagem e vai ver o doente à enfermaria: medicamentos, equipamento, consultas e se quer mesmo ir.
+3. O serviço dá alta e a equipa de casa admite. O centro de saúde recebe logo uma nota, com o aviso de que o doente está internado em casa.
+4. Visita clínica todos os dias, como numa enfermaria, e telefone 24 horas.
+5. No fim, segunda nota para o centro de saúde e recolha do equipamento.
+
+**No nosso plano:** o pedido (C), ver o doente no serviço (D), os dois avisos ao centro de saúde (H).
+
+#### Como funciona no Garcia de Orta (primeiro ano, 281 doentes)
+
+- Só entra quem já tem diagnóstico. Os casos mais graves ficam primeiro 24 a 48 horas a estabilizar.
+- 85% vieram da urgência, 10% do internamento, 4% da consulta e 1% dos centros de saúde.
+- Houve 92 chamadas do doente ou da família, por sintomas novos ou agravamento.
+- 22 doentes voltaram ao hospital. Alguns regressaram depois a casa.
+- A nota de alta segue por email para o médico de família.
+
+**No nosso plano:** as portas de entrada (B), as chamadas no percurso (G), a ida ao hospital com ou sem regresso (I), o aviso na alta (H).
+
+#### Como funciona no Royal Devon
+
+- A equipa contacta o doente ao longo do dia, e ele pode ligar 24 horas.
+- Um médico especialista discute cada caso com a equipa todos os dias.
+- Se piorar, volta ao hospital e, se for preciso, fica internado.
+- As páginas que li não dizem quem propõe o doente nem como se avisa o centro de saúde.
+- O prémio de 2026 foi por ligar aparelhos de eletrocardiograma ao processo clínico.
+
+**No nosso plano:** a entrada direta pela urgência (B) e a ida ao hospital (I). A revisão diária já existe, na reunião da manhã. Os aparelhos que medem à distância ficam de fora.
+
 ### Outras unidades portuguesas (congresso nacional de 2025, sem prémio)
 
 - **Coimbra:** 595 admissões em 1174 pedidos. 53% vieram do internamento, 42% da urgência e 5% da consulta.
@@ -150,6 +180,7 @@ Combinado com o responsável do projeto em 24/12/2026.
 ## O que não entra
 
 - Medicação.
+- Aparelhos que medem à distância.
 - Ligação automática ao SONHO, ao SClínico ou ao GestCare: depende do hospital e da SPMS.
 - Qualquer mudança nos critérios ou nos limites clínicos.
 - Um ecrã para o doente ou para o cuidador.
@@ -181,6 +212,7 @@ As perguntas 1 a 5, 7, 8, 10 e 11 devem ser confirmadas com a equipa clínica e 
 - [SONHO e SClínico na ULS Amadora/Sintra](https://observador.pt/2026/06/26/uls-amadora-sintra-avisa-para-atrasos-no-atendimento-com-entrada-em-vigor-de-novos-sistemas-informaticos-a-partir-de-sabado/)
 - [Esperas na RNCCI, ERS](https://www.ers.pt/media/pxwb3wym/rncci_2025_pub.pdf), [papel da EGA, ACSS](https://www.acss.min-saude.pt/2016/07/22/referenciacao/) (só o resumo) e [estudo de Lisboa Ocidental](https://revistas.rcaap.pt/referencia/article/download/37468/27513/178711)
 - [Cambridge e Royal Devon](https://www.epicshare.org/share-and-learn/efficiency-and-satisfaction-with-hospital-at-home) (página do fabricante do sistema) e [Cambridge, o circuito](https://www.cuh.nhs.uk/our-services/virtual-wards/) e [2023](https://blog.hettshow.co.uk/cambridge-university-hospitals-virtual-ward-lessons-from-the-first-500)
+- [Royal Devon](https://www.royaldevon.nhs.uk/services/acute-hospital-at-home-ahah/). O prémio de 2026 vem do resumo da pesquisa: o documento não abriu
 - [Noroeste de Londres](https://www.hsj.co.uk/news/hsj-digital-awards-2026-driving-virtual-wards-and-hospital-at-home-through-digital/7041632.article) (só o resumo)
 - [Garcia de Orta, primeiro ano](https://www.spmi.pt/revista/vol24/vol24_n4_2017_290_295.pdf) e [cinco anos](https://justnews.pt/noticias/hospitalizacao-domiciliaria-do-hgo-5-anos-a-inspirar-a-criacao-de-novas-unidades-em-portugal)
 - [Congresso nacional de 2025](https://www.admedic.pt/uploads/programa_5-congresso-de-hospitalizacao-domicili-ria.pdf)

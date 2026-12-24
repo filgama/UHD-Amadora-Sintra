@@ -23,6 +23,15 @@ export function prioridadeClinica(e: Pick<EpisodioUHD, 'estado' | 'visitaNaoProg
   return e.estado === 'reavaliacao_60m' ? 2 : 3;
 }
 
+/** Ordem das listas de internados: prioridade e, dentro da mesma, quem já está em alerta antes dos outros. */
+export function ordemClinica(
+  a: Pick<EpisodioUHD, 'riscoPrioridade' | 'estado' | 'nome'>,
+  b: Pick<EpisodioUHD, 'riscoPrioridade' | 'estado' | 'nome'>,
+): number {
+  const semAlerta = (e: Pick<EpisodioUHD, 'estado'>) => (e.estado === 'alerta_su' || e.estado === 'alerta_clinico' ? 0 : 1);
+  return a.riscoPrioridade - b.riscoPrioridade || semAlerta(a) - semAlerta(b) || a.nome.localeCompare(b.nome, 'pt');
+}
+
 export function comPrioridade(e: EpisodioUHD): EpisodioUHD {
   return { ...e, riscoPrioridade: prioridadeClinica(e) };
 }

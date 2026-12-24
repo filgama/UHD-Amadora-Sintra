@@ -102,7 +102,7 @@ O separador **Métricas** mostra os indicadores do mês escolhido e o acumulado 
 
 **Demonstração.** Com `SEED_DEMO=true`, a demonstração inclui 12 meses de histórico fictício para as métricas.
 
-**Alta na aplicação.** Em «Internados UHD», «Teve alta» regista o fim do internamento (data, tipo de fecho, destino na alta clínica, observação e quem registou) e «Transferido para o hospital» faz o mesmo quando o doente segue para o hospital. Uma alta registada por engano pode ser anulada no próprio dia ou no dia seguinte, em «Altas recentes». É um registo de coordenação da equipa: a alta oficial e a nota de alta fazem-se no SClínico.
+**Alta na aplicação.** Em «Internados UHD», «Mais ações» e depois «Teve alta» regista o fim do internamento (data, tipo de fecho, destino na alta clínica, observação e quem registou) e «Transferido para o hospital» faz o mesmo quando o doente segue para o hospital. Uma alta registada por engano pode ser anulada no próprio dia ou no dia seguinte, em «Altas recentes». É um registo de coordenação da equipa: a alta oficial e a nota de alta fazem-se no SClínico.
 
 **Lacunas.** Não há integração automática com o SClínico/SONHO: se a equipa não registar a alta, o doente continua na lista e os números de Produção (altas, demora média, dias de internamento, ocupação, internados no fim do mês) ficam errados. As altas anteriores a este registo não têm tipo de fecho nem destino. O reinternamento só conta regressos à UHD. Ainda não são recolhidas as visitas por profissional. A lista de indicadores ainda não foi acertada com os mapas oficiais (ACOMP_M_HDOM).
 

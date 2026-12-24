@@ -13,6 +13,8 @@ import { Campo, CAMPO, FormFicha, Seccao, type EnviarFicha } from './ficha/FormF
 import { LinhaDoTempo } from './ficha/LinhaDoTempo';
 import { AvisoAlergias, ListaTarefas, SeccaoAlergias, SeccaoEscalada, SeccaoPlano, SeccaoTarefas } from './ficha/SeccoesFicha';
 import { EdsBadge, EdsButton, EdsSystemNotification } from './eds/EdsPrimitives';
+import { ordemClinica } from '../engine/situacaoClinica';
+import { contar } from '../../shared/texto';
 
 interface ReuniaoViewProps {
   perfil: PerfilUtilizador;
@@ -39,7 +41,7 @@ export function ReuniaoView(p: ReuniaoViewProps) {
     () =>
       p.episodios
         .filter((e) => e.estado !== 'alta_concluida')
-        .sort((a, b) => a.riscoPrioridade - b.riscoPrioridade || a.nome.localeCompare(b.nome)),
+        .sort(ordemClinica),
     [p.episodios],
   );
   // `null` = resumo. Começa no resumo; ao iniciar passa ao primeiro doente.
@@ -63,8 +65,8 @@ export function ReuniaoView(p: ReuniaoViewProps) {
     <div>
       <h2 className="eds-h3 font-bold text-[var(--eds-text-icon-default)]">Reunião de {dataPt(hoje)}</h2>
       <p className="text-sm text-[var(--eds-text-icon-label)]">
-        {internados.length} de {p.capacidade} camas ocupadas, {Math.max(0, p.capacidade - internados.length)} livres · {p.candidatosPendentes}{' '}
-        candidato(s) por avaliar no Radar SU
+        {internados.length} de {p.capacidade} camas ocupadas, {Math.max(0, p.capacidade - internados.length)} livres ·{' '}
+        {contar(p.candidatosPendentes, 'candidato', 'candidatos')} por avaliar no Radar SU
       </p>
     </div>
   );
@@ -403,7 +405,7 @@ function Resumo({ reuniao, lista, onAbrir, ...p }: ReuniaoViewProps & { reuniao:
   return (
     <div className="eds-card p-5">
       {faltam.length > 0 && (
-        <EdsSystemNotification severity="warning" title={`${faltam.length} doente(s) sem decisão`} className="mb-5">
+        <EdsSystemNotification severity="warning" title={`${contar(faltam.length, 'doente', 'doentes')} sem decisão`} className="mb-5">
           <div className="text-xs space-y-2">
             <p>{faltam.map((e) => e.nome).join(', ')}. Ficam na rota.</p>
             <EdsButton variant="neutral" size="sm" onClick={() => onAbrir(faltam[0].id)}>
@@ -445,7 +447,7 @@ function Resumo({ reuniao, lista, onAbrir, ...p }: ReuniaoViewProps & { reuniao:
           )}
           {confirmar && (
             <p role="alert" className="text-sm font-semibold text-[var(--eds-text-icon-orange)]">
-              Vai fechar com {faltam.length} doente(s) sem decisão. Ficam na rota e o resumo guarda os nomes.
+              Vai fechar com {contar(faltam.length, 'doente', 'doentes')} sem decisão. A visita mantém-se e o resumo guarda os nomes.
             </p>
           )}
           <EdsButton variant="primary" size="touch" disabled={aFechar} onClick={() => void fechar()}>

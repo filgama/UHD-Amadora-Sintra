@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   ClipboardList,
   Clock,
   PhoneCall,
@@ -9,7 +10,7 @@ import {
   Users,
 } from 'lucide-react';
 import { quandoLisboa } from '../../shared/datas';
-import { reavaliacaoPendente, segurancaEquipaPorConfirmar } from '../engine/situacaoClinica';
+import { ordemClinica, reavaliacaoPendente, segurancaEquipaPorConfirmar } from '../engine/situacaoClinica';
 import { porVisitar } from '../dominio/comandos/rotas';
 import { useAgora } from './useAgora';
 import type {
@@ -40,6 +41,7 @@ import {
   EdsSystemNotification,
   type EdsSeverity,
 } from './eds/EdsPrimitives';
+import { contar } from '../../shared/texto';
 
 interface CamasCapacidadeViewProps {
   perfilAtivo: PerfilUtilizador;
@@ -119,7 +121,7 @@ export function CamasCapacidadeView({
     () =>
       episodios
         .filter((e) => e.estado !== 'alta_concluida')
-        .sort((a, b) => a.riscoPrioridade - b.riscoPrioridade || a.nome.localeCompare(b.nome)),
+        .sort(ordemClinica),
     [episodios]
   );
 
@@ -148,6 +150,7 @@ export function CamasCapacidadeView({
   const alertasSU = episodiosAtivos.filter((e) => e.estado === 'alerta_su');
   const pedidosPendentes = pedidosNaoProgramados.filter((p) => p.estado === 'pendente');
   const equipasAtivas = equipas.filter((e) => e.ativa);
+  const semEquipa = equipas.filter((e) => !e.ativa).reduce((n, e) => n + porVisitar(episodios, e.id).length, 0);
 
   // Procura em todos os episódios: se um colega registar a alta, a janela fica aberta e o rascunho não se perde.
   const episodioModal = useMemo(
@@ -234,8 +237,8 @@ export function CamasCapacidadeView({
               <EdsSystemNotification
                 key={ped.id}
                 severity={isMedico ? 'error' : 'warning'}
-                title={`Alerta ${ped.nivelPrevencao} · Sugestão de Visita Não Programada (${
-                  isMedico ? 'Avaliação Médica' : 'Avaliação Enfermagem'
+                title={`Alerta ${ped.nivelPrevencao} · Sugestão de visita não programada (${
+                  isMedico ? 'avaliação médica' : 'avaliação de enfermagem'
                 })`}
                 action={
                   <div className="flex flex-wrap items-center gap-2">
@@ -244,14 +247,14 @@ export function CamasCapacidadeView({
                       size="sm"
                       onClick={() => onResolverPedidoNaoProgramado(ped.id)}
                     >
-                      Marcar Resolvido
+                      Marcar resolvido
                     </EdsButton>
                     <EdsButton
                       variant={isMedico ? 'danger' : 'primary'}
                       size="sm"
                       onClick={() => onAgendarVisitaNaoProgramada(ped.id)}
                     >
-                      Adicionar Visita à Rota
+                      Juntar visita à rota
                     </EdsButton>
                   </div>
                 }
@@ -280,13 +283,13 @@ export function CamasCapacidadeView({
               title="Doente a caminho do hospital"
               action={
                 <div className="flex flex-wrap gap-2">
-                  <EdsButton variant="neutral" size="sm" className="max-sm:!min-h-[44px]" onClick={() => void onEnviarFicha('registarVoltaCasa', { episodioId: ep.id })}>
+                  <EdsButton variant="neutral" size="sm" className="" onClick={() => void onEnviarFicha('registarVoltaCasa', { episodioId: ep.id })}>
                     Voltou a casa
                   </EdsButton>
                   <EdsButton
                     variant="danger"
                     size="sm"
-                    className="max-sm:!min-h-[44px]"
+                    className=""
                     onClick={() => setAltaPedida({ episodioId: ep.id, tipo: 'transferencia_hospitalar' })}
                   >
                     Transferido para o hospital
@@ -307,7 +310,7 @@ export function CamasCapacidadeView({
               severity="error"
               title="Reavaliação em atraso"
               action={
-                <EdsButton variant="neutral" size="sm" className="max-sm:!min-h-[44px]" onClick={() => onAbrirModoTerreno(ep.id)}>
+                <EdsButton variant="neutral" size="sm" className="" onClick={() => onAbrirModoTerreno(ep.id)}>
                   Abrir no Terreno
                 </EdsButton>
               }
@@ -325,22 +328,22 @@ export function CamasCapacidadeView({
               <EdsSystemNotification
                 key={`lw-${ep.id}`}
                 severity="warning"
-                title="Verificação de Segurança da Equipa"
+                title="Confirmar que a equipa está bem"
                 action={
                   <div className="flex flex-wrap items-center gap-2">
                     <a
                       href={`tel:${eq?.telefoneDireto?.replace(/\s+/g, '') ?? ''}`}
-                      className="eds-btn eds-btn-neutral !min-h-8 !px-3 !py-1 !text-xs"
+                      className="eds-btn eds-btn-neutral eds-btn-sm"
                     >
                       <PhoneCall className="w-3.5 h-3.5" aria-hidden="true" />
-                      Ligar Equipa
+                      Ligar à equipa
                     </a>
                     <EdsButton
                       variant="primary"
                       size="sm"
                       onClick={() => onResolverLoneWorker(ep.id)}
                     >
-                      Confirmar Equipa Segura
+                      A equipa está bem
                     </EdsButton>
                   </div>
                 }
@@ -363,7 +366,7 @@ export function CamasCapacidadeView({
             >
               <EdsSystemNotification
                 severity="warning"
-                title={`Divergência de Prescrição · ${conf.nomeDoente}`}
+                title={`Divergência de prescrição · ${conf.nomeDoente}`}
               >
                 <span className="text-xs">
                   A prescrição foi alterada enquanto a equipa estava no domicílio. Valide qual a
@@ -374,7 +377,7 @@ export function CamasCapacidadeView({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                 <div className="eds-card-filled p-3">
                   <div className="font-semibold text-[var(--eds-text-icon-default)]">
-                    Registo da Equipa no Terreno
+                    Registo da equipa no terreno
                   </div>
                   <p className="text-[var(--eds-text-icon-default)] mt-1">
                     {conf.eventoLocal.resumo}
@@ -385,7 +388,7 @@ export function CamasCapacidadeView({
                 </div>
                 <div className="p-3 bg-[var(--eds-status-mid-surface)] border border-[var(--eds-status-mid-border)] rounded-[var(--eds-shape-medium)]">
                   <div className="font-semibold text-[var(--eds-text-icon-default)]">
-                    Prescrição Atualizada
+                    Prescrição atualizada
                   </div>
                   <p className="text-[var(--eds-text-icon-default)] mt-1">
                     {conf.prescricaoServidor.descricao}
@@ -417,127 +420,6 @@ export function CamasCapacidadeView({
         </div>
       )}
 
-      {/* Daily Capacity Manager */}
-      <section
-        aria-label="Gestor de capacidade diária e equipas"
-        className="eds-card p-5 space-y-4"
-      >
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div>
-            <h2 className="eds-h4 font-bold text-[var(--eds-text-icon-default)]">
-              Capacidade e Equipas do Turno
-            </h2>
-            <p className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
-              <span className="font-mono-tabular font-semibold text-[var(--eds-text-icon-default)]">
-                {episodiosAtivos.length}/{capacidadeMaximaCamas}
-              </span>{' '}
-              camas ocupadas · {equipasAtivas.length} de {equipas.length} equipas ativas
-            </p>
-          </div>
-          <EdsButton variant="primary" size="sm" onClick={onReotimizarEquipasAtivas}>
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            Reotimizar Rotas ({equipasAtivas.length} Equipas)
-          </EdsButton>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {equipas.map((eq) => {
-            const count = episodiosAtivos.filter((e) => e.equipaId === eq.id && naRota(e)).length;
-            const faltam = porVisitar(episodios, eq.id).length;
-            return (
-              <div
-                key={eq.id}
-                className={`p-4 border rounded-[var(--eds-shape-medium)] transition-colors ${
-                  eq.ativa
-                    ? 'bg-[var(--eds-background-fill-01)] border-[var(--eds-border-container-default)]'
-                    : 'bg-[var(--eds-background-fill-03)] border-[var(--eds-border-subtle-divider)] opacity-80'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-[var(--eds-text-icon-default)] truncate">
-                      {eq.nome}
-                    </div>
-                    <div className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
-                      {eq.viatura} ·{' '}
-                      <span className="font-mono-tabular">
-                        {eq.horaSaida}–{eq.horaFimTurno}
-                      </span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      eq.ativa && faltam > 0 ? setEquipaADesativar(eq.id) : onToggleEquipaAtiva(eq.id)
-                    }
-                    aria-pressed={eq.ativa}
-                    className={`px-2.5 py-1 text-xs font-semibold rounded-[var(--eds-shape-small)] border whitespace-nowrap transition-colors cursor-pointer ${
-                      eq.ativa
-                        ? 'bg-[var(--eds-status-success-surface)] border-[var(--eds-status-success-border)] text-[var(--eds-text-icon-green)]'
-                        : 'bg-[var(--eds-background-fill-01)] border-[var(--eds-border-default)] text-[var(--eds-text-icon-label)] hover:bg-[var(--eds-state-hovered-alt-neutral)]'
-                    }`}
-                  >
-                    {eq.ativa ? 'Ativa' : 'Indisponível'}
-                  </button>
-                </div>
-
-                {equipaADesativar === eq.id && eq.ativa && (
-                  <div role="alertdialog" aria-label={`Equipa indisponível — ${eq.nome}`} className="mt-3 space-y-2 text-xs">
-                    <p className="font-semibold text-[var(--eds-text-icon-orange)]">
-                      {faltam} doente(s) por visitar ficam sem equipa até serem transferidos ou as rotas reotimizadas.
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      <EdsButton
-                        variant="danger"
-                        size="sm"
-                        onClick={() => {
-                          setEquipaADesativar(null);
-                          onToggleEquipaAtiva(eq.id, true);
-                        }}
-                      >
-                        Pôr indisponível
-                      </EdsButton>
-                      <EdsButton variant="neutral" size="sm" onClick={() => setEquipaADesativar(null)}>
-                        Cancelar
-                      </EdsButton>
-                    </div>
-                  </div>
-                )}
-                {!eq.ativa && faltam > 0 && (
-                  <p role="alert" className="mt-3 text-xs font-semibold text-[var(--eds-text-icon-red)]">
-                    {faltam} doente(s) sem equipa hoje. Reotimize as rotas ou transfira-os no Mapa.
-                  </p>
-                )}
-
-                <div className="mt-3 text-xs text-[var(--eds-text-icon-label)] space-y-1">
-                  <div className="flex items-center gap-1.5">
-                    <Users className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{eq.profissionais.join(' · ')}</span>
-                  </div>
-                  <div className="flex items-center justify-between pt-1">
-                    <span>
-                      Competências:{' '}
-                      {eq.competencias
-                        .map((c) =>
-                          c === 'medico'
-                            ? 'Médico'
-                            : c === 'enfermeiro_especialista'
-                              ? 'Enf. Esp.'
-                              : 'Assist. Social'
-                        )
-                        .join(', ')}
-                    </span>
-                    <span className="font-mono-tabular font-semibold text-[var(--eds-text-icon-default)]">
-                      {count} visita(s)
-                    </span>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
       {/* Virtual Beds EDS Data Grid */}
       <section
         aria-label="Quadro de doentes internados ordenado por prioridade de risco"
@@ -549,16 +431,24 @@ export function CamasCapacidadeView({
               Internados UHD
             </h2>
             <p className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
-              Ordenados por prioridade clínica e previsão de alta.
+              <span className="font-semibold text-[var(--eds-text-icon-default)]">
+                {episodiosAtivos.length} de {capacidadeMaximaCamas} camas ocupadas
+              </span>{' '}
+              · os mais urgentes primeiro
             </p>
+            {semEquipa > 0 && (
+              <a href="#equipas-do-turno" className="text-xs font-semibold underline text-[var(--eds-text-icon-red)]">
+                {contar(semEquipa, 'doente', 'doentes')} sem equipa hoje: ver equipas
+              </a>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-1 p-1 bg-[var(--eds-background-fill-03)] border border-[var(--eds-border-subtle-divider)] rounded-[var(--eds-shape-small)] self-start">
             {(
               [
                 { id: 'todos', label: `Todos (${episodiosAtivos.length})` },
-                { id: 'alertas', label: 'Alertas / Desvios' },
-                { id: 'alta', label: 'Alta Próxima' },
+                { id: 'alertas', label: 'Com alerta' },
+                { id: 'alta', label: 'Alta próxima' },
                 { id: 'sem_plano', label: `Sem plano se piorar (${episodiosAtivos.filter(semPlanoSePiorar).length})` },
               ] as const
             ).map((tab) => (
@@ -582,10 +472,10 @@ export function CamasCapacidadeView({
           <table className="eds-table eds-table-empilhavel">
             <thead>
               <tr>
-                <th>Doente / Diagnóstico</th>
-                <th>Estado Clínico</th>
-                <th>Sinais Vitais</th>
-                <th>Equipa / Janela</th>
+                <th>Doente</th>
+                <th>Estado</th>
+                <th>Sinais vitais</th>
+                <th>Equipa e hora</th>
                 <th className="!text-right">Internamento</th>
                 <th className="!text-right">Ações</th>
               </tr>
@@ -611,7 +501,7 @@ export function CamasCapacidadeView({
                     ? {
                         icon: AlertTriangle,
                         severity: 'high',
-                        label: ep.estado === 'alerta_su' ? 'A caminho do hospital' : 'Alerta Clínico',
+                        label: ep.estado === 'alerta_su' ? 'A caminho do hospital' : 'Alerta clínico',
                       }
                     : ep.estado === 'reavaliacao_60m'
                       ? {
@@ -622,7 +512,7 @@ export function CamasCapacidadeView({
                             : `${reavaliacao.atrasada ? 'Reavaliação em atraso: era' : 'Reavaliar até'} ${quandoLisboa(reavaliacao.prazo, agora)}`,
                         }
                       : ep.altaHoje
-                        ? { icon: CheckCircle2, severity: 'info', label: 'Alta Prevista Hoje' }
+                        ? { icon: CheckCircle2, severity: 'info', label: 'Alta prevista hoje' }
                         : { icon: CheckCircle2, severity: 'success', label: 'Estável' };
                 const StatusIcon = statusMeta.icon;
 
@@ -652,12 +542,12 @@ export function CamasCapacidadeView({
                         </div>
                       )}
                       {(transporteLabel || ep.dataTransferenciaPrevista) && (
-                        <div className="text-[11px] text-[var(--eds-text-icon-label)] mt-1">
+                        <div className="text-xs text-[var(--eds-text-icon-label)] mt-1">
                           {transporteLabel && <span>Transporte: {transporteLabel}</span>}
                           {transporteLabel && ep.dataTransferenciaPrevista && <span> · </span>}
                           {ep.dataTransferenciaPrevista && (
                             <span className="font-mono-tabular">
-                              Transf. {ep.dataTransferenciaPrevista}
+                              Transferência a {dataPt(ep.dataTransferenciaPrevista)}
                             </span>
                           )}
                         </div>
@@ -670,12 +560,12 @@ export function CamasCapacidadeView({
                       </EdsBadge>
                       {ep.visitaNaoProgramadaPendente && (
                         <div className="text-xs text-[var(--eds-text-icon-orange)] font-semibold mt-1">
-                          Visita Não Programada ({ep.ultimoNivelPrevencao ?? 'P2/P4'})
+                          Visita não programada ({ep.ultimoNivelPrevencao ?? 'P2/P4'})
                         </div>
                       )}
                       {ep.atrasoAcumuladoMin > 0 && (
                         <div className="text-xs text-[var(--eds-text-icon-orange)] font-medium mt-1 font-mono-tabular">
-                          Atraso cascata: +{ep.atrasoAcumuladoMin} min
+                          Atraso: +{ep.atrasoAcumuladoMin} min
                         </div>
                       )}
                       {ep.visitaConcluidaHoje && (
@@ -685,13 +575,12 @@ export function CamasCapacidadeView({
                       )}
                     </td>
                     <td className="align-top font-mono-tabular text-xs">
-                      <div className="font-semibold text-[var(--eds-text-icon-default)]">
+                      <div className="font-semibold text-[var(--eds-text-icon-default)] whitespace-nowrap">
                         PA {ep.sinaisVitaisAtuais.pas}/{ep.sinaisVitaisAtuais.pad} · FC{' '}
                         {ep.sinaisVitaisAtuais.fc}
                       </div>
-                      <div className="text-[var(--eds-text-icon-label)] mt-0.5">
-                        SpO2 {ep.sinaisVitaisAtuais.spo2}% · {ep.sinaisVitaisAtuais.temp.toFixed(1)}{' '}
-                        °C
+                      <div className="text-[var(--eds-text-icon-label)] mt-0.5 whitespace-nowrap">
+                        SpO2 {ep.sinaisVitaisAtuais.spo2}% · {ep.sinaisVitaisAtuais.temp.toFixed(1).replace('.', ',')} °C
                       </div>
                     </td>
                     <td className="align-top text-xs">
@@ -731,6 +620,15 @@ export function CamasCapacidadeView({
                           <ClipboardList className="w-3.5 h-3.5" aria-hidden="true" />
                           Monitorizar ({regsEp.length})
                         </button>
+                        <details className="eds-mais-acoes">
+                          <summary
+                            className="eds-acao text-xs font-medium text-[var(--eds-text-icon-default)]"
+                            aria-label={`Mais ações — ${ep.nome}`}
+                          >
+                            Mais ações
+                            <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                          </summary>
+                          <div>
                         {avalsEp.length > 0 && (
                           <button
                             type="button"
@@ -762,11 +660,13 @@ export function CamasCapacidadeView({
                           <button
                             type="button"
                             onClick={() => onAlterarPrescricaoServidor(ep.id)}
-                            className="eds-acao text-[11px] font-medium text-[var(--eds-text-icon-label)] hover:text-[var(--eds-text-icon-default)]"
+                            className="eds-acao text-xs font-medium text-[var(--eds-text-icon-label)] hover:text-[var(--eds-text-icon-default)]"
                           >
                             Ajustar prescrição (demonstração)
                           </button>
                         )}
+                          </div>
+                        </details>
                       </div>
                     </td>
                   </tr>
@@ -774,6 +674,125 @@ export function CamasCapacidadeView({
               })}
             </tbody>
           </table>
+        </div>
+      </section>
+
+      {/* Daily Capacity Manager */}
+      <section
+        id="equipas-do-turno"
+        aria-label="Gestor de capacidade diária e equipas"
+        className="eds-card p-5 space-y-4"
+      >
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h2 className="eds-h4 font-bold text-[var(--eds-text-icon-default)]">
+              Equipas do turno
+            </h2>
+            <p className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
+              {equipasAtivas.length} de {equipas.length} equipas ativas
+            </p>
+          </div>
+          <EdsButton variant="neutral" size="sm" onClick={onReotimizarEquipasAtivas}>
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            Recalcular rotas
+          </EdsButton>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {equipas.map((eq) => {
+            const count = episodiosAtivos.filter((e) => e.equipaId === eq.id && naRota(e)).length;
+            const faltam = porVisitar(episodios, eq.id).length;
+            return (
+              <div
+                key={eq.id}
+                className={`p-4 border rounded-[var(--eds-shape-medium)] transition-colors ${
+                  eq.ativa
+                    ? 'bg-[var(--eds-background-fill-01)] border-[var(--eds-border-container-default)]'
+                    : 'bg-[var(--eds-background-fill-03)] border-[var(--eds-border-subtle-divider)]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-[var(--eds-text-icon-default)] truncate">
+                      {eq.nome}
+                    </div>
+                    <div className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
+                      {eq.viatura} ·{' '}
+                      <span className="font-mono-tabular">
+                        {eq.horaSaida}–{eq.horaFimTurno}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      eq.ativa && faltam > 0 ? setEquipaADesativar(eq.id) : onToggleEquipaAtiva(eq.id)
+                    }
+                    aria-pressed={eq.ativa}
+                    className={`px-2.5 py-1 text-xs font-semibold rounded-[var(--eds-shape-small)] border whitespace-nowrap transition-colors cursor-pointer ${
+                      eq.ativa
+                        ? 'bg-[var(--eds-status-success-surface)] border-[var(--eds-status-success-border)] text-[var(--eds-text-icon-green)]'
+                        : 'bg-[var(--eds-background-fill-01)] border-[var(--eds-border-default)] text-[var(--eds-text-icon-label)] hover:bg-[var(--eds-state-hovered-alt-neutral)]'
+                    }`}
+                  >
+                    {eq.ativa ? 'Ativa' : 'Indisponível'}
+                  </button>
+                </div>
+
+                {equipaADesativar === eq.id && eq.ativa && (
+                  <div role="alertdialog" aria-label={`Equipa indisponível — ${eq.nome}`} className="mt-3 space-y-2 text-xs">
+                    <p className="font-semibold text-[var(--eds-text-icon-orange)]">
+                      Sem equipa: {contar(faltam, 'doente', 'doentes')} por visitar, até recalcular as rotas ou mudar a equipa no Mapa.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <EdsButton
+                        variant="danger"
+                        size="sm"
+                        onClick={() => {
+                          setEquipaADesativar(null);
+                          onToggleEquipaAtiva(eq.id, true);
+                        }}
+                      >
+                        Pôr indisponível
+                      </EdsButton>
+                      <EdsButton variant="neutral" size="sm" onClick={() => setEquipaADesativar(null)}>
+                        Cancelar
+                      </EdsButton>
+                    </div>
+                  </div>
+                )}
+                {!eq.ativa && faltam > 0 && (
+                  <p role="alert" className="mt-3 text-xs font-semibold text-[var(--eds-text-icon-red)]">
+                    {contar(faltam, 'doente', 'doentes')} sem equipa hoje. Recalcule as rotas ou mude a equipa no Mapa.
+                  </p>
+                )}
+
+                <div className="mt-3 text-xs text-[var(--eds-text-icon-label)] space-y-1">
+                  <div className="flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{eq.profissionais.join(' · ')}</span>
+                  </div>
+                  <div className="flex items-center justify-between pt-1">
+                    <span>
+                      Competências:{' '}
+                      {eq.competencias
+                        .map((c) =>
+                          c === 'medico'
+                            ? 'Médico'
+                            : c === 'enfermeiro_especialista'
+                              ? 'Enf. Esp.'
+                              : 'Assist. Social'
+                        )
+                        .join(', ')}
+                    </span>
+                    <span className="font-mono-tabular font-semibold text-[var(--eds-text-icon-default)]">
+                      {contar(count, 'visita', 'visitas')}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -843,7 +862,7 @@ export function CamasCapacidadeView({
                       <EdsButton
                         variant="neutral"
                         size="sm"
-                        className="max-sm:!min-h-[44px]"
+                        className=""
                         disabled={emAnulacao.aEnviar}
                         onClick={() => setAnulacao(null)}
                       >
@@ -852,7 +871,7 @@ export function CamasCapacidadeView({
                       <EdsButton
                         variant="danger"
                         size="sm"
-                        className="max-sm:!min-h-[44px]"
+                        className=""
                         disabled={emAnulacao.aEnviar}
                         onClick={() => void confirmarAnulacao(ep.id)}
                       >
@@ -863,7 +882,7 @@ export function CamasCapacidadeView({
                     <EdsButton
                       variant="neutral"
                       size="sm"
-                      className="self-start sm:self-auto shrink-0 max-sm:!min-h-[44px]"
+                      className="self-start sm:self-auto shrink-0"
                       disabled={anulacao?.aEnviar}
                       aria-label={`Anular alta — ${ep.nome}`}
                       onClick={() => setAnulacao({ episodioId: ep.id, aEnviar: false })}

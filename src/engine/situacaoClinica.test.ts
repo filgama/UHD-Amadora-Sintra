@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SEED_EPISODIOS_UHD } from '../data/seedAmadoraSintra';
 import { dataHoraDeLisboa, quandoLisboa } from '../../shared/datas';
-import { comSituacaoClinica, prioridadeClinica, reavaliacaoPendente, segurancaEquipaPorConfirmar } from './situacaoClinica';
+import type { EpisodioUHD } from '../types/uhd';
+import { comSituacaoClinica, ordemClinica, prioridadeClinica, reavaliacaoPendente, segurancaEquipaPorConfirmar } from './situacaoClinica';
 
 const NORMAIS = { pas: 125, pad: 75, fc: 80, spo2: 97, temp: 36.6, registadoEm: 'x' };
 const { loneWorkerOverdue: _l, reavaliacaoAte: _r, checkInAt: _c, checkOutAt: _o, visitaNaoProgramadaPendente: _v, ...limpo } =
@@ -50,4 +51,10 @@ test('datas de Lisboa: hora de verão, de inverno e rótulo do dia', () => {
   assert.equal(quandoLisboa(new Date('2026-12-14T09:05:00Z'), agora), 'hoje às 09:05');
   assert.equal(quandoLisboa(new Date('2026-12-13T09:05:00Z'), agora), 'ontem às 09:05');
   assert.equal(quandoLisboa(new Date('2026-12-10T09:05:00Z'), agora), '10/12 às 09:05');
+});
+
+test('ordem das listas: na mesma prioridade, o doente em alerta vem antes', () => {
+  const d = (nome: string, estado: EpisodioUHD['estado'], riscoPrioridade: 1 | 2 | 3) => ({ nome, estado, riscoPrioridade });
+  const ordem = [d('Bento', 'ativo', 3), d('Ana', 'reavaliacao_60m', 1), d('Zita', 'alerta_clinico', 1)].sort(ordemClinica);
+  assert.deepEqual(ordem.map((x) => x.nome), ['Zita', 'Ana', 'Bento']);
 });

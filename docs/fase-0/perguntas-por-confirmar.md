@@ -261,6 +261,7 @@ Análise em falta na admissão: o critério fica «por validar» e um enfermeiro
 Prioridade na lista (1 é a mais alta), até ser confirmada: 1 com alerta clínico, a caminho do hospital ou com pedido de visita por resolver, 2 com reavaliação pedida, 3 nos restantes. Desce quando os sinais voltam ao normal ou quando o pedido de visita se resolve. Só serve para ordenar.
 
 **Perguntas.**
+- Dentro da mesma prioridade, as listas mostram primeiro quem já está em alerta e só depois a ordem alfabética. Está bem assim?
 - Estes níveis de prioridade estão certos? Que outras situações deviam subir um doente na lista?
 - Estes limites servem para os doentes desta unidade?
 - O NEWS2 dá a pontuação máxima a SpO2 de 91% ou menos; a aplicação só alerta abaixo de 90. Deve subir? E nos doentes com DPOC, com alvo de 88 a 92%?

@@ -148,6 +148,13 @@
       "when": 1797897897088,
       "tag": "0020_sinais_medido_em",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798072246252,
+      "tag": "0021_sinais_limites",
+      "breakpoints": true
     }
   ]
 }

@@ -2,6 +2,7 @@ import type {
   CandidatoSU,
   Coordenadas,
   CriterioElegibilidade,
+  EpisodioUHD,
   PoliticaElegibilidade,
   RegraAvaliada,
   ResultadoDecisaoDGS,
@@ -217,6 +218,22 @@ function extrairValorNumerico(
     default:
       return undefined;
   }
+}
+
+/**
+ * Na reavaliação de um doente internado contam os sinais medidos no episódio, não os da urgência. Uma análise
+ * que não tenha sido repetida fica por validar. Só serve para avaliar: não gravar o resultado no candidato.
+ */
+export function comSinaisDoEpisodio(
+  candidato: CandidatoSU,
+  episodio: Pick<EpisodioUHD, 'sinaisVitaisAtuais'> | undefined
+): CandidatoSU {
+  return episodio ? { ...candidato, sinaisVitais: episodio.sinaisVitaisAtuais } : candidato;
+}
+
+/** Episódio em curso que nasceu deste candidato, se houver. */
+export function episodioAtivoDe(episodios: EpisodioUHD[], candidatoId: string): EpisodioUHD | undefined {
+  return episodios.find((e) => e.candidatoOrigemId === candidatoId && e.estado !== 'alta_concluida');
 }
 
 export function avaliarCandidatoDGS(

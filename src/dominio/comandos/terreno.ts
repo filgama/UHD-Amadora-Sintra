@@ -6,6 +6,7 @@ import {
   type EstadoDominio,
 } from '../../../shared/estado';
 import { esquemaDadosMonitorizacao } from '../../../shared/esquemaFormularios';
+import { LIMITES_VITAIS, type CampoVital } from '../../../shared/limitesVitais';
 import { classificarSinaisVitais, sincronizarEventosOffline } from '../../engine/clinicalOps';
 import { avaliarEscalonamentoP2P4, MAX_OBSERVACOES_MONITORIZACAO } from '../../engine/visitMonitoring';
 import type {
@@ -183,12 +184,17 @@ export const registarCheckIn: DefinicaoComando<EntradaCheckIn> = {
 };
 
 // --- registarSinaisVitais ---
+const vital = (campo: CampoVital) => {
+  const { nome, min, max, inteiro } = LIMITES_VITAIS[campo];
+  const n = z.number().min(min, `${nome} abaixo de ${min}.`).max(max, `${nome} acima de ${max}.`);
+  return inteiro ? n.int(`${nome} sem casas decimais.`) : n;
+};
 const vitaisSchema = z.object({
-  pas: z.number().min(0).max(300),
-  pad: z.number().min(0).max(300),
-  fc: z.number().min(0).max(300),
-  spo2: z.number().min(0).max(100),
-  temp: z.number().min(25).max(45),
+  pas: vital('pas'),
+  pad: vital('pad'),
+  fc: vital('fc'),
+  spo2: vital('spo2'),
+  temp: vital('temp'),
   lactato: z.number().min(0).max(30).optional(),
   pcr: z.number().min(0).max(1000).optional(),
   registadoEm: z.string().max(50),
@@ -218,6 +224,21 @@ export const registarSinaisVitais: DefinicaoComando<EntradaSinaisVitais> = {
       `Sinais vitais: PA ${vitais.pas}/${vitais.pad}, FC ${vitais.fc}, SpO2 ${vitais.spo2}%, Temp ${vitais.temp}°C (${cls.nivel})`,
       { vitais, classificacao: cls.nivel },
     );
+    // Feita sem rede e chegada depois de outra mais nova: fica no histórico, mas não substitui a leitura atual
+    // nem mexe no estado (apagaria um alerta mais recente).
+    const { medidoEm: atualMedidaEm } = ep.sinaisVitaisAtuais;
+    if (atualMedidaEm !== undefined && d.getTime() < new Date(atualMedidaEm).getTime()) {
+      return {
+        estado: {
+          ...estado,
+          episodios: estado.episodios.map((e) =>
+            e.id === ep.id ? { ...e, leiturasTardias: [...(e.leiturasTardias ?? []), vitais] } : e,
+          ),
+          eventosLog: [ev, ...estado.eventosLog],
+        },
+        mensagem: `Leitura das ${horaHHMM(d)} de ${ep.nome} guardada no histórico. Já havia uma mais recente, que se mantém como atual.`,
+      };
+    }
     return {
       estado: {
         ...estado,
@@ -226,8 +247,10 @@ export const registarSinaisVitais: DefinicaoComando<EntradaSinaisVitais> = {
             ? {
                 ...e,
                 sinaisVitaisAtuais: vitais,
-                estado:
-                  cls.nivel === 'critico'
+                // A caminho do hospital: medir sinais não cancela a ida.
+                estado: e.estado === 'alerta_su'
+                  ? 'alerta_su'
+                  : cls.nivel === 'critico'
                     ? 'alerta_clinico'
                     : cls.nivel === 'desvio_ligeiro'
                       ? 'reavaliacao_60m'
@@ -236,7 +259,7 @@ export const registarSinaisVitais: DefinicaoComando<EntradaSinaisVitais> = {
                         : 'ativo',
                 riscoPrioridade:
                   cls.nivel === 'critico' ? 1 : cls.nivel === 'desvio_ligeiro' ? 1 : e.riscoPrioridade,
-                reavaliacaoAte: cls.nivel === 'desvio_ligeiro' ? reavHora : undefined,
+                reavaliacaoAte: cls.nivel === 'desvio_ligeiro' && e.estado !== 'alerta_su' ? reavHora : undefined,
               }
             : e,
         ),

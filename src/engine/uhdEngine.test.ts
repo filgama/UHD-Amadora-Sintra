@@ -175,6 +175,14 @@ test('Erasmus 60-minute vital sign rule distinguishes normal, mild deviation, an
   assert.equal(critico.nivel, 'critico');
 });
 
+test('classificarSinaisVitais: a PAD sozinha também gera alerta', () => {
+  const nivel = (pad: number) =>
+    classificarSinaisVitais({ pas: 150, pad, fc: 80, spo2: 97, temp: 36.8, registadoEm: '09:00' }).nivel;
+  assert.deepEqual([49, 110, 130].map(nivel), ['critico', 'critico', 'critico']);
+  assert.deepEqual([100, 109].map(nivel), ['desvio_ligeiro', 'desvio_ligeiro']);
+  assert.deepEqual([50, 75, 99].map(nivel), ['normal', 'normal', 'normal']);
+});
+
 test('Smart Bag aggregates consumables per team and Reverse Logistics advances states accurately', () => {
   const malaA = gerarMalaEquipa('eq-a', SEED_EPISODIOS_UHD);
   assert.ok(malaA.length >= 5);

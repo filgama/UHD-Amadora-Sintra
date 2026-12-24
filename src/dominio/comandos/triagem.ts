@@ -5,7 +5,7 @@ import {
   type EstadoDominio,
 } from '../../../shared/estado';
 import { gerarCandidatoHL7 } from '../../engine/clinicalOps';
-import { avaliarCandidatoDGS } from '../../engine/dgsRules';
+import { avaliarCandidatoDGS, comSinaisDoEpisodio, episodioAtivoDe } from '../../engine/dgsRules';
 import {
   comporTextoMorada,
   construirRegistoAvaliacaoUHD,
@@ -176,8 +176,22 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
     const candidato = estado.candidatos.find((c) => c.id === candidatoId);
     if (!candidato) throw new ErroComando('nao_encontrado', `Candidato ${candidatoId} não encontrado.`);
     const perfilAtivo = ctx.perfil;
-    const camasOcupadas = estado.episodios.filter((e) => e.estado !== 'alta_concluida').length;
-    const decisaoDGS = avaliarCandidatoDGS(candidato, estado.politicaElegibilidade);
+    const episodioExistente = episodioAtivoDe(estado.episodios, candidato.id);
+    // Sem isto o doente ficava «recusado» na triagem e internado ao mesmo tempo.
+    if (episodioExistente && rascunho.admissaoUHD === 'nao') {
+      throw new ErroComando(
+        'conflito',
+        'Este doente já está internado na UHD. Para terminar o internamento, registe a alta em Internados UHD.',
+      );
+    }
+    // A cama do próprio doente não conta: reavaliar não ocupa uma vaga nova.
+    const camasOcupadas = estado.episodios.filter(
+      (e) => e.estado !== 'alta_concluida' && e.id !== episodioExistente?.id,
+    ).length;
+    const decisaoDGS = avaliarCandidatoDGS(
+      comSinaisDoEpisodio(candidato, episodioExistente),
+      estado.politicaElegibilidade,
+    );
     const validacao = validarRascunhoAvaliacaoUHD(rascunho, Math.max(0, CAPACIDADE_MAX_CAMAS - camasOcupadas), {
       decisaoDGS,
       perfilAtivo,
@@ -196,9 +210,6 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
     const pontoRefLimpo = rascunho.pontoReferencia.trim() || undefined;
 
     if (rascunho.admissaoUHD === 'sim') {
-      const episodioExistente = estado.episodios.find(
-        (e) => e.candidatoOrigemId === candidato.id && e.estado !== 'alta_concluida',
-      );
       const equipaDestino =
         equipaRecomendadaId ??
         episodioExistente?.equipaId ??

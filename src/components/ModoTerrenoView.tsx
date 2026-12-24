@@ -51,7 +51,7 @@ import {
   visitasDaEquipa,
   type RascunhoVisita,
 } from '../dominio/visitaAtiva';
-import { lerVitais } from '../dominio/vitaisUi';
+import { lerVitais, rotuloMedicao } from '../dominio/vitaisUi';
 import { MonitorizacaoVisitaForm } from './MonitorizacaoVisitaForm';
 import { HistoricoMonitorizacaoList } from './HistoricoMonitorizacaoList';
 import {
@@ -315,7 +315,7 @@ export function ModoTerrenoView({
     [leituraVitais]
   );
 
-  const handleGravarVitais = () => {
+  const handleGravarVitais = async () => {
     if (!episodioAtivo || !leituraVitais.valores || !avaliacaoVitaisAtual) return;
     const sv: SinaisVitais = {
       ...leituraVitais.valores,
@@ -324,14 +324,22 @@ export function ModoTerrenoView({
         minute: '2-digit',
       }),
     };
-    void enviarRegisto(
+    const critico = avaliacaoVitaisAtual.nivel === 'critico';
+    const resultado = await enviarRegisto(
       () => onRegistarSinaisVitais(episodioAtivo.id, sv),
       avaliacaoVitaisAtual.nivel === 'desvio_ligeiro'
         ? 'Sinais vitais guardados · Reavaliar em 60 minutos.'
         : avaliacaoVitaisAtual.nivel === 'critico'
           ? 'Sinais vitais críticos guardados · Alerta enviado à Coordenação UHD.'
-          : 'Sinais vitais guardados.'
+          : 'Sinais vitais guardados.',
+      critico
+        ? 'Sinais vitais críticos guardados só neste dispositivo. O alerta ainda não chegou à Coordenação UHD: ligue-lhe se for urgente.'
+        : undefined
     );
+    // Campos limpos depois de guardar: um segundo toque não grava a mesma medição outra vez.
+    if (resultado !== 'falhou') {
+      alterarRascunho(episodioAtivo.id, () => ({ pas: '', pad: '', fc: '', spo2: '', temp: '' }));
+    }
   };
 
   return (
@@ -983,6 +991,15 @@ export function ModoTerrenoView({
                   </span>
                 </div>
 
+                <p className="text-xs text-[var(--eds-text-icon-label)]">
+                  Última medição ({rotuloMedicao(episodioAtivo.sinaisVitaisAtuais)}):{' '}
+                  <span className="font-semibold text-[var(--eds-text-icon-default)]">
+                    PA {episodioAtivo.sinaisVitaisAtuais.pas}/{episodioAtivo.sinaisVitaisAtuais.pad} · FC{' '}
+                    {episodioAtivo.sinaisVitaisAtuais.fc} · SpO2 {episodioAtivo.sinaisVitaisAtuais.spo2}% ·{' '}
+                    {episodioAtivo.sinaisVitaisAtuais.temp.toFixed(1)} °C
+                  </span>
+                </p>
+
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                   {[
                     { id: 'sv-pas', label: 'PAS (mmHg)', val: pas, campo: 'pas' },
@@ -1040,7 +1057,7 @@ export function ModoTerrenoView({
                   <EdsButton
                     variant="primary"
                     size="touch"
-                    onClick={handleGravarVitais}
+                    onClick={() => void handleGravarVitais()}
                     disabled={aEnviar || teveAlta || !leituraVitais.valores}
                   >
                     Gravar Sinais Vitais

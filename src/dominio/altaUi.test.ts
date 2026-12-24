@@ -95,7 +95,7 @@ test('foraDoNormal: limiares', () => {
   const casos: [Parameters<typeof foraDoNormal>[0], number[], number[]][] = [
     // campo, normais, fora do normal
     ['pas', [100, 155], [99, 156]],
-    ['pad', [60, 100], [59, 101]],
+    ['pad', [60, 99], [59, 100]],
     ['fc', [55, 105], [54, 106]],
     ['spo2', [94, 100], [93]],
     ['temp', [35.5, 37.7], [35.4, 37.8]],

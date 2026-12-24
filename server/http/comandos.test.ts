@@ -230,10 +230,12 @@ describe('POST /api/comandos/:nome', () => {
   });
 
   it('violação de CHECK do PostgreSQL → 400, nada gravado', async () => {
-    // O zod aceita pas ≥ 0; a base exige 40–300 (sinais_vitais_pas).
+    // Os limites do zod e da base são os mesmos: uma restrição só deste teste faz a base recusar.
+    await s.base.pool.query('alter table sinais_vitais add constraint so_teste check (fc <> 71) not valid');
     const antes = await contar('sinais_vitais');
     const eventosAntes = await contar('eventos_clinicos');
-    const r = await comando(enf, 'registarSinaisVitais', { ...baseTerreno(), episodioId: 'ep-3', vitais: vitais(70, 30) });
+    const r = await comando(enf, 'registarSinaisVitais', { ...baseTerreno(), episodioId: 'ep-3', vitais: vitais(71) });
+    await s.base.pool.query('alter table sinais_vitais drop constraint so_teste');
     assert.equal(r.status, 400);
     assert.deepEqual(await r.json(), { erro: 'restricao_violada' });
     assert.equal(await contar('sinais_vitais'), antes);

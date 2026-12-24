@@ -20,7 +20,7 @@ import type {
   RegistoAvaliacaoUHD,
   SimulacaoWhatIf,
 } from '../types/uhd';
-import { avaliarCandidatoDGS } from '../engine/dgsRules';
+import { avaliarCandidatoDGS, comSinaisDoEpisodio, episodioAtivoDe } from '../engine/dgsRules';
 import { simularImpactoWhatIf } from '../engine/geoRouting';
 import { AvaliacaoUHDForm } from './AvaliacaoUHDForm';
 import { HistoricoAvaliacoesList } from './HistoricoAvaliacoesList';
@@ -106,11 +106,15 @@ export function RadarSUView({
 
   const avaliados = useMemo(
     () =>
-      filaAtivaBase.map((c) => ({
-        candidato: c,
-        decisao: avaliarCandidatoDGS(c, politicaAtiva),
-      })),
-    [filaAtivaBase, politicaAtiva]
+      filaAtivaBase.map((c) => {
+        const episodio = episodioAtivoDe(episodios, c.id);
+        return {
+          candidato: c,
+          sinaisEpisodio: episodio?.sinaisVitaisAtuais,
+          decisao: avaliarCandidatoDGS(comSinaisDoEpisodio(c, episodio), politicaAtiva),
+        };
+      }),
+    [filaAtivaBase, episodios, politicaAtiva]
   );
 
   const filtrados = useMemo(() => {
@@ -574,10 +578,14 @@ export function RadarSUView({
                     <AvaliacaoUHDForm
                       candidato={itemAtivo.candidato}
                       decisaoDGS={itemAtivo.decisao}
+                      sinaisEpisodio={itemAtivo.sinaisEpisodio}
                       perfilAtivo={perfilAtivo}
                       avaliacaoAnterior={avaliacoesDoItemAtivo[0]}
                       criteriosPersonalizados={criteriosChecklistPersonalizados}
-                      vagasDisponiveis={vagasDisponiveis}
+                      vagasDisponiveis={
+                        // A cama do próprio doente não conta: reavaliar não ocupa uma vaga nova.
+                        itemAtivo.sinaisEpisodio ? Math.max(1, vagasDisponiveis) : vagasDisponiveis
+                      }
                       equipaWhatIfNome={
                         whatIfResult?.candidatoId === itemAtivo.candidato.id
                           ? whatIfResult.equipaRecomendadaNome

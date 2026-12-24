@@ -200,6 +200,53 @@ test('submeterAvaliacaoUHD: reavaliação de episódio existente atualiza-o', ()
   });
 });
 
+test('submeterAvaliacaoUHD: a reavaliação conta com os sinais atuais do doente, não com os da urgência', () => {
+  const e = construirEstadoSeed();
+  const ep0 = e.episodios.find((x) => x.estado !== 'alta_concluida')!;
+  const elegivel = e.candidatos.find((x) => avaliarCandidatoDGS(x, e.politicaElegibilidade).semaforo !== 'vermelho')!;
+  const c = { ...elegivel, id: ep0.candidatoOrigemId! };
+  const comSpo2 = (spo2: number): EstadoDominio => ({
+    ...e,
+    candidatos: [c, ...e.candidatos],
+    episodios: e.episodios.map((x) =>
+      x.id === ep0.id ? { ...x, sinaisVitaisAtuais: { pas: 125, pad: 75, fc: 80, spo2, temp: 36.8, registadoEm: '09:00' } } : x,
+    ),
+  });
+  const submeter = (estado: EstadoDominio, role: 'enfermeiro_uhd' | 'medico_uhd', justificacaoExcecaoAdmissao = '') =>
+    submeterAvaliacaoUHD.executar(estado, { candidatoId: c.id, rascunho: { ...rascunhoAdmissao(c), justificacaoExcecaoAdmissao } }, ctxTeste(role)).estado;
+  const invalido = (err: unknown) => err instanceof ErroComando && err.codigo === 'invalido';
+
+  assert.equal(submeter(comSpo2(97), 'enfermeiro_uhd').avaliacoesUHD[0].excecaoAdmissao, undefined);
+  assert.throws(() => submeter(comSpo2(80), 'enfermeiro_uhd', 'Texto suficientemente longo.'), invalido);
+  assert.throws(() => submeter(comSpo2(80), 'medico_uhd'), invalido);
+  const r = submeter(comSpo2(80), 'medico_uhd', 'Mantém-se em casa por decisão da família.');
+  assert.ok(r.avaliacoesUHD[0].excecaoAdmissao);
+  // Os sinais do episódio servem só para avaliar: os da urgência ficam como estavam no candidato.
+  assert.deepEqual(r.candidatos.find((x) => x.id === c.id)!.sinaisVitais, c.sinaisVitais);
+});
+
+test('submeterAvaliacaoUHD: um doente internado não pode ser recusado; com a unidade cheia pode ser reavaliado', () => {
+  const e = construirEstadoSeed();
+  const ep0 = e.episodios.find((x) => x.estado !== 'alta_concluida')!;
+  const elegivel = e.candidatos.find((x) => avaliarCandidatoDGS(x, e.politicaElegibilidade).semaforo !== 'vermelho')!;
+  const c = { ...elegivel, id: ep0.candidatoOrigemId! };
+  const ativo = { ...ep0, estado: 'ativo' as const, sinaisVitaisAtuais: elegivel.sinaisVitais };
+  const cheio: EstadoDominio = {
+    ...e,
+    candidatos: [c, ...e.candidatos],
+    episodios: [ativo, ...Array.from({ length: 9 }, (_, i) => ({ ...ativo, id: `cheio-${i}`, candidatoOrigemId: `outro-${i}` }))],
+  };
+  const submeter = (candidato: CandidatoSU, over: Partial<RascunhoAvaliacaoUHD> = {}) =>
+    submeterAvaliacaoUHD.executar(cheio, { candidatoId: candidato.id, rascunho: { ...rascunhoAdmissao(candidato), ...over } }, ctxTeste('medico_uhd'));
+
+  assert.throws(
+    () => submeter(c, { admissaoUHD: 'nao', motivosIncumprimento: ['criterios_clinicos'] }),
+    (err) => err instanceof ErroComando && err.codigo === 'conflito' && /registe a alta/.test(err.message),
+  );
+  assert.equal(submeter(c).estado.episodios.length, 10);
+  assert.throws(() => submeter(elegivel), (err) => err instanceof ErroComando && /vagas/.test(err.message));
+});
+
 test('submeterAvaliacaoUHD: candidato inexistente -> nao_encontrado; rascunho malformado -> erro zod', () => {
   const e = construirEstadoSeed();
   const c = pendente(e);

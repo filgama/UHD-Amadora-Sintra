@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lerVitais } from './vitaisUi';
+import { lerVitais, rotuloMedicao } from './vitaisUi';
 
 const CAMPOS = { pas: '131', pad: '77', fc: '81', spo2: '97', temp: '36.6' };
 
@@ -14,12 +14,24 @@ test('lerVitais: devolve os valores escritos', () => {
 test('lerVitais: um campo vazio é recusado, não preenchido com um valor normal', () => {
   assert.deepEqual(lerVitais({ ...CAMPOS, spo2: '', temp: ' ' }), {
     valores: null,
-    erro: 'Preencha com um valor válido: SpO2, Temp.',
+    erro: 'Falta medir: SpO2, Temp.',
   });
 });
 
 test('lerVitais: zero e valores fora dos limites do servidor são recusados', () => {
-  assert.equal(lerVitais({ ...CAMPOS, fc: '0' }).erro, 'Preencha com um valor válido: FC.');
-  assert.equal(lerVitais({ ...CAMPOS, spo2: '101' }).erro, 'Preencha com um valor válido: SpO2.');
-  assert.equal(lerVitais({ ...CAMPOS, temp: '366' }).erro, 'Preencha com um valor válido: Temp.');
+  assert.equal(lerVitais({ ...CAMPOS, fc: '0' }).erro, 'Valor não aceite: FC (20 a 300, sem casas decimais).');
+  assert.equal(lerVitais({ ...CAMPOS, spo2: '101' }).erro, 'Valor não aceite: SpO2 (1 a 100, sem casas decimais).');
+  assert.equal(lerVitais({ ...CAMPOS, temp: '366' }).erro, 'Valor não aceite: Temp (25 a 45).');
+});
+
+test('lerVitais: valores muito graves são aceites; os que a base arredondaria não', () => {
+  assert.deepEqual(lerVitais({ pas: '38', pad: '15', fc: '260', spo2: '48', temp: '28.5' }).valores, {
+    pas: 38, pad: 15, fc: 260, spo2: 48, temp: 28.5,
+  });
+  assert.match(lerVitais({ ...CAMPOS, fc: '80.5' }).erro!, /FC/);
+});
+
+test('rotuloMedicao: dia e hora de Lisboa, ou o texto original sem hora própria', () => {
+  assert.equal(rotuloMedicao({ registadoEm: '08:12' }), '08:12');
+  assert.match(rotuloMedicao({ registadoEm: '08:12', medidoEm: '2026-07-11T23:30:00.000Z' }), /12\/07.*00:30/);
 });

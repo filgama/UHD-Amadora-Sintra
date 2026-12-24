@@ -155,6 +155,9 @@ Combinado com o responsável do projeto em 24/12/2026.
 - **Pronto quando:** se percebe onde está o doente sem abrir mais nada.
 
 ### F. Chegada a casa e primeira visita
+- **Suposição de trabalho, por confirmar com a equipa:** o doente vai de ambulância, porque continua internado e à responsabilidade do hospital.
+- Usar o pedido de transporte que a aplicação já tem (pedido, confirmado, a caminho, concluído) e ligá-lo ao percurso. A aplicação só regista: não chama a ambulância.
+- Outro transporte continua possível, para os casos em que não seja assim.
 - Um botão «Chegou a casa», com a hora.
 - Mostrar o tempo desde a admissão até à primeira visita. A norma (ponto 8e) pede-a nas primeiras 24 horas.
 - Começa só por informar, sem alarme.
@@ -197,11 +200,12 @@ Combinado com o responsável do projeto em 24/12/2026.
 | 6 | Que nome dar ao «Radar SU»? | C | «Candidatos» |
 | 7 | Mostrar também os dias que já esteve no hospital? | B, E | Sim, à parte. O «Dia N» continua a contar desde a admissão na UHD, como na ACSS |
 | 8 | As 24 horas contam desde a admissão ou desde a chegada a casa? | F | A norma diz «após a admissão». Confirmar com a equipa |
-| 9 | Quem marca «Chegou a casa»? | F | Qualquer médico ou enfermeiro da UHD |
-| 10 | O que já se regista hoje no SClínico sobre estes doentes? | Todas | Ver com a equipa, para não duplicar |
-| 11 | Quem fala com a EGA, e quando? | J | Decidir na reunião da manhã, nos primeiros dias |
+| 9 | O doente vai sempre de ambulância? | F | Assumir que sim, com possibilidade de escolher outro |
+| 10 | Quem marca «Chegou a casa»? | F | Qualquer médico ou enfermeiro da UHD |
+| 11 | O que já se regista hoje no SClínico sobre estes doentes? | Todas | Ver com a equipa, para não duplicar |
+| 12 | Quem fala com a EGA, e quando? | J | Decidir na reunião da manhã, nos primeiros dias |
 
-As perguntas 1 a 5, 7, 8, 10 e 11 devem ser confirmadas com a equipa clínica e as assistentes sociais.
+As perguntas 1 a 5, 7, 8, 9, 11 e 12 devem ser confirmadas com a equipa clínica e as assistentes sociais.
 
 ## Fontes
 

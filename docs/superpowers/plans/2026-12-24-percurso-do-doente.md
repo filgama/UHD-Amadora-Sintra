@@ -177,7 +177,7 @@ Como é hoje, segundo o responsável do projeto (24/12/2026): a alta da UHD é c
 
 - **A aplicação não repete a nota de alta** nem a envia.
 - A nota estar disponível não quer dizer que alguém a viu. Por isso regista-se o aviso ao centro de saúde, na admissão e na alta: quem avisou, quando e como. A norma pede as duas coisas (pontos 8d e 8f).
-- Se houver algo para o centro de saúde fazer (penso, análises, consulta), escreve-se o quê e até quando.
+- **Avisa-se em todas as altas** (decidido em 24/12/2026). Se houver algo para o centro de saúde fazer (penso, análises, consulta), escreve-se o quê e até quando, e a alta aparece em destaque.
 - Lista curta no dia da alta, com quem fez e quando: visita da alta, nota de alta feita no SClínico e entregue ao doente, centro de saúde avisado, equipamento recolhido.
 - O que ficar por fazer não impede a alta, mas continua à vista até alguém o resolver.
 
@@ -234,7 +234,7 @@ Três caminhos, aceites pelo responsável do projeto em 24/12/2026 e **por confi
 | 12 | O que já se regista hoje no SClínico sobre estes doentes? | Todas | Ver com a equipa, para não duplicar |
 | 13 | Quem fala com a EGA, e quando? | J | Decidir na reunião da manhã, nos primeiros dias |
 | 14 | Um doente estável pode ir direto a uma cama do internamento? Quem a pede, a quem, e em que horário? | I | Sim, se houver cama, pedida pelo médico da UHD |
-| 15 | Avisar o centro de saúde em todas as altas, ou só quando há algo para fazer? E por que meio? | H | Em todas, porque a norma o pede, com destaque quando há algo para fazer |
+| 15 | Por que meio se avisa o centro de saúde: email, telefone ou outro? | H | Ver com a equipa o que os centros de saúde preferem |
 
 As perguntas 1 a 5, 7 a 9 e 11 a 15 devem ser confirmadas com a equipa clínica e as assistentes sociais.
 

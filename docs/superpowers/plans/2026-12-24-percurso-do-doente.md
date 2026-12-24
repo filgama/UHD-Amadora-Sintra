@@ -4,7 +4,7 @@
 
 ## Para quem é
 
-Médicos e enfermeiros do hospital. Não é para o doente nem para o cuidador.
+Médicos e enfermeiros do hospital, e a assistente social para a avaliação social. Não é para o doente nem para o cuidador.
 
 Ao abrir um doente, têm de perceber em poucos segundos: quem é, de onde veio, o que já se passou, onde está agora e o que falta a seguir.
 
@@ -110,6 +110,7 @@ Os números não são iguais em todo o lado. No Garcia de Orta, no primeiro ano,
 | 6. Primeira visita | Dia e hora | Igual | Existe, mas sem destaque |
 | 7. Em casa | Visitas, sinais, notas, idas ao hospital | Igual | Existe e está bem |
 | 8. Alta | Dia, tipo e destino | Igual | Existe |
+| 9. Centro de saúde | Avisado, quando e por quem | Igual | Não existe |
 
 ## As partes, por ordem
 

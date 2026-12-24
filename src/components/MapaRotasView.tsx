@@ -17,6 +17,7 @@ import type {
   EpisodioUHD,
   EquipaTurno,
 } from '../types/uhd';
+import { afastarMarcadores } from '../dominio/marcadoresMapa';
 import {
   calcularRotasAtuais,
   HFF_COORDS,
@@ -151,8 +152,12 @@ export function MapaRotasView({
 
   useEffect(() => {
     const group = layerGroupRef.current;
-    if (!group) return;
+    const map = mapRef.current;
+    if (!group || !map) return;
     group.clearLayers();
+    /** O hospital entra primeiro: é o único que não se afasta. */
+    const marcadores: { m: L.Marker; real: L.LatLng; linha?: L.Polyline }[] = [];
+    const juntar = (m: L.Marker) => marcadores.push({ m: m.addTo(group), real: m.getLatLng() });
 
     if (mostrarIsocronas) {
       [...ISOCRONAS_HFF].reverse().forEach((iso) => {
@@ -174,11 +179,11 @@ export function MapaRotasView({
       iconSize: [32, 32],
       iconAnchor: [16, 16],
     });
-    L.marker([HFF_COORDS.lat, HFF_COORDS.lon], { icon: hffIcon })
-      .bindPopup(
+    juntar(
+      L.marker([HFF_COORDS.lat, HFF_COORDS.lon], { icon: hffIcon }).bindPopup(
         `<strong>Hospital Prof. Doutor Fernando Fonseca</strong><br/>Base Operacional UHD · IC19, Amadora`
       )
-      .addTo(group);
+    );
 
     for (const rota of rotas) {
       if (rota.paragens.length > 0) {
@@ -209,8 +214,8 @@ export function MapaRotasView({
           iconAnchor: [14, 14],
         });
 
-        L.marker([paragem.coords.lat, paragem.coords.lon], { icon: stopIcon })
-          .bindPopup(
+        juntar(
+          L.marker([paragem.coords.lat, paragem.coords.lon], { icon: stopIcon }).bindPopup(
             `<div>
               <strong>#${paragem.ordem} · ${paragem.nomeDoente}</strong><br/>
               <span style="color:var(--eds-text-icon-label)">${rota.equipaNome}</span><br/>
@@ -218,7 +223,7 @@ export function MapaRotasView({
               <span style="font-variant-numeric:tabular-nums;font-size:12px;">ETA ${paragem.etaChegada} · Janela ${paragem.janelaInicio}-${paragem.janelaFim}</span>
             </div>`
           )
-          .addTo(group);
+        );
       }
     }
 
@@ -234,10 +239,10 @@ export function MapaRotasView({
             iconAnchor: [12, 12],
           });
 
-          L.marker([c.moradaInternamento.coords.lat, c.moradaInternamento.coords.lon], {
-            icon: candIcon,
-          })
-            .bindPopup(
+          juntar(
+            L.marker([c.moradaInternamento.coords.lat, c.moradaInternamento.coords.lon], {
+              icon: candIcon,
+            }).bindPopup(
               `<div>
                 <strong>Candidato SU: ${c.nome}</strong><br/>
                 <span>${c.moradaInternamento.texto} (${c.moradaInternamento.freguesia})</span><br/>
@@ -249,9 +254,31 @@ export function MapaRotasView({
                 }</span>
               </div>`
             )
-            .addTo(group);
+          );
         });
     }
+
+    // Quem ficaria tapado afasta-se um pouco, com um traço até à morada certa. Refaz-se a cada zoom.
+    const arrumar = () => {
+      const reais = marcadores.map(({ real }) => map.latLngToLayerPoint(real));
+      afastarMarcadores(reais, 32).forEach((p, i) => {
+        const marcador = marcadores[i];
+        marcador.linha?.remove();
+        marcador.linha = undefined;
+        if (Math.hypot(p.x - reais[i].x, p.y - reais[i].y) < 1) {
+          marcador.m.setLatLng(marcador.real);
+          return;
+        }
+        const desenhado = map.layerPointToLatLng(L.point(p.x, p.y));
+        marcador.m.setLatLng(desenhado);
+        marcador.linha = L.polyline([marcador.real, desenhado], { color: '#1f2022', weight: 2, interactive: false }).addTo(group);
+      });
+    };
+    arrumar();
+    map.on('zoomend', arrumar);
+    return () => {
+      map.off('zoomend', arrumar);
+    };
   }, [rotas, episodios, candidatos, mostrarIsocronas, mostrarCandidatosSU, candidatoAjustePinId]);
 
   return (

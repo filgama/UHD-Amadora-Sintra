@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MESES_PT, NOTA_MONITORIZACAO, NOTA_PRODUCAO, SEM_DADOS } from '../../shared/metricas';
 import type { FormularioMetricas, LinhaIndicador, ResultadoMetricas, SeccaoMetricas } from '../../shared/metricas';
+import { contar } from '../../shared/texto';
 import { ErroApi } from '../api/cliente';
 import { descarregarExcelMetricas, obterMetricas } from '../api/metricas';
 import {
@@ -62,6 +63,9 @@ export function MetricasView({ enviar, perfilId, onSessaoExpirada, sessaoExpirad
   const [erroExcel, setErroExcel] = useState(false);
   const [aExportar, setAExportar] = useState(false);
   const [tentativa, setTentativa] = useState(0);
+  /** No telemóvel só abre a primeira tabela. Guarda-se aqui para não voltar ao início ao mudar de mês. */
+  const [abertas, setAbertas] = useState<Record<string, boolean>>({});
+  const ecraLargo = useMemo(() => window.matchMedia('(min-width: 1024px)').matches, []);
 
   /** Ref: a função muda a cada render da App e não deve provocar novo pedido. */
   const onSessaoExpiradaRef = useRef(onSessaoExpirada);
@@ -230,16 +234,21 @@ export function MetricasView({ enviar, perfilId, onSessaoExpirada, sessaoExpirad
             })}
           </div>
 
-          {dados.seccoes.map((s) => (
-            <TabelaSeccao key={s.chave} seccao={s} />
+          {dados.seccoes.map((s, i) => (
+            <TabelaSeccao
+              key={s.chave}
+              seccao={s}
+              aberta={abertas[s.chave] ?? (ecraLargo || i === 0)}
+              onAbrir={(aberta) => setAbertas((a) => ({ ...a, [s.chave]: aberta }))}
+            />
           ))}
 
           <Satisfacao perfilId={perfilId} enviar={enviar} onRegistada={() => setTentativa((t) => t + 1)} />
 
           {dados.formularios.length > 0 && (
             <details className="eds-card p-5">
-              <summary className="eds-h3 font-bold text-[var(--eds-text-icon-default)] cursor-pointer">
-                Formulários
+              <summary className="eds-recolher flex items-center min-h-[44px] lg:min-h-0 list-none text-[var(--eds-text-icon-default)] cursor-pointer">
+                <h3 className="eds-h3 font-bold">Formulários</h3>
               </summary>
               <div className="mt-4 space-y-6">
                 {dados.formularios.map((f) => (
@@ -318,14 +327,17 @@ const TD = 'px-3 py-2 text-sm text-[var(--eds-text-icon-default)]';
 const TDN = `${TD} text-right font-mono-tabular whitespace-nowrap`;
 const LINHA = 'border-t border-[var(--eds-border-subtle-divider)]';
 
-function TabelaSeccao({ seccao }: { seccao: SeccaoMetricas }) {
+function TabelaSeccao({ seccao, aberta, onAbrir }: { seccao: SeccaoMetricas; aberta: boolean; onAbrir: (aberta: boolean) => void }) {
   const titulo = TITULOS_SECCAO[seccao.chave] ?? seccao.titulo;
   const mostrar = (l: LinhaIndicador, v: number | null) =>
     v === null && seccao.chave === 'norma' ? SEM_DADOS : formatarValor(v, l.unidade);
   return (
-    <section className="eds-card p-5">
-      <h3 className="eds-h3 font-bold text-[var(--eds-text-icon-default)] mb-3">{titulo}</h3>
-      <div className="overflow-x-auto">
+    <details className="eds-card p-5" open={aberta} onToggle={(e) => onAbrir(e.currentTarget.open)}>
+      <summary className="eds-recolher flex items-center gap-2 min-h-[44px] lg:min-h-0 cursor-pointer list-none text-[var(--eds-text-icon-default)]">
+        <h3 className="eds-h3 font-bold">{titulo}</h3>
+        <span className="text-xs whitespace-nowrap text-[var(--eds-text-icon-label)]">{contar(seccao.linhas.length, 'indicador', 'indicadores')}</span>
+      </summary>
+      <div className="overflow-x-auto mt-3">
         <table className="w-full border-collapse" aria-label={titulo}>
           <thead>
             <tr>
@@ -351,7 +363,7 @@ function TabelaSeccao({ seccao }: { seccao: SeccaoMetricas }) {
         <p key={n} className="text-xs text-[var(--eds-text-icon-label)] mt-2">{n}</p>
       ))}
       {seccao.chave === 'producao' && <p className="text-xs text-[var(--eds-text-icon-label)] mt-2">{NOTA_PRODUCAO}</p>}
-    </section>
+    </details>
   );
 }
 

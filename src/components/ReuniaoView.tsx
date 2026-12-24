@@ -85,7 +85,6 @@ export function ReuniaoView(p: ReuniaoViewProps) {
             if (motivo === null) irPara(internados[0]?.id ?? null);
             return motivo;
           }}
-          onFechar={() => undefined}
         >
           {(v, mudar) => (
             <Campo rotulo="Quem está presente">

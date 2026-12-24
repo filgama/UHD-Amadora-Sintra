@@ -19,7 +19,7 @@ import { LABELS_TIPO_TRANSPORTE_UHD } from '../../engine/uhdAssessment';
 import type { EpisodioUHD, PerfilUtilizador, TipoTransporteUHD } from '../../types/uhd';
 import { prefixoRascunhos } from '../useRascunhoGuardado';
 import { EdsBadge, EdsButton } from '../eds/EdsPrimitives';
-import { BotaoEditar, Campo, CAMPO, FormFicha, Linha, QuemEscreveu, Seccao, type EnviarFicha } from './FormFicha';
+import { BotaoEditar, Campo, CAMPO, FormFicha, Linhas, QuemEscreveu, Seccao, type EnviarFicha } from './FormFicha';
 
 export interface PropsSeccao {
   episodio: EpisodioUHD;
@@ -153,22 +153,24 @@ export function AlvoOxigenio(p: PropsSeccao) {
 
 function LerPlano({ plano, episodio }: { plano?: PlanoCuidados; episodio?: EpisodioUHD }) {
   return (
-    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-      <Linha rotulo="Problemas ativos" valor={plano?.problemas} />
-      <Linha rotulo="Objetivos" valor={plano?.objetivos} />
-      <Linha rotulo="Critérios de alta" valor={plano?.criteriosAlta} />
-      <Linha rotulo="Destino previsto" valor={plano?.destinoPrevisto && LABELS_DESTINO_ALTA[plano.destinoPrevisto]} />
-      {episodio && (
-        <Linha
-          rotulo="Alta prevista"
-          valor={
-            episodio.previsaoAltaDias === null
-              ? undefined
-              : `${dataPt(dataPrevista(episodio, new Date())!)} · ${textoPrevisaoAlta(episodio)}`
-          }
-        />
-      )}
-    </dl>
+    <Linhas
+      linhas={[
+        ['Problemas ativos', plano?.problemas],
+        ['Objetivos', plano?.objetivos],
+        ['Critérios de alta', plano?.criteriosAlta],
+        ['Destino previsto', plano?.destinoPrevisto && LABELS_DESTINO_ALTA[plano.destinoPrevisto]],
+        ...(episodio
+          ? ([
+              [
+                'Alta prevista',
+                episodio.previsaoAltaDias === null
+                  ? undefined
+                  : `${dataPt(dataPrevista(episodio, new Date())!)} · ${textoPrevisaoAlta(episodio)}`,
+              ],
+            ] as [string, string | undefined][])
+          : []),
+      ]}
+    />
   );
 }
 
@@ -266,9 +268,14 @@ const LIMITES: Record<EstadoLimites, string> = { por_definir: 'Por definir', sem
 export function LerEscalada({ plano, telefone }: { plano?: PlanoEscalada; telefone: string }) {
   const limites = plano?.limites ?? 'por_definir';
   return (
-    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-      <Linha rotulo="Sinais de alarme" valor={plano?.sinaisAlarme} />
-      <Linha rotulo="O que fazer" valor={plano?.oQueFazer} />
+    <Linhas
+      linhas={[
+        ['Sinais de alarme', plano?.sinaisAlarme],
+        ['O que fazer', plano?.oQueFazer],
+        ['Aceita regressar ao hospital', plano && REGRESSO[plano.aceitaRegresso]],
+        ['O que o doente deseja', plano?.desejos],
+      ]}
+    >
       <div>
         <dt className="text-xs font-semibold text-[var(--eds-text-icon-label)]">Contacto a qualquer hora</dt>
         <dd className="text-sm space-y-1">
@@ -283,8 +290,6 @@ export function LerEscalada({ plano, telefone }: { plano?: PlanoEscalada; telefo
           )}
         </dd>
       </div>
-      <Linha rotulo="Aceita regressar ao hospital" valor={plano && REGRESSO[plano.aceitaRegresso]} />
-      <Linha rotulo="O que o doente deseja" valor={plano?.desejos} />
       <div>
         <dt className="text-xs font-semibold text-[var(--eds-text-icon-label)]">Limites ao tratamento</dt>
         <dd className="text-sm whitespace-pre-wrap break-words">
@@ -302,7 +307,7 @@ export function LerEscalada({ plano, telefone }: { plano?: PlanoEscalada; telefo
           )}
         </dd>
       </div>
-    </dl>
+    </Linhas>
   );
 }
 

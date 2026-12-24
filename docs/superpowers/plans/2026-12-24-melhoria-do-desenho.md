@@ -67,3 +67,10 @@ As cinco etapas estão feitas. Medido a 390 px, com os mesmos dados fictícios:
 - Com o servidor a falhar, o erro continuava à vista ao fim de 12 segundos e os valores escritos mantinham-se.
 
 **Fica por fazer.** O Modo Terreno continua comprido: os atalhos resolvem a navegação, mas encurtar o registo da visita mexe no que é obrigatório e precisa da equipa. Falta experimentar em telemóveis reais e com profissionais. Numa base já em uso, os critérios publicados mantêm os nomes antigos até se publicar uma nova versão.
+
+### Acertos depois das cinco etapas
+
+- **Mapa:** os marcadores que se tapavam afastam-se, com um traço até à morada certa. Só muda o desenho, não a localização guardada.
+- **Métricas:** as tabelas abrem e fecham; no telemóvel só a primeira vem aberta (altura 6187 → cerca de 2570 px).
+- **Ficha:** o que está por definir aparece numa só linha, com os nomes dos campos. Os limites ao tratamento e as alergias mantêm o aviso próprio.
+- **Reunião:** saiu o «Cancelar» antes de começar.

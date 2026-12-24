@@ -19,7 +19,7 @@ import { HistoricoAvaliacoesList } from './HistoricoAvaliacoesList';
 import { HistoricoMonitorizacaoList } from './HistoricoMonitorizacaoList';
 import { HistoricoSinaisVitais } from './HistoricoSinaisVitais';
 import { MonitorizacaoVisitaForm } from './MonitorizacaoVisitaForm';
-import { Linha, Seccao, type EnviarFicha } from './ficha/FormFicha';
+import { Linhas, Seccao, type EnviarFicha } from './ficha/FormFicha';
 import { LinhaDoTempo } from './ficha/LinhaDoTempo';
 import { SeccaoHospital, SeccaoNutricao } from './ficha/SeccaoHospital';
 import {
@@ -100,7 +100,7 @@ export function UltimosSinais({ episodio }: { episodio: EpisodioUHD }) {
     <div className="space-y-1">
     <p className="text-sm">
       <strong className="tabular-nums">
-        PA {s.pas}/{s.pad} · FC {s.fc} · SpO₂ {s.spo2}% · {s.temp.toFixed(1)} °C
+        PA {s.pas}/{s.pad} · FC {s.fc} · SpO₂ {s.spo2}% · {s.temp.toFixed(1).replace('.', ',')} °C
       </strong>{' '}
       <span className="text-xs text-[var(--eds-text-icon-label)]">{rotuloMedicao(s)}</span>
     </p>
@@ -245,17 +245,16 @@ export function FichaDoenteView({
               <SeccaoTransporte {...props} transportes={transportes} telefone={telefone} />
               <SeccaoNutricao {...props} />
               <Seccao titulo="Em casa">
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <Linha
-                    rotulo="Morada"
-                    valor={[e.moradaInternamento.texto, e.moradaInternamento.codigoPostal, e.moradaInternamento.freguesia].filter(Boolean).join(', ')}
-                  />
-                  <Linha rotulo="Cuidador" valor={casa.cuidadorPrincipalResumo ?? (casa.doenteAutonomo ? 'Doente autónomo' : undefined)} />
-                  <Linha rotulo="Outro contacto" valor={casa.cuidadorSecundario} />
-                  <Linha rotulo="Andar e elevador" valor={casa.andarElevador} />
-                  <Linha rotulo="Campainha e código" valor={[casa.campainha, casa.codigoPredio].filter(Boolean).join(' · ')} />
-                  <Linha rotulo="Animais" valor={casa.animais} />
-                </dl>
+                <Linhas
+                  linhas={[
+                    ['Morada', [e.moradaInternamento.texto, e.moradaInternamento.codigoPostal, e.moradaInternamento.freguesia].filter(Boolean).join(', ')],
+                    ['Cuidador', casa.cuidadorPrincipalResumo ?? (casa.doenteAutonomo ? 'Doente autónomo' : undefined)],
+                    ['Outro contacto', casa.cuidadorSecundario],
+                    ['Andar e elevador', casa.andarElevador],
+                    ['Campainha e código', [casa.campainha, casa.codigoPredio].filter(Boolean).join(' · ')],
+                    ['Animais', casa.animais],
+                  ]}
+                />
               </Seccao>
               {!teveAlta && (
                 <div className="flex flex-wrap gap-2 pt-5 border-t border-[var(--eds-border-subtle-divider)]">

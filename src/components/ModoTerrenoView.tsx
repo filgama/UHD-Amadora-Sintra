@@ -1058,7 +1058,7 @@ export function ModoTerrenoView({
                   <span className="font-semibold text-[var(--eds-text-icon-default)]">
                     PA {episodioAtivo.sinaisVitaisAtuais.pas}/{episodioAtivo.sinaisVitaisAtuais.pad} · FC{' '}
                     {episodioAtivo.sinaisVitaisAtuais.fc} · SpO2 {episodioAtivo.sinaisVitaisAtuais.spo2}% ·{' '}
-                    {episodioAtivo.sinaisVitaisAtuais.temp.toFixed(1)} °C
+                    {episodioAtivo.sinaisVitaisAtuais.temp.toFixed(1).replace('.', ',')} °C
                   </span>
                 </p>
 

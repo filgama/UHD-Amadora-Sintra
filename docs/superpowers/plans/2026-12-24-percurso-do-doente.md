@@ -117,18 +117,18 @@ Os números não são iguais em todo o lado. No Garcia de Orta, no primeiro ano,
 
 ## O percurso que queremos ver
 
-| Passo | Urgência | Internamento | Hoje na aplicação |
-|---|---|---|---|
-| 1. Entrada | Hora de chegada à urgência | Serviço e dia em que foi internado | Só a hora da urgência, sem o dia |
-| 2. Proposta para a UHD | Quem propôs e quando | Igual | Não existe |
-| 3. Avaliações | Médica, de enfermagem e social | Igual | Um só formulário, sem parte da assistente social |
-| 3a. Decisão da equipa | Aceite ou não, e porquê | Igual | Existe, mas o histórico não mostra o resultado |
-| 4. Admissão | Dia da admissão | Igual | Existe |
-| 5. Chegada a casa | Dia e hora | Igual | Só a data prevista |
-| 6. Primeira visita | Dia e hora | Igual | Existe, mas sem destaque |
-| 7. Em casa | Visitas, sinais, notas, idas ao hospital | Igual | Existe e está bem |
-| 8. Alta | Dia, tipo e destino | Igual | Existe |
-| 9. Centro de saúde | Avisado, quando e por quem | Igual | Não existe |
+São **oito passos, sempre os mesmos**, com o mesmo nome, a mesma ordem e o mesmo desenho nos candidatos, na ficha e na folha impressa (pedido em 24/12/2026).
+
+| Passo | O que mostra | Hoje na aplicação |
+|---|---|---|
+| 1. Urgência, ou o nome do serviço | Hora de chegada à urgência, ou o dia em que foi internado | Só a hora da urgência, sem o dia |
+| 2. Pedido | Quem pediu, como e quando | Não existe |
+| 3. Avaliações | Médica, de enfermagem e social | Um só formulário, sem parte da assistente social |
+| 4. Decisão | Admitido ou não, porquê e quando. O dia da decisão é o da admissão | Existe, mas o histórico não mostra o resultado |
+| 5. Em casa | Dia e hora da chegada, e o telefonema | Só a data prevista |
+| 6. 1.ª visita | Dia, hora e quem foi | Existe, mas sem destaque |
+| 7. Dia a dia | Visitas, sinais, notas, chamadas e idas ao hospital | Existe, menos as chamadas |
+| 8. Alta | O que falta, dia, tipo, destino e aviso ao centro de saúde | Existe, menos o aviso |
 
 ## As partes, por ordem
 
@@ -172,9 +172,13 @@ Combinado com o responsável do projeto em 24/12/2026.
 - **Pronto quando:** se vê, para cada doente proposto, o que falta, por quem e há quanto tempo.
 
 ### E. O percurso à vista
-- Uma faixa no topo da ficha, com o que já aconteceu, onde está agora e o que falta:
-  - `Urgência 22/12 → Avaliado → Admitido 23/12 → Em casa (por confirmar) → 1.ª visita → Alta`
-  - `Medicina 18/12 → Avaliado → Admitido 23/12 → Em casa 23/12 → 1.ª visita → Alta`
+- Uma faixa horizontal com os oito passos, no topo do candidato, da ficha e da folha impressa. Debaixo de cada passo, o dia e a hora:
+  - `Urgência → Pedido → Avaliações → Decisão → Em casa → 1.ª visita → Dia a dia → Alta`
+- Bola cheia: feito. Bola vazia verde: onde está agora. Bola vazia cinzenta: por fazer.
+- **O resto da ficha e da folha segue os mesmos passos**, com as mesmas palavras e a mesma bola ao lado do título. Quem vê um passo na faixa encontra-o logo em baixo.
+- Uma ida à urgência não é um passo: aparece dentro do «Dia a dia», porque o internamento continua.
+- Se a decisão for não admitir, o percurso acaba aí e os passos seguintes dizem «não se aplica».
+- No telemóvel, os oito passos ficam em duas linhas de quatro.
 - Um passo sem registo diz «por confirmar». Nunca aparece como feito.
 - **Pronto quando:** se percebe onde está o doente sem abrir mais nada.
 
@@ -211,9 +215,9 @@ Um botão «Imprimir / PDF» na ficha abre a impressão do browser, que também 
 | Rodapé com quem imprimiu, quando, e «Página 1 de 2» | Em todas as páginas, com o nome e o processo do doente em cima, para uma folha solta não se perder |
 
 - **Leitura em três níveis**, pedida em 24/12/2026 porque a primeira versão estava amontoada: o nome do doente em grande; os títulos das secções; e em cada dado a pergunta pequena, a resposta a negrito e o pormenor a cinzento.
-- Espaço em vez de linhas: só um traço entre secções. A decisão da equipa é a única caixa com fundo.
+- Espaço em vez de linhas: só um traço entre secções. A decisão é a única caixa com fundo.
 - O que falta tem uma moldura tracejada, para se ver também a preto e branco.
-- **Ordem da folha:** identificação e alergias, faixa do percurso, de onde veio, avaliações e decisão, ida para casa, durante o internamento, plano se piorar, preparar a alta, alta.
+- **Ordem da folha:** identificação e alergias, faixa, os oito passos pela ordem da faixa, e no fim o plano se piorar, que não é um passo.
 - Só tem o que está na ficha e diz «não substitui o processo clínico».
 - Só imprime quem pode ver a ficha. O servidor regista quem pediu e quando, antes de abrir a impressão. Se não conseguir registar, não imprime e diz porquê.
 - Sem rede não se imprime, para não sair uma folha desatualizada.

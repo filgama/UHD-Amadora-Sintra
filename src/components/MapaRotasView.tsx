@@ -22,6 +22,7 @@ import {
   ISOCRONAS_HFF,
   TEAM_COLORS,
 } from '../engine/geoRouting';
+import { semVisitaHoje } from '../engine/rota';
 import { EdsBadge, EdsButton, EdsSystemNotification } from './eds/EdsPrimitives';
 
 interface MapaRotasViewProps {
@@ -263,6 +264,18 @@ export function MapaRotasView({
             {candidatoEmAjuste.moradaInternamento.freguesia} — clique no edifício exato para
             confirmar a morada.
           </span>
+        </EdsSystemNotification>
+      )}
+
+      {episodios.some(semVisitaHoje) && (
+        <EdsSystemNotification severity="info" title="Sem visita hoje, por decisão da reunião">
+          <ul className="text-xs">
+            {episodios.filter(semVisitaHoje).map((e) => (
+              <li key={e.id}>
+                {e.nome}: {e.decisaoHoje!.motivo} ({e.decisaoHoje!.autorNome})
+              </li>
+            ))}
+          </ul>
         </EdsSystemNotification>
       )}
 

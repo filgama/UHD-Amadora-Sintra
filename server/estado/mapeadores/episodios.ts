@@ -15,6 +15,7 @@ import {
 import type { EpisodioUHD, NotaEvolucao, PrescricaoAtiva, TipoProcedimento, VisitaTardia } from '../../../src/types/uhd';
 import { dataLisboa, diasEntre, somarDias } from '../datas';
 import { ConflitoVersaoError, type ContextoGravacao } from '../erros';
+import { carregarFichas, gravarFicha } from './ficha';
 import { garantirDoente, idadeEm } from './doentes';
 import { apagarMorada, atualizarMorada, inserirMorada, moradaDeLinha } from './moradas';
 import { inserirSinais, sinaisDiferem, ultimosSinaisEpisodios } from './sinaisVitais';
@@ -25,6 +26,7 @@ const hhmm = (t: string) => t.slice(0, 5);
 function linhaEpisodio(e: EpisodioUHD) {
   return {
     candidatoOrigemId: e.candidatoOrigemId ?? null,
+    previsaoAltaConfirmada: e.previsaoAltaConfirmada ?? false,
     equipaId: e.equipaId,
     diagnostico: e.diagnostico,
     estado: e.estado,
@@ -161,6 +163,7 @@ export async function carregarEpisodios(tx: Tx, agora: Date): Promise<EpisodioUH
     .where(and(inArray(visitas.episodioId, ids), lte(visitas.data, hoje)))
     .orderBy(visitas.episodioId, desc(visitas.data), desc(visitas.numero));
   const sinais = await ultimosSinaisEpisodios(tx, ids);
+  const fichasDoente = await carregarFichas(tx, linhas.map((l) => ({ id: l.e.id, doenteId: l.e.doenteId })), agora);
   return linhas.map(({ e, d, m }) => {
     const ficha = fichas.find((f) => f.episodioId === e.id);
     const presc = prescs.find((p) => p.episodioId === e.id);
@@ -180,6 +183,7 @@ export async function carregarEpisodios(tx: Tx, agora: Date): Promise<EpisodioUH
       diagnostico: e.diagnostico,
       diaInternamento: diasEntre(e.dataAdmissao, hoje) + 1,
       previsaoAltaDias,
+      ...(e.previsaoAltaConfirmada && { previsaoAltaConfirmada: true }),
       altaHoje: previsaoAltaDias === 0,
       estado: e.estado,
       riscoPrioridade: e.riscoPrioridade as EpisodioUHD['riscoPrioridade'],
@@ -226,6 +230,7 @@ export async function carregarEpisodios(tx: Tx, agora: Date): Promise<EpisodioUH
       ...(e.alertaSuDetalhe !== null && { alertaSuDetalhe: e.alertaSuDetalhe }),
       ...(alta && { alta }),
       notasEvolucao: notas.filter((n) => n.episodioId === e.id).map(notaDeLinha),
+      ...fichasDoente.get(e.id),
       ...(e.candidatoOrigemId !== null && { candidatoOrigemId: e.candidatoOrigemId }),
       ...(e.dataTransferenciaPrevista !== null && { dataTransferenciaPrevista: e.dataTransferenciaPrevista }),
       ...(e.tipoTransporteAdmissao !== null && { tipoTransporteAdmissao: e.tipoTransporteAdmissao }),
@@ -375,6 +380,7 @@ export async function gravarEpisodio(
     await sincronizarNotas(tx, [], depois.notasEvolucao, depois.id, ctx.agora);
     await gravarVisitaDeHoje(tx, depois, ctx.agora);
     await inserirSinais(tx, doenteId, { episodioId: depois.id }, depois.sinaisVitaisAtuais, ctx.agora);
+    await gravarFicha(tx, undefined, depois, depois.id, doenteId);
     return;
   }
   if (antes.versao === undefined) {
@@ -418,6 +424,7 @@ export async function gravarEpisodio(
   if (sinaisDiferem(antes.sinaisVitaisAtuais, depois.sinaisVitaisAtuais)) {
     await inserirSinais(tx, doenteId, { episodioId: antes.id }, depois.sinaisVitaisAtuais, ctx.agora);
   }
+  await gravarFicha(tx, antes, depois, antes.id, doenteId);
   for (const v of depois.visitasTardias ?? []) {
     await gravarVisitaTardia(tx, { ...depois, id: antes.id }, v);
   }

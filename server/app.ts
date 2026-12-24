@@ -7,6 +7,7 @@ import type { Config } from './config';
 import type { Db } from './db/cliente';
 import { rotasComandos } from './http/comandos';
 import { rotasEstado } from './http/estado';
+import { rotasFicha } from './http/ficha';
 import { rotasMetricas } from './http/metricas';
 import { rotasSessao } from './http/sessao';
 import { rotasSinaisVitais } from './http/sinaisVitais';
@@ -43,6 +44,7 @@ export function criarApp({ db, pool, config, agora = () => new Date(), registo =
   api.use(rotasComandos(db, agora, config.modoDemo, registo));
   api.use(rotasMetricas(db, agora));
   api.use(rotasSinaisVitais(db));
+  api.use(rotasFicha(db));
   api.use((_req, res) => {
     res.status(404).json({ erro: 'nao_encontrado' });
   });

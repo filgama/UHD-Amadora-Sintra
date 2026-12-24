@@ -6,6 +6,7 @@ import {
 } from '../../../shared/estado';
 import { chaveItemMala, gerarMalaEquipa, proximoEstadoEquipamento } from '../../engine/clinicalOps';
 import { otimizarRotasVRP } from '../../engine/geoRouting';
+import { naRota } from '../../engine/rota';
 import { horaParaMinutos } from '../../engine/geoRouting';
 import type { EpisodioUHD, EquipaTurno } from '../../types/uhd';
 import { permitirClinico } from './permissoes';
@@ -32,7 +33,7 @@ function episodioDe(estado: EstadoDominio, id: string): EpisodioUHD {
 /** Doentes da equipa ainda por visitar hoje. */
 export function porVisitar(episodios: EpisodioUHD[], equipaId: string): EpisodioUHD[] {
   return episodios.filter(
-    (e) => e.equipaId === equipaId && e.estado !== 'alta_concluida' && e.estado !== 'alerta_su' && !e.visitaConcluidaHoje,
+    (e) => e.equipaId === equipaId && naRota(e) && !e.visitaConcluidaHoje,
   );
 }
 
@@ -109,7 +110,7 @@ export const reordenarParagem: DefinicaoComando<{ episodioId: string; direcao: '
   executar(estado, { episodioId, direcao }) {
     const alvo = episodioDe(estado, episodioId);
     const mesmaEquipa = estado.episodios
-      .filter((e) => e.equipaId === alvo.equipaId && e.estado !== 'alta_concluida' && e.estado !== 'alerta_su')
+      .filter((e) => e.equipaId === alvo.equipaId && naRota(e))
       .sort((a, b) => a.ordemNaRota - b.ordemNaRota);
     const idx = mesmaEquipa.findIndex((e) => e.id === episodioId);
     if (idx < 0) throw new ErroComando('invalido', 'A paragem já não faz parte da rota ativa.');

@@ -15,6 +15,7 @@ import {
   Server,
   SlidersHorizontal,
   Smartphone,
+  UsersRound,
   X,
 } from 'lucide-react';
 import type {
@@ -73,6 +74,8 @@ import {
 import { LoginADView } from './components/LoginADView';
 import { RadarSUView } from './components/RadarSUView';
 import { CamasCapacidadeView } from './components/CamasCapacidadeView';
+import { novoId } from './dominio/id';
+import { ReuniaoView } from './components/ReuniaoView';
 import { MapaRotasView } from './components/MapaRotasView';
 import { MalaLogisticaView } from './components/MalaLogisticaView';
 import { ModoTerrenoView } from './components/ModoTerrenoView';
@@ -104,6 +107,7 @@ function loadInitialTheme(): EdsThemeMode {
 type ActiveTab =
   | 'radar'
   | 'camas'
+  | 'reuniao'
   | 'mapa'
   | 'mala'
   | 'terreno'
@@ -566,6 +570,7 @@ function AreaAutenticada({
   /** Sempre a versão atual, para os temporizadores (o modo sem rede muda). */
   const reenviarFilaRef = useRef<() => Promise<void>>(async () => undefined);
   /** Reenvio em curso (um só de cada vez; quem chega a meio recebe a mesma promessa). */
+  const notaPorEnviarRef = useRef<{ chave: string; id: string; entrada: object } | null>(null);
   const reenvioRef = useRef<Promise<void> | null>(null);
 
   /**
@@ -636,6 +641,7 @@ function AreaAutenticada({
       if (sessaoDispositivo.porSincronizar()) await sincronizarSessao();
       const resultado = await executarComando<D>(pedido.nome, pedido.entrada, pedido.idComando);
       idsPorConfirmar.libertar(pedido.idComando);
+      setServidorInacessivel(false);
       aplicarEstadoServidor(resultado.estado);
       if (resultado.mensagem) showToast(resultado.mensagem);
       // Se o servidor já a tinha gravado, responde sem mensagem.
@@ -1154,6 +1160,18 @@ function AreaAutenticada({
     return filaOffline.itens(sessaoAD.perfil.id).some((p) => p.idComando === pedido.idComando) ? 'em_fila' : 'falhou';
   };
 
+  /** `null` se ficou gravada ou na fila deste dispositivo. */
+  const handleEscreverNota = async (ep: EpisodioUHD, texto: string): Promise<string | null> => {
+    // A mesma nota, reenviada depois de uma falha, leva o mesmo identificador: não fica em duplicado.
+    const chave = `${ep.id}|${texto}`;
+    const envio = notaPorEnviarRef.current?.chave === chave ? notaPorEnviarRef.current : { chave, id: novoId(), entrada: contextoTerreno(ep) };
+    notaPorEnviarRef.current = envio;
+    const r = await comandoTerreno('escreverNota', { ...envio.entrada, episodioId: ep.id, texto }, envio.id);
+    if (r === 'falhou') return 'A nota não foi gravada. Veja o aviso e tente de novo.';
+    notaPorEnviarRef.current = null;
+    return null;
+  };
+
   const handleRegistarCheckIn = async (
     episodioId: string,
     modo: 'gps_geofence' | 'manual_override',
@@ -1367,6 +1385,7 @@ function AreaAutenticada({
           ? conflitosAbertosCount + pedidosNaoProgramadosPendentesCount
           : undefined,
     },
+    { id: 'reuniao', label: 'Reunião da manhã', shortLabel: 'Reunião', icon: UsersRound },
     { id: 'mapa', label: 'Mapa & Rotas', shortLabel: 'Mapa', icon: MapIcon },
     { id: 'mala', label: 'Mala & Logística', shortLabel: 'Mala', icon: BriefcaseMedical },
     {
@@ -1879,10 +1898,32 @@ function AreaAutenticada({
               onRegistarMonitorizacaoVisita={handleRegistarMonitorizacaoVisita}
               onAgendarVisitaNaoProgramada={handleAgendarVisitaNaoProgramada}
               onResolverPedidoNaoProgramado={handleResolverPedidoNaoProgramado}
+              tarefas={state.tarefas}
+              transportes={state.transportes}
+              telefoneCoordenacao={state.configuracaoIT.telefoneCoordenacao}
+              onEnviarFicha={comandoComRecusa}
+              onEscreverNota={handleEscreverNota}
               onAbrirModoTerreno={(epId) => {
                 setEpisodioFocoTerrenoId(epId);
                 setActiveTab('terreno');
               }}
+            />
+          )}
+
+          {activeTab === 'reuniao' && (
+            <ReuniaoView
+              perfil={perfilAtivo}
+              episodios={state.episodios}
+              equipas={state.equipas}
+              reunioes={state.reunioes}
+              tarefas={state.tarefas}
+              transportes={state.transportes}
+              candidatosPendentes={state.candidatos.filter((c) => c.estadoTriagem === 'pendente').length}
+              capacidade={CAPACIDADE_MAX_CAMAS}
+              telefone={state.configuracaoIT.telefoneCoordenacao}
+              sessaoExpirada={sessaoExpirada || isSessaoBloqueada}
+              onSessaoExpirada={marcarSessaoExpirada}
+              enviar={comandoComRecusa}
             />
           )}
 
@@ -1962,6 +2003,7 @@ function AreaAutenticada({
               onRegistarAdministracao={handleRegistarAdministracao}
               onRegistarColheitaSangue={handleRegistarColheitaSangue}
               onRegistarAtrasoCascata={handleRegistarAtrasoCascata}
+              onEscreverNota={handleEscreverNota}
               onRegistarMonitorizacaoVisita={handleRegistarMonitorizacaoVisita}
               onRegistarCheckOut={handleRegistarCheckOut}
             />

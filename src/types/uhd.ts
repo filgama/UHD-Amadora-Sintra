@@ -1,4 +1,5 @@
 import type { RegistoAlta } from '../../shared/alta';
+import type { AlergiasDoente, DecisaoReuniao, PlanoCuidados, PlanoEscalada } from '../../shared/ficha';
 
 export type SemaforoDGS = 'verde' | 'amarelo' | 'vermelho';
 
@@ -340,6 +341,8 @@ export interface EpisodioUHD {
   diaInternamento: number;
   /** `null`: ninguém definiu ainda a data (por confirmar). */
   previsaoAltaDias: number | null;
+  /** Alguém reviu a data. Sem isto é uma suposição antiga da aplicação e mostra-se «por confirmar». */
+  previsaoAltaConfirmada?: boolean;
   altaHoje: boolean;
   estado: EstadoEpisodio;
   riscoPrioridade: 1 | 2 | 3 | 4; // 1 = mais urgente
@@ -378,6 +381,14 @@ export interface EpisodioUHD {
   /** Registo do fim do internamento; ausente nas altas anteriores a este registo. */
   alta?: RegistoAlta;
   notasEvolucao: NotaEvolucao[];
+  /** Ausente = por confirmar. */
+  alergias?: AlergiasDoente;
+  /** Ausente = por definir. */
+  planoCuidados?: PlanoCuidados;
+  /** Plano se piorar. Ausente = por definir, o que não é o mesmo que «sem limites». */
+  planoEscalada?: PlanoEscalada;
+  /** Última decisão da reunião de hoje. Ausente = sem decisão: o doente fica na rota. */
+  decisaoHoje?: DecisaoReuniao;
   candidatoOrigemId?: string;
   dataTransferenciaPrevista?: string;
   tipoTransporteAdmissao?: TipoTransporteUHD;

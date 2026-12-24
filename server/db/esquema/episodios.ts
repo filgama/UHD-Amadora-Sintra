@@ -57,6 +57,8 @@ export const episodiosUhd = pgTable(
     diagnostico: text('diagnostico').notNull(),
     dataAdmissao: date('data_admissao').notNull(),
     dataAltaPrevista: date('data_alta_prevista'),
+    /** Falso nas datas que a aplicação supunha na admissão e ninguém reviu. */
+    previsaoAltaConfirmada: boolean('previsao_alta_confirmada').notNull().default(false),
     /**
      * Dia (Lisboa) do fim do internamento: o indicado no registo da alta, ou, sem registo, o dia em que o estado
      * passou a `alta_concluida`. Nulo noutros estados.

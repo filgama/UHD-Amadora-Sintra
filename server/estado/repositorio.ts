@@ -25,6 +25,14 @@ import {
 } from './mapeadores/logistica';
 import { carregarMonitorizacoes, carregarPedidosNaoProgramados, gravarMonitorizacao, gravarPedidoNaoProgramado } from './mapeadores/monitorizacoes';
 import { carregarAuditoriaPolitica, carregarPolitica, gravarEntradaAuditoriaPolitica, gravarPolitica } from './mapeadores/politica';
+import {
+  carregarReunioes,
+  carregarTarefas,
+  carregarTransportes,
+  gravarReuniao,
+  gravarTarefa,
+  gravarTransporte,
+} from './mapeadores/ficha';
 import { gravarUtilizadores } from './mapeadores/utilizadores';
 import { estadoSeedDemo, PERFIS_PILOTO } from './seed';
 import { seedHistoricoMetricas } from './seedHistorico';
@@ -43,6 +51,9 @@ export function estadoVazio(): EstadoDominio {
     monitorizacoes: [],
     avaliacoesUHD: [],
     pedidosNaoProgramados: [],
+    reunioes: [],
+    tarefas: [],
+    transportes: [],
     malaCheckedIds: {},
     kmPoupadosHoje: 0,
     politicaElegibilidade: POLITICA_DGS_BASE,
@@ -90,6 +101,9 @@ export async function carregarEstado(tx: Tx, agora: Date): Promise<EstadoDominio
     monitorizacoes: await carregarMonitorizacoes(tx, agora),
     avaliacoesUHD: await carregarAvaliacoes(tx, agora),
     pedidosNaoProgramados: await carregarPedidosNaoProgramados(tx, agora),
+    reunioes: await carregarReunioes(tx),
+    tarefas: await carregarTarefas(tx, agora),
+    transportes: await carregarTransportes(tx, agora),
     malaCheckedIds: await carregarMala(tx, agora),
     kmPoupadosHoje: await carregarKmPoupados(tx, agora),
     politicaElegibilidade: politica ?? POLITICA_DGS_BASE,
@@ -110,13 +124,16 @@ const agregado = <K extends keyof EstadoDominio>(a: Agregado<K>) => a;
 
 /**
  * Ordem de inserção (respeita as FK): doentes (dentro dos mapeadores de candidatos/episódios) → equipas →
- * candidatos → episódios → avaliações/recusas → monitorizações → pedidos → amostras/equipamentos → eventos →
+ * candidatos → reuniões → episódios (com as decisões) → tarefas e transportes → avaliações/recusas → monitorizações → pedidos → amostras/equipamentos → eventos →
  * conflitos. Os apagamentos fazem-se primeiro e pela ordem inversa.
  */
 const AGREGADOS = [
   agregado({ chave: 'equipas', id: (x) => x.id, gravar: gravarEquipa }),
   agregado({ chave: 'candidatos', id: (x) => x.id, gravar: gravarCandidato }),
+  agregado({ chave: 'reunioes', id: (x) => x.id, gravar: gravarReuniao }),
   agregado({ chave: 'episodios', id: (x) => x.id, gravar: gravarEpisodio }),
+  agregado({ chave: 'tarefas', id: (x) => x.id, gravar: gravarTarefa }),
+  agregado({ chave: 'transportes', id: (x) => x.id, gravar: gravarTransporte }),
   agregado({ chave: 'avaliacoesUHD', id: (x) => x.id, gravar: gravarAvaliacao }),
   agregado({ chave: 'recusas', id: (x) => x.id, gravar: gravarRecusa }),
   agregado({ chave: 'monitorizacoes', id: (x) => x.id, gravar: gravarMonitorizacao }),
@@ -270,7 +287,7 @@ export async function reporEstadoDemo(tx: Tx, agora: Date): Promise<void> {
     truncate table doentes, equipas, candidatos_su, episodios_uhd, avaliacoes_uhd, registos_recusa,
       monitorizacoes_visita, pedidos_visita_nao_programada, amostras_biologicas, equipamentos,
       eventos_clinicos, conflitos_sync, politicas_elegibilidade, auditoria_politica, configuracao_it,
-      mala_verificacoes, indicadores_diarios, mensagens_hl7, moradas_internamento, sinais_vitais
+      mala_verificacoes, indicadores_diarios, mensagens_hl7, moradas_internamento, sinais_vitais, reunioes, tarefas
     cascade`);
   await carregarSeed(tx, agora);
 }

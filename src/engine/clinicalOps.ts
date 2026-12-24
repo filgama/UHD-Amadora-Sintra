@@ -1,3 +1,4 @@
+import { naRota } from './rota';
 import type {
   AmostraBiologica,
   CandidatoSU,
@@ -66,10 +67,7 @@ export function gerarMalaEquipa(
   const mapa = new Map<string, ItemMala>();
 
   const atribuidos = episodios.filter(
-    (e) =>
-      e.equipaId === equipaId &&
-      e.estado !== 'alta_concluida' &&
-      e.estado !== 'alerta_su'
+    (e) => e.equipaId === equipaId && naRota(e)
   );
 
   for (const ep of atribuidos) {

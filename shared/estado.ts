@@ -16,6 +16,7 @@ import type {
   RegistoMonitorizacaoVisita,
   RegistoRecusa,
 } from '../src/types/uhd';
+import type { PedidoTransporte, Reuniao, Tarefa } from './ficha';
 
 export interface EstadoDominio {
   candidatos: CandidatoSU[];
@@ -29,6 +30,10 @@ export interface EstadoDominio {
   monitorizacoes: RegistoMonitorizacaoVisita[];
   avaliacoesUHD: RegistoAvaliacaoUHD[];
   pedidosNaoProgramados: PedidoVisitaNaoProgramada[];
+  /** Da mais recente para a mais antiga. */
+  reunioes: Reuniao[];
+  tarefas: Tarefa[];
+  transportes: PedidoTransporte[];
   malaCheckedIds: Record<string, boolean>;
   kmPoupadosHoje: number;
   politicaElegibilidade: PoliticaElegibilidade;

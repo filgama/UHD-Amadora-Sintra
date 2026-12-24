@@ -15,6 +15,7 @@ import {
   ExternalLink,
   FlaskConical,
   Home,
+  Phone,
   KeyRound,
   MapPin,
   Navigation,
@@ -57,6 +58,8 @@ import { vitaisAConfirmar } from '../../shared/limitesVitais';
 import { lerVitais, rotuloMedicao } from '../dominio/vitaisUi';
 import { MonitorizacaoVisitaForm } from './MonitorizacaoVisitaForm';
 import { HistoricoMonitorizacaoList } from './HistoricoMonitorizacaoList';
+import { semPlanoSePiorar } from '../dominio/fichaUi';
+import { AvisoAlergias, LerEscalada, SeccaoNotas } from './ficha/SeccoesFicha';
 import {
   EdsBadge,
   EdsButton,
@@ -118,6 +121,7 @@ interface ModoTerrenoViewProps {
     refrigerada: boolean
   ) => Promise<ResultadoEnvio>;
   onRegistarAtrasoCascata: (episodioId: string, minutos: 15 | 30 | 60) => Promise<ResultadoEnvio>;
+  onEscreverNota: (ep: EpisodioUHD, texto: string) => Promise<string | null>;
   onRegistarMonitorizacaoVisita: (registo: RegistoMonitorizacaoVisita) => Promise<ResultadoEnvio>;
   onRegistarCheckOut: (
     episodioId: string,
@@ -186,6 +190,7 @@ export function ModoTerrenoView({
   onRegistarAdministracao,
   onRegistarColheitaSangue,
   onRegistarAtrasoCascata,
+  onEscreverNota,
   onRegistarMonitorizacaoVisita,
   onRegistarCheckOut,
 }: ModoTerrenoViewProps) {
@@ -835,6 +840,35 @@ export function ModoTerrenoView({
                   ) : undefined
                 }
               />
+
+              <div className="eds-card p-5 space-y-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <AvisoAlergias episodio={episodioAtivo} />
+                  <a
+                    href="tel:112"
+                    className="inline-flex items-center gap-1.5 min-h-[44px] px-3 text-sm font-bold underline text-[var(--eds-text-icon-red)]"
+                  >
+                    <Phone className="w-4 h-4" aria-hidden="true" />
+                    Emergência: 112
+                  </a>
+                </div>
+                <details>
+                  <summary className="cursor-pointer min-h-[44px] flex items-center text-sm font-bold text-[var(--eds-text-icon-default)]">
+                    Se piorar: o que está combinado
+                    {semPlanoSePiorar(episodioAtivo) && ' (por definir)'}
+                  </summary>
+                  <div className="pt-3">
+                    <LerEscalada plano={episodioAtivo.planoEscalada} telefone={configuracaoIT.telefoneCoordenacao} />
+                  </div>
+                </details>
+                <SeccaoNotas
+                  key={episodioAtivo.id}
+                  episodio={episodioAtivo}
+                  perfil={perfilAtivo}
+                  soLeitura={teveAlta}
+                  onEscreverNota={(texto) => onEscreverNota(episodioAtivo, texto)}
+                />
+              </div>
 
               {/* Home Access Card */}
               <div className="eds-card p-5 space-y-4">

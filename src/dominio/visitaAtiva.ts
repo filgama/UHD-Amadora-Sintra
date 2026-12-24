@@ -2,12 +2,13 @@
  * Que doente mostra o Modo Terreno. O estado é atualizado a cada 20 s: o doente no ecrã só muda quando o
  * utilizador escolhe outro, para o que escreveu não passar de um doente para outro.
  */
+import { naRota } from '../engine/rota';
 import type { EpisodioUHD } from '../types/uhd';
 
 /** Paragens da rota de uma equipa, por ordem. */
 export function visitasDaEquipa(episodios: EpisodioUHD[], equipaId: string): EpisodioUHD[] {
   return episodios
-    .filter((e) => e.equipaId === equipaId && e.estado !== 'alta_concluida' && e.estado !== 'alerta_su')
+    .filter((e) => e.equipaId === equipaId && naRota(e))
     .sort((a, b) => a.ordemNaRota - b.ordemNaRota);
 }
 

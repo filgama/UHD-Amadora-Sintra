@@ -1,3 +1,4 @@
+import { naRota } from './rota';
 import type {
   CandidatoSU,
   Coordenadas,
@@ -196,9 +197,7 @@ export function calcularRotasAtuais(
   episodios: EpisodioUHD[],
   fatorTransito = 1.0
 ): RotaEquipaCalculada[] {
-  const ativos = episodios.filter(
-    (e) => e.estado !== 'alta_concluida' && e.estado !== 'alerta_su'
-  );
+  const ativos = episodios.filter(naRota);
 
   return equipas
     .filter((eq) => eq.ativa)
@@ -315,16 +314,14 @@ export function otimizarRotasVRP(
     };
   }
 
-  const naRota = episodios.filter(
-    (e) => e.estado !== 'alta_concluida' && e.estado !== 'alerta_su'
-  );
+  const doentesNaRota = episodios.filter(naRota);
   // Visitas feitas ou em curso não mudam de equipa nem de ordem: só se planeia o que falta.
   const fixa = (e: EpisodioUHD) => e.visitaConcluidaHoje || Boolean(e.checkInAt);
-  const ativos = naRota.filter((e) => !fixa(e));
+  const ativos = doentesNaRota.filter((e) => !fixa(e));
 
   // Track team cursor state during greedy time-window + nearest insertion
   const estadoEquipas = equipasAtivas.map((eq) => {
-    const fixas = naRota
+    const fixas = doentesNaRota
       .filter((e) => e.equipaId === eq.id && fixa(e))
       .sort((a, b) => a.ordemNaRota - b.ordemNaRota);
     const saida = horaParaMinutos(eq.horaSaida);

@@ -23,6 +23,7 @@ import { dataLisboa } from '../../../shared/datas';
 import { permitirClinico } from './permissoes';
 import { diaHora, horaHHMM } from './tempo';
 import { novoId } from '../id';
+import { comVisitaDeNovo } from '../decisaoReuniao';
 import { criarNota } from '../notas';
 
 /** Fator de trânsito por omissão (o mesmo valor inicial do App). */
@@ -80,7 +81,7 @@ const comVisitaTardia = (e: EpisodioUHD, visita: VisitaTardia): EpisodioUHD => (
 const mensagemTardia = (o_que: string, ep: EpisodioUHD, dia: string) =>
   `${o_que} de ${ep.nome}: ficou no dia ${diaMes(dia)}. A visita de hoje não foi alterada.`;
 
-export function episodioDe(estado: EstadoDominio, id: string): EpisodioUHD {
+function episodioDe(estado: EstadoDominio, id: string): EpisodioUHD {
   const ep = estado.episodios.find((e) => e.id === id);
   if (!ep) throw new ErroComando('nao_encontrado', `Episódio ${id.slice(0, 100)} não encontrado.`);
   // Um episódio fechado não volta a ser alterado: gravá-lo reabria-o e apagava `data_alta`.
@@ -576,7 +577,7 @@ export const registarMonitorizacaoVisita: DefinicaoComando<EntradaMonitorizacao,
           e.id !== ep.id
             ? e
             : comPrioridade({
-                ...e,
+                ...(pedido ? comVisitaDeNovo(estado, e, `Pedido de visita ${pedido.nivelPrevencao} depois da decisão.`, ctx) : e),
                 ultimoNivelPrevencao:
                   nivelTel === 'P1' || nivelTel === 'P2' || nivelTel === 'P3' || nivelTel === 'P4'
                     ? nivelTel
@@ -623,7 +624,7 @@ export const agendarVisitaNaoProgramada: DefinicaoComando<{ pedidoId: string }> 
           if (e.id !== pedido.episodioId) return e;
           const mudouEquipa = e.equipaId !== equipa.id;
           return comPrioridade({
-            ...e,
+            ...comVisitaDeNovo(estado, e, 'Visita não programada acrescentada à rota.', ctx),
             // A visita já feita hoje fica registada; esta é outra.
             ...(e.visitaConcluidaHoje && {
               numeroVisitaHoje: (e.numeroVisitaHoje ?? 1) + 1,

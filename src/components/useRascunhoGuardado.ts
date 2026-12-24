@@ -28,3 +28,5 @@ export function useRascunhoGuardado(id: string, valor: unknown | undefined): voi
     return () => window.clearTimeout(t);
   }, [id, texto]);
 }
+
+export const apagarRascunho = (id: string): void => void filaOffline.guardarRascunho(id, undefined);

@@ -114,7 +114,7 @@ export function criarFilaOffline(armazenamento: ArmazenamentoFila) {
     /**
      * Reenvia por ordem (FIFO) os pedidos de `utilizadorId`; os de outros utilizadores ficam intocados.
      * Confirmado → sai da fila. 4xx (exceto 401 e 423) → sai da fila e vai em `falhas`. Erro de rede, 401,
-     * 423 (ecrã bloqueado) e 5xx
+     * 408, 425, 429, 423 (ecrã bloqueado) e 5xx
      * param o reenvio e mantêm o pedido (e os seguintes). Uma chamada com outra em curso não faz nada.
      */
     async reenviarFila<R>(
@@ -165,7 +165,8 @@ export function criarFilaOffline(armazenamento: ArmazenamentoFila) {
               resultado.paragem = 'bloqueio';
               break;
             }
-            if (e.estado >= 500 || e.codigo === 'erro_http') {
+            // 408, 425 e 429 resolvem-se repetindo: o registo continua na fila.
+            if (e.estado >= 500 || [408, 425, 429].includes(e.estado) || e.codigo === 'erro_http') {
               resultado.paragem = 'servidor';
               break;
             }

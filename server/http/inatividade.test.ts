@@ -66,7 +66,7 @@ describe('timeout de inatividade da sessão no servidor', () => {
     agoraMs += limiteMs - MINUTO;
     const estado = await estadoDe('/api/comandos/toggleEquipaAtiva', {
       method: 'POST',
-      json: { idComando: crypto.randomUUID(), entrada: { equipaId: 'eq-a' } },
+      json: { idComando: crypto.randomUUID(), entrada: { equipaId: 'eq-c' } },
     });
     assert.equal(estado, 200);
     agoraMs += limiteMs - MINUTO;

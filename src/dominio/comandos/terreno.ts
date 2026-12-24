@@ -9,7 +9,7 @@ import { esquemaDadosMonitorizacao } from '../../../shared/esquemaFormularios';
 import { LIMITES_VITAIS, vitaisAConfirmar, type CampoVital } from '../../../shared/limitesVitais';
 import { classificarSinaisVitais, sincronizarEventosOffline } from '../../engine/clinicalOps';
 import { comPrioridade, comSituacaoClinica } from '../../engine/situacaoClinica';
-import { avaliarEscalonamentoP2P4, MAX_OBSERVACOES_MONITORIZACAO } from '../../engine/visitMonitoring';
+import { avaliarEscalonamentoP2P4, MAX_OBSERVACOES_MONITORIZACAO, validarDadosMonitorizacao } from '../../engine/visitMonitoring';
 import type {
   AmostraBiologica,
   EpisodioUHD,
@@ -21,7 +21,7 @@ import type {
 } from '../../types/uhd';
 import { dataLisboa } from '../../../shared/datas';
 import { permitirClinico } from './permissoes';
-import { horaHHMM } from './tempo';
+import { diaHora, horaHHMM } from './tempo';
 import { novoId } from '../id';
 import { criarNota } from '../notas';
 
@@ -96,19 +96,14 @@ function validarBase(ep: EpisodioUHD, entrada: BaseTerreno): number {
   return base;
 }
 
-function sincronizadoImediato(estado: EstadoDominio, entrada: BaseTerreno): boolean {
-  return entrada.estadoRede === 'rede_hospital_hff' && estado.configuracaoIT.sincronizacaoAutomaticaRedeHFF;
-}
-
 function novoEvento(
-  estado: EstadoDominio,
+  ctx: ContextoComando,
   ep: EpisodioUHD,
   entrada: BaseTerreno,
   d: Date,
   tipo: EventoClinicoLog['tipo'],
   resumo: string,
   payload: Record<string, unknown>,
-  sincronizadoOverride?: boolean,
 ): EventoClinicoLog {
   return {
     id: `ev-${novoId()}`,
@@ -117,7 +112,8 @@ function novoEvento(
     tipo,
     timestamp: horaHHMM(d),
     criadoOffline: entrada.modoAviao,
-    sincronizado: sincronizadoOverride ?? sincronizadoImediato(estado, entrada),
+    // O que o servidor grava está sincronizado; só a aplicação local (fila sem rede) fica por enviar.
+    sincronizado: !ctx.semRede,
     basePrescricaoVersao: validarBase(ep, entrada),
     payload,
     resumo,
@@ -135,7 +131,7 @@ function eventoComConflito(
   resumo: string,
   payload: Record<string, unknown>,
 ): { evento: EventoClinicoLog; conflitos: EstadoDominio['conflitos'] } {
-  const evento = novoEvento(estado, ep, entrada, d, tipo, resumo, payload, true);
+  const evento = novoEvento(ctx, ep, entrada, d, tipo, resumo, payload);
   const desatualizado = evento.basePrescricaoVersao < ep.prescricao.versao;
   return {
     evento,
@@ -145,7 +141,7 @@ function eventoComConflito(
             id: `conf-${evento.id}`,
             episodioId: ep.id,
             nomeDoente: ep.nome,
-            eventoLocal: { ...evento, sincronizado: true },
+            eventoLocal: evento,
             prescricaoServidor: ep.prescricao,
             detetadoEm: ctx.agora.toISOString(),
             resolvido: false,
@@ -162,7 +158,8 @@ const schema = <I>(s: z.ZodType) => s as unknown as z.ZodType<I>;
 export interface EntradaCheckIn extends BaseTerreno {
   episodioId: string;
   modo: 'gps_geofence' | 'manual_override';
-  distanciaMetros: number;
+  /** Distância lida pelo GPS do telemóvel; ausente quando não houve leitura. */
+  distanciaMetros?: number;
 }
 export const registarCheckIn: DefinicaoComando<EntradaCheckIn> = {
   nome: 'registarCheckIn',
@@ -171,7 +168,9 @@ export const registarCheckIn: DefinicaoComando<EntradaCheckIn> = {
       ...baseTerreno,
       episodioId: id100,
       modo: z.enum(['gps_geofence', 'manual_override']),
-      distanciaMetros: z.number().finite().min(0),
+      distanciaMetros: z.number().finite().min(0).optional(),
+    }).refine((v) => v.modo === 'manual_override' || v.distanciaMetros !== undefined, {
+      message: 'Uma chegada confirmada por GPS precisa da distância lida.',
     }),
   ),
   tipo: 'intencao',
@@ -181,15 +180,17 @@ export const registarCheckIn: DefinicaoComando<EntradaCheckIn> = {
     const ep = episodioDe(estado, entrada.episodioId);
     const { modo, distanciaMetros } = entrada;
     const ev = novoEvento(
-      estado,
+      ctx,
       ep,
       entrada,
       d,
       'check_in',
       modo === 'gps_geofence'
         ? `Check-in EVV por GPS local (${distanciaMetros}m)`
-        : `Check-in manual (deriva GPS ${distanciaMetros}m)`,
-      { modo, distanciaMetros },
+        : distanciaMetros === undefined
+          ? 'Check-in manual (sem leitura de GPS)'
+          : `Check-in manual (GPS a ${distanciaMetros}m do domicílio)`,
+      { modo, ...(distanciaMetros !== undefined && { distanciaMetros }) },
     );
     const dia = diaAnterior(d, ctx);
     return {
@@ -246,7 +247,7 @@ export const registarSinaisVitais: DefinicaoComando<EntradaSinaisVitais> = {
     const cls = classificarSinaisVitais(vitais);
     const reavHora = horaHHMM(new Date(d.getTime() + 60 * 60_000));
     const ev = novoEvento(
-      estado,
+      ctx,
       ep,
       entrada,
       d,
@@ -344,7 +345,7 @@ export const registarColheitaSangue: DefinicaoComando<EntradaColheita> = {
       estado: 'em_transporte',
     };
     const ev = novoEvento(
-      estado,
+      ctx,
       ep,
       entrada,
       d,
@@ -382,7 +383,7 @@ export const registarAtrasoCascata: DefinicaoComando<EntradaAtraso> = {
     const d = instante(entrada, ctx);
     const ep = episodioDe(estado, entrada.episodioId);
     const ev = novoEvento(
-      estado,
+      ctx,
       ep,
       entrada,
       d,
@@ -448,7 +449,7 @@ export const registarCheckOut: DefinicaoComando<EntradaCheckOut> = {
           entrada.acaoEquipamento === 'recolhido_viatura'
             ? estado.equipamentos.map((eqp) =>
                 eqp.episodioId === ep.id && eqp.estado === 'em_domicilio'
-                  ? { ...eqp, estado: 'recolhido', ultimaAtualizacao: `${dia ? diaMes(dia) : 'Hoje'} ${hora}` }
+                  ? { ...eqp, estado: 'recolhido', ultimaAtualizacao: diaHora(d) }
                   : eqp,
               )
             : estado.equipamentos,
@@ -489,14 +490,17 @@ export const registarMonitorizacaoVisita: DefinicaoComando<EntradaMonitorizacao,
     if (!incluiPresencial && !incluiTelefonica) {
       throw new ErroComando('invalido', 'Selecione pelo menos um Tipo de Avaliação (Presencial e/ou Telefónica).');
     }
+    const { errosPorCampo } = validarDadosMonitorizacao(dados);
+    const [primeiroErro] = Object.values(errosPorCampo);
+    if (primeiroErro) throw new ErroComando('invalido', primeiroErro);
     const emTerreno = entrada.contextoOrigem === 'terreno';
-    const sincronizado = emTerreno ? sincronizadoImediato(estado, entrada) : true;
+    const sincronizado = !ctx.semRede;
     const dia = diaAnterior(d, ctx);
     const registo = {
       id: `mon-${novoId()}`,
       episodioId: ep.id,
       nomeDoente: ep.nome,
-      registadoEm: `${dia ? diaMes(dia) : 'Hoje'} ${horaHHMM(d)}`,
+      registadoEm: diaHora(d),
       contextoOrigem: entrada.contextoOrigem,
       autorNome: ctx.perfil.nome,
       autorNumeroMecanografico: ctx.perfil.numeroMecanografico,
@@ -529,7 +533,7 @@ export const registarMonitorizacaoVisita: DefinicaoComando<EntradaMonitorizacao,
     if (incluiTelefonica) modalidades.push(nivelTel ? `Telefónica (${nivelTel})` : 'Telefónica');
 
     const ev = novoEvento(
-      estado,
+      ctx,
       ep,
       entrada,
       d,
@@ -541,13 +545,12 @@ export const registarMonitorizacaoVisita: DefinicaoComando<EntradaMonitorizacao,
         incluiTelefonica,
         nivelPrevencao: nivelTel ?? null,
       },
-      sincronizado,
     );
 
     const base = pedido
       ? `Alerta ${pedido.nivelPrevencao} criado para ${ep.nome}: sugerida visita não programada com ${pedido.equipaSugeridaNome} (~${pedido.tempoDeslocacaoEstMin} min).`
       : !sincronizado
-        ? `Monitorização de ${ep.nome} guardada em fila local (será sincronizada automaticamente na rede interna HFF).`
+        ? `Monitorização de ${ep.nome} guardada neste dispositivo; será enviada quando houver rede.`
         : `Monitorização de visita registada para ${ep.nome} (${modalidades.join(' + ')}).`;
     const porResolver =
       visitaNaoProgramada &&
@@ -598,12 +601,17 @@ export const agendarVisitaNaoProgramada: DefinicaoComando<{ pedidoId: string }> 
   executar(estado, { pedidoId }, ctx) {
     const pedido = estado.pedidosNaoProgramados.find((p) => p.id === pedidoId);
     if (!pedido) throw new ErroComando('nao_encontrado', `Pedido ${pedidoId.slice(0, 100)} não encontrado.`);
-    episodioDe(estado, pedido.episodioId);
-    if (!estado.equipas.some((q) => q.id === pedido.equipaSugeridaId)) {
-      throw new ErroComando('nao_encontrado', `Equipa ${pedido.equipaSugeridaId.slice(0, 100)} não encontrada.`);
-    }
+    const episodio = episodioDe(estado, pedido.episodioId);
+    // A equipa sugerida pode ter ficado indisponível: a do doente, depois outra ativa com a competência.
+    const ativas = estado.equipas.filter((q) => q.ativa);
+    const equipa =
+      ativas.find((q) => q.id === pedido.equipaSugeridaId) ??
+      ativas.find((q) => q.id === episodio.equipaId) ??
+      ativas.find((q) => q.competencias.includes(pedido.competenciaRequerida)) ??
+      ativas[0];
+    if (!equipa) throw new ErroComando('conflito', 'Não há nenhuma equipa disponível para esta visita.');
     const maxOrdem = estado.episodios
-      .filter((e) => e.equipaId === pedido.equipaSugeridaId && e.id !== pedido.episodioId)
+      .filter((e) => e.equipaId === equipa.id && e.id !== pedido.episodioId)
       .reduce((max, e) => Math.max(max, e.ordemNaRota), 0);
     return {
       estado: {
@@ -613,17 +621,26 @@ export const agendarVisitaNaoProgramada: DefinicaoComando<{ pedidoId: string }> 
         ),
         episodios: estado.episodios.map((e) => {
           if (e.id !== pedido.episodioId) return e;
-          const mudouEquipa = e.equipaId !== pedido.equipaSugeridaId;
+          const mudouEquipa = e.equipaId !== equipa.id;
           return comPrioridade({
             ...e,
-            equipaId: pedido.equipaSugeridaId,
+            // A visita já feita hoje fica registada; esta é outra.
+            ...(e.visitaConcluidaHoje && {
+              numeroVisitaHoje: (e.numeroVisitaHoje ?? 1) + 1,
+              checkInAt: undefined,
+              checkInModo: undefined,
+              checkOutAt: undefined,
+              equipaSeguraEm: undefined,
+              atrasoAcumuladoMin: 0,
+            }),
+            equipaId: equipa.id,
             ordemNaRota: mudouEquipa ? maxOrdem + 1 : e.ordemNaRota,
             visitaConcluidaHoje: false,
             visitaNaoProgramadaPendente: true,
             competenciaNecessaria: pedido.competenciaRequerida,
             notasEvolucao: [
               criarNota(
-                `Visita não programada (${pedido.nivelPrevencao}) adicionada à rota de ${pedido.equipaSugeridaNome}.`,
+                `Visita não programada (${pedido.nivelPrevencao}) adicionada à rota de ${equipa.nome}.`,
                 ctx,
               ),
               ...e.notasEvolucao,
@@ -631,7 +648,7 @@ export const agendarVisitaNaoProgramada: DefinicaoComando<{ pedidoId: string }> 
           });
         }),
       },
-      mensagem: `Visita não programada (${pedido.nivelPrevencao}) de ${pedido.nomeDoente} adicionada à rota de ${pedido.equipaSugeridaNome}.`,
+      mensagem: `Visita não programada (${pedido.nivelPrevencao}) de ${pedido.nomeDoente} adicionada à rota de ${equipa.nome}.`,
     };
   },
 };

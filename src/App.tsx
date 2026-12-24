@@ -1,3 +1,4 @@
+import { horaLisboa } from '../shared/datas';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
@@ -150,7 +151,7 @@ const MSG_REDE =
   'Sem ligação ao servidor: o registo não foi enviado. Os dados do formulário foram mantidos — tente novamente quando houver rede.';
 
 function nowHHMM(): string {
-  return new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+  return horaLisboa(new Date());
 }
 
 /** Texto do toast para um erro de comando que não tem tratamento próprio (400/403/5xx). */
@@ -433,6 +434,8 @@ function AreaAutenticada({
   stateRef.current = state;
   /** Envios de edição em curso por candidato (série). */
   const filaCandidatoRef = useRef(new Map<string, Promise<void>>());
+  /** Último valor enviado de cada candidato, enquanto o servidor não responde. */
+  const enviadoCandidatoRef = useRef(new Map<string, CandidatoSU>());
   const autoSyncEmCursoRef = useRef(false);
   /** `idComando` das ações sem resposta do servidor, para uma repetição não gravar duas vezes. */
   const [idsPorConfirmar] = useState(() => criarIdsPorConfirmar(gerarIdComando));
@@ -964,7 +967,9 @@ function AreaAutenticada({
    */
   const handleAtualizarCandidato = (atualizado: CandidatoSU): Promise<boolean> => {
     const id = atualizado.id;
-    const base = stateRef.current.candidatos.find((c) => c.id === id) ?? atualizado;
+    // Com um envio em curso, compara-se com o que já foi enviado: desfazer uma marca também é uma alteração.
+    const base =
+      enviadoCandidatoRef.current.get(id) ?? stateRef.current.candidatos.find((c) => c.id === id) ?? atualizado;
     const alteracoes = calcularAlteracoes(base, atualizado);
     if (!entradaAtualizarCandidato(id, base.versao, alteracoes)) return Promise.resolve(true);
     const anterior = filaCandidatoRef.current.get(id) ?? Promise.resolve();
@@ -974,8 +979,11 @@ function AreaAutenticada({
     });
     const fim = envio.then(() => undefined);
     filaCandidatoRef.current.set(id, fim);
+    enviadoCandidatoRef.current.set(id, atualizado);
     void fim.then(() => {
-      if (filaCandidatoRef.current.get(id) === fim) filaCandidatoRef.current.delete(id);
+      if (filaCandidatoRef.current.get(id) !== fim) return;
+      filaCandidatoRef.current.delete(id);
+      enviadoCandidatoRef.current.delete(id);
     });
     return envio;
   };
@@ -997,8 +1005,8 @@ function AreaAutenticada({
   };
 
   // --- Handlers: Internados UHD & Capacidade ---
-  const handleToggleEquipaAtiva = (equipaId: string) =>
-    void comando('toggleEquipaAtiva', { equipaId });
+  const handleToggleEquipaAtiva = (equipaId: string, confirmarSemEquipa?: boolean) =>
+    void comando('toggleEquipaAtiva', { equipaId, ...(confirmarSemEquipa && { confirmarSemEquipa }) });
 
   const handleOtimizarRotas = async () => {
     const r = await comando<ResumoOtimizacao>('otimizarRotas', { fatorTransito });
@@ -1101,7 +1109,7 @@ function AreaAutenticada({
   const handleRegistarCheckIn = async (
     episodioId: string,
     modo: 'gps_geofence' | 'manual_override',
-    distanciaMetros: number
+    distanciaMetros?: number
   ): Promise<ResultadoEnvio> => {
     const ep = episodioPorId(episodioId);
     if (!ep) return 'falhou';
@@ -1285,7 +1293,9 @@ function AreaAutenticada({
     shortLabel: string;
     icon: typeof Activity;
     count?: number;
-  }[] = [
+  }[] = podeAcederIT
+    ? [] // A Informática não vê dados de doentes.
+    : [
     { id: 'radar', label: 'Radar SU', shortLabel: 'Radar', icon: Activity, count: pendentesSUCount },
     {
       id: 'camas',
@@ -1316,7 +1326,9 @@ function AreaAutenticada({
     count?: number;
   }[] = [
     { id: 'criterios', label: 'Critérios & Regras', shortLabel: 'Critérios', icon: SlidersHorizontal },
-    { id: 'gestao', label: 'Impacto & Gestão', shortLabel: 'Gestão', icon: BarChart3 },
+    ...(podeAcederIT
+      ? []
+      : [{ id: 'gestao' as const, label: 'Impacto & Gestão', shortLabel: 'Gestão', icon: BarChart3 }]),
     ...(podeVerMetricas
       ? [{ id: 'metricas' as const, label: 'Métricas', shortLabel: 'Métricas', icon: Table2 }]
       : []),
@@ -1335,17 +1347,14 @@ function AreaAutenticada({
           label: 'Backoffice IT',
           shortLabel: 'IT',
           icon: Server,
-          count: state.candidatos.length,
         },
       ]
     : [];
 
   const allNavItems = [...navClinica, ...navGovernacao, ...navIT];
-  const mobileNavItems = podeAcederIT
-    ? [...navClinica.slice(0, 5), ...navIT]
-    : [...navClinica, navGovernacao[0]];
+  const mobileNavItems = podeAcederIT ? [...navIT, ...navGovernacao] : [...navClinica, navGovernacao[0]];
 
-  const activeNav = allNavItems.find((n) => n.id === activeTab) ?? navClinica[0];
+  const activeNav = allNavItems.find((n) => n.id === activeTab) ?? allNavItems[0];
 
   const renderSidebarItem = (
     item: (typeof allNavItems)[number],
@@ -1487,6 +1496,7 @@ function AreaAutenticada({
 
           {/* Masthead Utilities (EDS Utility Sequence: Primary Mode Action -> User -> Lock -> Sign out) */}
           <div className="flex items-center gap-2 shrink-0">
+            {!podeAcederIT && (
             <EdsButton
               variant="primary"
               size="sm"
@@ -1504,6 +1514,7 @@ function AreaAutenticada({
                 </>
               )}
             </EdsButton>
+            )}
 
             <span
               aria-hidden="true"
@@ -1775,7 +1786,7 @@ function AreaAutenticada({
               onAnularAlta={handleAnularAlta}
               onSessaoExpirada={marcarSessaoExpirada}
               sessaoExpirada={sessaoExpirada || isSessaoBloqueada}
-              onAlterarPrescricaoServidor={handleAlterarPrescricaoServidor}
+              onAlterarPrescricaoServidor={sessaoAD.modoDemo ? handleAlterarPrescricaoServidor : undefined}
               onResolverConflito={handleResolverConflito}
               onRegistarMonitorizacaoVisita={handleRegistarMonitorizacaoVisita}
               onAgendarVisitaNaoProgramada={handleAgendarVisitaNaoProgramada}
@@ -1846,6 +1857,7 @@ function AreaAutenticada({
               cenarioLocalizacao={cenarioLocalizacao}
               coordsDispositivo={coordsDispositivo}
               configuracaoIT={state.configuracaoIT}
+              modoDemo={sessaoAD.modoDemo === true}
               ultimaSincronizacaoAuto={ultimaSincronizacaoAuto}
               episodioFocoId={episodioFocoTerrenoId}
               timeoutTerrenoPinMinutos={state.configuracaoIT.timeoutTerrenoPinMinutos}
@@ -1907,6 +1919,7 @@ function AreaAutenticada({
               onGerarHL7={handleGerarHL7}
               onSimularRegressoSU={handleSimularRegressoSU}
               onGuardarConfiguracaoIT={handleGuardarConfiguracaoIT}
+              modoDemo={sessaoAD.modoDemo === true}
               onReporDadosPiloto={handleReporDadosPiloto}
               onSimularAvisoTimeout={handleSimularAvisoTimeout}
               onBloquearSessaoAgora={() => handleBloquearSessaoAgora('bloqueio_manual')}
@@ -1919,7 +1932,7 @@ function AreaAutenticada({
         {/* Mobile Bottom Tab Bar (56px + 48px Masthead = 104px / 844px = 12.3% <= 15% cap) */}
         <nav
           aria-label="Navegação móvel"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[var(--eds-navigation-background)] border-t border-[var(--eds-border-subtle-divider)] grid grid-cols-6 h-14"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[var(--eds-navigation-background)] border-t border-[var(--eds-border-subtle-divider)] grid grid-flow-col auto-cols-fr h-14"
         >
           {mobileNavItems.map((item) => {
             const Icon = item.icon;

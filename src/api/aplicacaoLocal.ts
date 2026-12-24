@@ -15,7 +15,7 @@ export function aplicarPedidoLocal(
 ): EstadoDominio {
   const def = comandos[pedido.nome];
   if (!def) throw new ErroComando('invalido', `Comando desconhecido: ${pedido.nome}`);
-  return def.executar(estado, def.entrada.parse(pedido.entrada), { agora: new Date(), perfil, modoDemo: false }).estado;
+  return def.executar(estado, def.entrada.parse(pedido.entrada), { agora: new Date(), perfil, modoDemo: false, semRede: true }).estado;
 }
 
 /**
@@ -59,6 +59,22 @@ export interface DescricaoRecusado {
   texto?: string;
 }
 
+/** O que foi medido ou registado, para se poder voltar a escrever depois de uma recusa. */
+function valoresMedidos(entrada: unknown): string[] {
+  const e = (entrada ?? {}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const p = e.dados?.presencial;
+  const t = e.dados?.telefonica;
+  return [
+    e.vitais &&
+      `PA ${e.vitais.pas}/${e.vitais.pad} mmHg · FC ${e.vitais.fc} bpm · SpO2 ${e.vitais.spo2}% · Temp ${e.vitais.temp} °C`,
+    e.nota,
+    e.tipoAnalise && `Análise: ${e.tipoAnalise}`,
+    e.minutos && `Atraso de ${e.minutos} min`,
+    p && `Visita: chegada ${p.chegadaData} ${p.chegadaHora}, saída ${p.saidaData} ${p.saidaHora}`,
+    t && `Chamada: ${t.dataAvaliacao} ${t.horaAvaliacao}${t.nivelPrevencao ? ` · ${t.nivelPrevencao}` : ''}`,
+  ].filter((x): x is string => typeof x === 'string');
+}
+
 /** Texto legível de um pedido recusado: ação em português, doente/processo, hora (Lisboa) e motivo do servidor. */
 export function descreverRecusado(
   pedido: PedidoFila & { estado: number; codigo: string; mensagem?: string },
@@ -70,7 +86,9 @@ export function descreverRecusado(
     notaFinal?: unknown;
     dados?: { observacoes?: unknown };
   };
-  const texto = entrada.notaFinal ?? entrada.dados?.observacoes;
+  const texto = [entrada.notaFinal ?? entrada.dados?.observacoes, ...valoresMedidos(pedido.entrada)]
+    .filter((t) => typeof t === 'string' && t.trim() !== '' && t !== NOTA_CHECKOUT_DEFEITO)
+    .join('\n');
   const ep = episodios.find((e) => e.id === entrada.episodioId);
   const quando = new Date(typeof entrada.registadoEm === 'string' ? entrada.registadoEm : pedido.criadoEm);
   return {
@@ -81,6 +99,6 @@ export function descreverRecusado(
       ? '—'
       : quando.toLocaleString('pt-PT', { timeZone: 'Europe/Lisbon', dateStyle: 'short', timeStyle: 'short' }),
     motivo: pedido.mensagem ?? pedido.codigo,
-    ...(typeof texto === 'string' && texto.trim() !== '' && texto !== NOTA_CHECKOUT_DEFEITO && { texto }),
+    ...(texto !== '' && { texto }),
   };
 }

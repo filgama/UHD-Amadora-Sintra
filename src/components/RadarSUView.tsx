@@ -69,7 +69,9 @@ export function RadarSUView({
   const [modoFila, setModoFila] = useState<'pendentes' | 'historico'>('pendentes');
   const [filtroSemaforo, setFiltroSemaforo] = useState<'todos' | 'verde' | 'amarelo' | 'vermelho'>('todos');
   const [pesquisa, setPesquisa] = useState('');
-  const [selecionadoId, setSelecionadoId] = useState<string>(candidatos[0]?.id ?? '');
+  const [selecionadoId, setSelecionadoId] = useState<string>('');
+  /** Doente com o formulário aberto: mantém-se aberto se um colega o avaliar entretanto. */
+  const [formularioDe, setFormularioDe] = useState<string | null>(null);
   const [whatIfResult, setWhatIfResult] = useState<SimulacaoWhatIf | null>(null);
   const [emReavaliacao, setEmReavaliacao] = useState(false);
   const [mostrarTodosCriterios, setMostrarTodosCriterios] = useState(false);
@@ -104,16 +106,19 @@ export function RadarSUView({
 
   const filaAtivaBase = modoFila === 'pendentes' ? pendentes : jaAvaliados;
 
+  const avaliar = (c: CandidatoSU) => {
+    const episodio = episodioAtivoDe(episodios, c.id);
+    return {
+      candidato: c,
+      sinaisEpisodio: episodio?.sinaisVitaisAtuais,
+      decisao: avaliarCandidatoDGS(comSinaisDoEpisodio(c, episodio), politicaAtiva),
+    };
+  };
+
   const avaliados = useMemo(
     () =>
-      filaAtivaBase.map((c) => {
-        const episodio = episodioAtivoDe(episodios, c.id);
-        return {
-          candidato: c,
-          sinaisEpisodio: episodio?.sinaisVitaisAtuais,
-          decisao: avaliarCandidatoDGS(comSinaisDoEpisodio(c, episodio), politicaAtiva),
-        };
-      }),
+      filaAtivaBase.map(avaliar),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [filaAtivaBase, episodios, politicaAtiva]
   );
 
@@ -133,8 +138,12 @@ export function RadarSUView({
     });
   }, [avaliados, modoFila, filtroSemaforo, pesquisa]);
 
+  const selecionado = candidatos.find((c) => c.id === selecionadoId);
+  // O doente escolhido fica no ecrã mesmo que saia da lista (um colega avaliou-o): nunca se troca por outro.
   const itemAtivo =
-    avaliados.find((a) => a.candidato.id === selecionadoId) ?? filtrados[0] ?? avaliados[0];
+    avaliados.find((a) => a.candidato.id === selecionadoId) ??
+    (selecionado ? avaliar(selecionado) : (filtrados[0] ?? avaliados[0]));
+  if (itemAtivo && itemAtivo.candidato.id !== selecionadoId) setSelecionadoId(itemAtivo.candidato.id);
 
   const avaliacoesDoItemAtivo = useMemo(
     () => (itemAtivo ? avaliacoesPorCandidato.get(itemAtivo.candidato.id) ?? [] : []),
@@ -155,24 +164,15 @@ export function RadarSUView({
     };
   }, [pendentes, politicaAtiva]);
 
-  const handleConfirmarPinRapido = (candidato: CandidatoSU) => {
-    onAtualizarCandidato({
-      ...candidato,
-      moradaInternamento: {
-        ...candidato.moradaInternamento,
-        pinConfirmadoManualmente: true,
-      },
-    });
-  };
-
   const handleCorrerWhatIf = (candidato: CandidatoSU) => {
     const res = simularImpactoWhatIf(candidato, equipas, episodios, fatorTransito);
     setWhatIfResult(res);
   };
 
+  const pendenteAtivo = itemAtivo?.candidato.estadoTriagem === 'pendente' ? itemAtivo.candidato.id : null;
+  if (pendenteAtivo && formularioDe !== pendenteAtivo) setFormularioDe(pendenteAtivo);
   const mostrarFormulario =
-    Boolean(itemAtivo) &&
-    (itemAtivo.candidato.estadoTriagem === 'pendente' || emReavaliacao);
+    Boolean(itemAtivo) && (Boolean(pendenteAtivo) || emReavaliacao || formularioDe === itemAtivo.candidato.id);
 
   const getStatusMeta = (
     candidato: CandidatoSU,
@@ -234,6 +234,8 @@ export function RadarSUView({
               activeId={modoFila}
               onChange={(id) => {
                 setModoFila(id);
+                setSelecionadoId('');
+                setFormularioDe(null);
                 setEmReavaliacao(false);
               }}
               tabs={[
@@ -319,6 +321,7 @@ export function RadarSUView({
                       type="button"
                       onClick={() => {
                         setSelecionadoId(candidato.id);
+                        setFormularioDe(null);
                         setWhatIfResult(null);
                         setEmReavaliacao(false);
                         setMostrarTodosCriterios(false);
@@ -409,7 +412,7 @@ export function RadarSUView({
                       },
                       {
                         label: 'Sinalizado SU',
-                        value: `Hoje ${itemAtivo.candidato.hl7Timestamp}`,
+                        value: `às ${itemAtivo.candidato.hl7Timestamp}`,
                         mono: true,
                       },
                     ]}
@@ -576,6 +579,7 @@ export function RadarSUView({
                 {mostrarFormulario ? (
                   <>
                     <AvaliacaoUHDForm
+                      key={`${itemAtivo.candidato.id}-${perfilAtivo.id}`}
                       candidato={itemAtivo.candidato}
                       decisaoDGS={itemAtivo.decisao}
                       sinaisEpisodio={itemAtivo.sinaisEpisodio}
@@ -592,7 +596,6 @@ export function RadarSUView({
                           : undefined
                       }
                       onSincronizarCandidato={onAtualizarCandidato}
-                      onConfirmarPinRapido={handleConfirmarPinRapido}
                       onAbrirMapaAjustePin={onAbrirMapaAjustePin}
                       onSubmeter={async (rascunho) => {
                         const gravado = await onSubmeterAvaliacaoUHD(
@@ -606,8 +609,16 @@ export function RadarSUView({
                         if (!gravado) return;
                         setWhatIfResult(null);
                         setEmReavaliacao(false);
+                        setFormularioDe(null);
                       }}
-                      onCancelar={emReavaliacao ? () => setEmReavaliacao(false) : undefined}
+                      onCancelar={
+                        pendenteAtivo
+                          ? undefined
+                          : () => {
+                              setEmReavaliacao(false);
+                              setFormularioDe(null);
+                            }
+                      }
                     />
 
                     {avaliacoesDoItemAtivo.length > 0 && (

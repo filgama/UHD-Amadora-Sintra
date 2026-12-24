@@ -41,14 +41,16 @@ test('registarCheckIn: atualiza episódio com hora de registadoEm e prepende eve
   const ev = r.estado.eventosLog[0];
   assert.equal(ev.tipo, 'check_in');
   assert.equal(ev.timestamp, HORA_REG);
-  assert.equal(ev.sincronizado, false);
+  assert.equal(ev.sincronizado, true);
   assert.equal(r.estado.eventosLog.length, s.eventosLog.length + 1);
 });
 
-test('evento sincronizado imediato só na rede HFF com sync automática', () => {
+test('um registo só fica por enviar quando é aplicado sem rede', () => {
   const s = construirEstadoSeed();
   const r = registarCheckIn.executar(s, parse(registarCheckIn, { ...base, estadoRede: 'rede_hospital_hff', episodioId: 'ep-1', modo: 'manual_override', distanciaMetros: 90 }), ctx);
   assert.equal(r.estado.eventosLog[0].sincronizado, true);
+  const semRede = registarCheckIn.executar(s, parse(registarCheckIn, { ...base, episodioId: 'ep-1', modo: 'manual_override' }), { ...ctx, semRede: true });
+  assert.equal(semRede.estado.eventosLog[0].sincronizado, false);
 });
 
 test('registarSinaisVitais: crítico gera alerta clínico', () => {
@@ -190,15 +192,28 @@ test('permissões: só perfis clínicos', () => {
 });
 
 const m = { nome: '', numeroMecanografico: '' };
-const equipaVazia = { medico_1: m, medico_2: m, enf_1: m, enf_2: m, ts_social: m, nutricionista: m, outro: m };
+const equipaComEnfermeiro = { medico_1: m, medico_2: m, enf_1: { nome: 'Enf. Teste', numeroMecanografico: '1' }, enf_2: m, ts_social: m, nutricionista: m, outro: m };
+const dadosPresencial = {
+  presencial: {
+    modalidade: 'nao_programada' as const,
+    chegadaData: '2026-12-11',
+    chegadaHora: '08:00',
+    saidaData: '2026-12-11',
+    saidaHora: '08:20',
+    duracaoDeslocacao: 'ate_30_min' as const,
+    tipoEquipa: 'singular' as const,
+    equipa: equipaComEnfermeiro,
+  } as never,
+  observacoes: '',
+};
 const dadosTel = (nivel: 'P1' | 'P2' | 'P4') => ({
   telefonica: {
     origem: 'iniciativa_utente_familia' as const,
     dataAvaliacao: '2026-12-11',
     horaAvaliacao: '09:00',
     nivelPrevencao: nivel,
-    tipoEquipa: '' as const,
-    equipa: equipaVazia,
+    tipoEquipa: 'singular' as const,
+    equipa: equipaComEnfermeiro,
   },
   observacoes: 'Doente com dor',
 });
@@ -358,7 +373,7 @@ test('ids longos rejeitados e não ecoados em mensagens', () => {
 
 test('sincronizar só passa eventos não sincronizados e marca monitorizações', () => {
   let s = construirEstadoSeed();
-  s = registarMonitorizacaoVisita.executar(s, parse(registarMonitorizacaoVisita, { ...base, modoAviao: true, episodioId: 'ep-3', contextoOrigem: 'terreno', dados: dadosTel('P1') }), ctx).estado;
+  s = registarMonitorizacaoVisita.executar(s, parse(registarMonitorizacaoVisita, { ...base, modoAviao: true, episodioId: 'ep-3', contextoOrigem: 'terreno', dados: dadosTel('P1') }), { ...ctx, semRede: true }).estado;
   assert.equal(s.monitorizacoes[0].sincronizado, false);
   const r = sincronizarEventosTerreno.executar(s, {}, ctx);
   assert.equal(r.estado.monitorizacoes[0].sincronizado, true);
@@ -427,7 +442,7 @@ test('monitorização de uma visita não programada de ontem não fecha o pedido
         registadoEm,
         episodioId: 'ep-1',
         contextoOrigem: 'terreno',
-        dados: { presencial: { modalidade: 'nao_programada' } as never, observacoes: '' },
+        dados: dadosPresencial,
       },
       ctx,
     );
@@ -439,4 +454,39 @@ test('monitorização de uma visita não programada de ontem não fecha o pedido
   const hoje = registar(REG);
   assert.equal(hoje.estado.pedidosNaoProgramados[0].estado, 'resolvida');
   assert.equal(ep(hoje.estado, 'ep-1').visitaNaoProgramadaPendente, false);
+});
+
+test('registarCheckIn: por GPS exige a distância medida; à mão não', () => {
+  assert.throws(() => registarCheckIn.entrada.parse({ ...base, episodioId: 'ep-1', modo: 'gps_geofence' }));
+  assert.ok(registarCheckIn.entrada.parse({ ...base, episodioId: 'ep-1', modo: 'manual_override' }));
+});
+
+test('registarMonitorizacaoVisita: o servidor recusa dados incompletos', () => {
+  const s = construirEstadoSeed();
+  const entrada = { ...base, episodioId: 'ep-1', contextoOrigem: 'terreno' as const, dados: { presencial: { ...(dadosPresencial.presencial as object), saidaHora: '' } as never, observacoes: '' } };
+  assert.throws(() => registarMonitorizacaoVisita.executar(s, entrada, ctx), (e) => e instanceof ErroComando && /saída/.test(e.message));
+});
+
+test('visita não programada depois de uma visita feita: a primeira não se perde', () => {
+  const s0 = construirEstadoSeed();
+  s0.episodios = s0.episodios.map((e) => (e.id === 'ep-3' ? { ...e, visitaConcluidaHoje: true, checkInAt: '08:00', checkOutAt: '08:20' } : e));
+  // A equipa sugerida deixa de estar disponível antes de agendar.
+  const s = registarMonitorizacaoVisita.executar(s0, parse(registarMonitorizacaoVisita, { ...base, episodioId: 'ep-3', contextoOrigem: 'terreno', dados: dadosTel('P4') }), ctx).estado;
+  const pedido = s.pedidosNaoProgramados[0];
+  s.equipas = s.equipas.map((q) => ({ ...q, ativa: q.id !== pedido.equipaSugeridaId }));
+  const e = ep(agendarVisitaNaoProgramada.executar(s, { pedidoId: pedido.id }, ctx).estado, 'ep-3');
+  assert.equal(e.numeroVisitaHoje, 2);
+  assert.equal(e.visitaConcluidaHoje, false);
+  assert.equal(e.checkInAt, undefined);
+  assert.notEqual(e.equipaId, pedido.equipaSugeridaId);
+});
+
+test('prioridade desce quando os sinais voltam ao normal e quando o pedido se resolve', () => {
+  const critico = gravarSinais(construirEstadoSeed(), { spo2: 86 }, REG);
+  assert.equal(ep(critico, 'ep-3').riscoPrioridade, 1);
+  assert.notEqual(ep(gravarSinais(critico, {}, '2026-12-11T08:45:00Z'), 'ep-3').riscoPrioridade, 1);
+  const s = registarMonitorizacaoVisita.executar(construirEstadoSeed(), parse(registarMonitorizacaoVisita, { ...base, episodioId: 'ep-3', contextoOrigem: 'terreno', dados: dadosTel('P4') }), ctx).estado;
+  const antes = ep(s, 'ep-3').riscoPrioridade;
+  const depois = ep(resolverPedidoNaoProgramado.executar(s, { pedidoId: s.pedidosNaoProgramados[0].id }, ctx).estado, 'ep-3').riscoPrioridade;
+  assert.ok(depois > antes, `${antes} -> ${depois}`);
 });

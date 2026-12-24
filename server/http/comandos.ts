@@ -9,6 +9,7 @@ import { comandosProcessados } from '../db/esquema';
 import { ConflitoVersaoError } from '../estado/erros';
 import { carregarEstado, comTransacao, persistirDiferencas, reporEstadoDemo } from '../estado/repositorio';
 import { registarAcesso } from './auditoria';
+import { estadoParaPerfil } from './estadoParaPerfil';
 
 /** Tentativas totais de um comando `intencao` perante `ConflitoVersaoError` (cada uma numa transação nova). */
 const MAX_TENTATIVAS_INTENCAO = 3;
@@ -88,7 +89,7 @@ async function executarNaTransacao(
   // Recarregar: a resposta leva as `versao` acabadas de gravar (o cliente precisa delas para a próxima edição).
   const estado = await carregarEstado(tx, ctx.agora);
   return {
-    estado,
+    estado: estadoParaPerfil(estado, ctx.perfil),
     ...(resultado.mensagem !== undefined ? { mensagem: resultado.mensagem } : {}),
     ...(resultado.dados !== undefined ? { dados: resultado.dados } : {}),
   };
@@ -175,5 +176,5 @@ async function responderJaProcessado(
     res.status(409).json({ erro: 'id_comando_reutilizado' });
     return;
   }
-  res.json({ estado });
+  res.json({ estado: estadoParaPerfil(estado, ctx.perfil) });
 }

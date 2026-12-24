@@ -133,7 +133,7 @@ export function HistoricoAvaliacoesList({
                   <div>
                     <span className="text-[var(--eds-text-icon-label)]">Transferência prevista:</span>{' '}
                     <span className="font-mono-tabular font-semibold">
-                      {reg.dataTransferenciaPrevista || 'Hoje'}
+                      {reg.dataTransferenciaPrevista || 'por definir'}
                     </span>
                   </div>
                   <div>

@@ -30,11 +30,11 @@ export function calcularAlteracoes<T extends object>(base: T, editado: T): Alter
 }
 
 /** Campos da morada de internamento que a UI edita no candidato (o resto vem do servidor). */
-const CAMPOS_MORADA_EDITAVEIS = ['texto', 'pinConfirmadoManualmente'] as const;
+const CAMPOS_MORADA_EDITAVEIS = ['texto', 'freguesia', 'concelho', 'codigoPostal', 'pinConfirmadoManualmente'] as const;
 
 /**
  * Entrada de `atualizarCandidato` a partir das alterações do utilizador: só a validação humana e o
- * texto/pin da morada, com a `versao` mais recente conhecida (o servidor funde-as no candidato guardado).
+ * texto, localidade e pin da morada, com a `versao` mais recente conhecida (o servidor funde-as no candidato guardado).
  * `null` quando nada editável mudou.
  */
 export function entradaAtualizarCandidato(

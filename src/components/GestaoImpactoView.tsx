@@ -87,19 +87,19 @@ export function GestaoImpactoView({
             Impacto &amp; Gestão UHD
           </h2>
           <p className="text-xs text-[var(--eds-text-icon-label)] mt-1">
-            Indicadores operacionais acumulados · ULS Amadora/Sintra
+            Só o que está registado na aplicação. Os totais por mês estão em Métricas · ULS Amadora/Sintra
           </p>
         </div>
       </div>
 
       {/* 4-Column Executive KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <div className="eds-card p-5">
           <div className="text-xs font-semibold text-[var(--eds-text-icon-label)]">
-            Dias de Cama Libertados (Mês)
+            Dias em casa dos doentes atuais
           </div>
           <div className="text-3xl font-bold font-mono-tabular text-[var(--eds-text-icon-default)] mt-2">
-            {kpis.diasCamaLibertadosMes}
+            {kpis.diasEmCasa}
           </div>
           <div className="text-xs text-[var(--eds-text-icon-green)] font-semibold mt-1.5">
             {kpis.camasVirtuaisOcupadas} camas ativas hoje
@@ -111,7 +111,7 @@ export function GestaoImpactoView({
             Taxa de Conversão do SU
           </div>
           <div className="text-3xl font-bold font-mono-tabular text-[var(--eds-text-icon-default)] mt-2">
-            {kpis.taxaConversaoPct}%
+            {kpis.taxaConversaoPct === null ? 'Sem dados' : `${kpis.taxaConversaoPct}%`}
           </div>
           <div className="text-xs text-[var(--eds-text-icon-label)] mt-1.5">
             {recusas.length} não admissões registadas
@@ -120,27 +120,16 @@ export function GestaoImpactoView({
 
         <div className="eds-card p-5">
           <div className="text-xs font-semibold text-[var(--eds-text-icon-label)]">
-            Quilómetros Poupados
+            Quilómetros poupados hoje
           </div>
           <div className="text-3xl font-bold font-mono-tabular text-[var(--eds-text-icon-default)] mt-2">
-            {kpis.kmPoupadosMes} km
+            {kpis.kmPoupadosHoje} km
           </div>
           <div className="text-xs text-[var(--eds-text-icon-label)] mt-1.5">
-            ~{kpis.horasViaturaPoupadasMes} h de condução poupadas
+            Estimativa das rotas otimizadas hoje
           </div>
         </div>
 
-        <div className="eds-card p-5">
-          <div className="text-xs font-semibold text-[var(--eds-text-icon-label)]">
-            Poupança Hospitalar Estimada
-          </div>
-          <div className="text-3xl font-bold font-mono-tabular text-[var(--eds-text-icon-default)] mt-2">
-            €{kpis.poupancaEstimadaEur.toLocaleString('pt-PT')}
-          </div>
-          <div className="text-xs text-[var(--eds-text-icon-label)] mt-1.5">
-            Diferencial internamento convencional vs. UHD
-          </div>
-        </div>
       </div>
 
       {/* Monitorização de Visitas & Níveis de Prevenção */}

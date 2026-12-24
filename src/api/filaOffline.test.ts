@@ -47,6 +47,18 @@ describe('filaOffline', () => {
     assert.deepEqual(fila.itens().map((p) => p.idComando), ['id-2', 'id-3']);
   });
 
+  it('408, 425 e 429 são passageiros: o registo fica na fila', async () => {
+    for (const estado of [408, 425, 429]) {
+      const fila = criarFilaOffline(memoria());
+      fila.enfileirar(pedido(1));
+      const r = await fila.reenviarFila(async () => {
+        throw new ErroApi(estado, 'passageiro');
+      }, 'u1');
+      assert.equal(r.falhados, 0, String(estado));
+      assert.equal(fila.tamanho(), 1, String(estado));
+    }
+  });
+
   it('409 no 1.º: removido da fila e devolvido como falhado; os seguintes continuam', async () => {
     const fila = criarFilaOffline(memoria());
     [1, 2].forEach((n) => fila.enfileirar(pedido(n)));

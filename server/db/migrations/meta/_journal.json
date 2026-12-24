@@ -169,6 +169,13 @@
       "when": 1798075993980,
       "tag": "0023_equipa_segura",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798076339979,
+      "tag": "0024_visitas_e_alta_por_confirmar",
+      "breakpoints": true
     }
   ]
 }

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { quandoLisboa } from '../../shared/datas';
 import { reavaliacaoPendente, segurancaEquipaPorConfirmar } from '../engine/situacaoClinica';
+import { porVisitar } from '../dominio/comandos/rotas';
 import { useAgora } from './useAgora';
 import type {
   ConflitoSync,
@@ -52,7 +53,7 @@ interface CamasCapacidadeViewProps {
   avaliacoesUHD: RegistoAvaliacaoUHD[];
   pedidosNaoProgramados: PedidoVisitaNaoProgramada[];
   capacidadeMaximaCamas: number;
-  onToggleEquipaAtiva: (equipaId: string) => void;
+  onToggleEquipaAtiva: (equipaId: string, confirmarSemEquipa?: boolean) => void;
   onReotimizarEquipasAtivas: () => void;
   onResolverLoneWorker: (episodioId: string) => void;
   /** `null` se o servidor aceitou; senão o motivo da recusa. */
@@ -60,7 +61,8 @@ interface CamasCapacidadeViewProps {
   onAnularAlta: (episodioId: string) => Promise<string | null>;
   onSessaoExpirada: () => void;
   sessaoExpirada: boolean;
-  onAlterarPrescricaoServidor: (episodioId: string) => void;
+  /** Só na demonstração: `undefined` esconde o botão. */
+  onAlterarPrescricaoServidor?: (episodioId: string) => void;
   onResolverConflito: (
     conflitoId: string,
     decisao: 'manter_servidor_anexar_registo' | 'validar_administracao_terreno'
@@ -70,6 +72,15 @@ interface CamasCapacidadeViewProps {
   onResolverPedidoNaoProgramado: (pedidoId: string) => void;
   onAbrirModoTerreno: (episodioId: string) => void;
 }
+
+const textoPrevisaoAlta = (ep: EpisodioUHD) =>
+  ep.previsaoAltaDias === null
+    ? 'Alta por confirmar'
+    : ep.altaHoje
+      ? 'Alta hoje'
+      : ep.previsaoAltaDias < 0
+        ? `Alta prevista há ${-ep.previsaoAltaDias}d`
+        : `Alta em ${ep.previsaoAltaDias}d`;
 
 export function CamasCapacidadeView({
   perfilAtivo,
@@ -101,6 +112,8 @@ export function CamasCapacidadeView({
   const [altaPedida, setAltaPedida] = useState<{ episodioId: string; tipo?: TipoFecho } | null>(null);
   const [anulacao, setAnulacao] = useState<{ episodioId: string; aEnviar: boolean; erro?: string } | null>(null);
 
+  const [equipaADesativar, setEquipaADesativar] = useState<string | null>(null);
+
   const agora = useAgora();
 
   const episodiosAtivos = useMemo(
@@ -124,7 +137,7 @@ export function CamasCapacidadeView({
       );
     }
     if (filtroRisco === 'alta') {
-      return episodiosAtivos.filter((e) => e.altaHoje || e.previsaoAltaDias <= 1);
+      return episodiosAtivos.filter((e) => e.altaHoje || (e.previsaoAltaDias !== null && e.previsaoAltaDias <= 1));
     }
     return episodiosAtivos;
   }, [episodiosAtivos, filtroRisco, agora]);
@@ -412,6 +425,7 @@ export function CamasCapacidadeView({
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {equipas.map((eq) => {
             const count = episodiosAtivos.filter((e) => e.equipaId === eq.id).length;
+            const faltam = porVisitar(episodios, eq.id).length;
             return (
               <div
                 key={eq.id}
@@ -435,7 +449,9 @@ export function CamasCapacidadeView({
                   </div>
                   <button
                     type="button"
-                    onClick={() => onToggleEquipaAtiva(eq.id)}
+                    onClick={() =>
+                      eq.ativa && faltam > 0 ? setEquipaADesativar(eq.id) : onToggleEquipaAtiva(eq.id)
+                    }
                     aria-pressed={eq.ativa}
                     className={`px-2.5 py-1 text-xs font-semibold rounded-[var(--eds-shape-small)] border whitespace-nowrap transition-colors cursor-pointer ${
                       eq.ativa
@@ -446,6 +462,34 @@ export function CamasCapacidadeView({
                     {eq.ativa ? 'Ativa' : 'Indisponível'}
                   </button>
                 </div>
+
+                {equipaADesativar === eq.id && eq.ativa && (
+                  <div role="alertdialog" aria-label={`Equipa indisponível — ${eq.nome}`} className="mt-3 space-y-2 text-xs">
+                    <p className="font-semibold text-[var(--eds-text-icon-orange)]">
+                      {faltam} doente(s) por visitar ficam sem equipa até serem transferidos ou as rotas reotimizadas.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <EdsButton
+                        variant="danger"
+                        size="sm"
+                        onClick={() => {
+                          setEquipaADesativar(null);
+                          onToggleEquipaAtiva(eq.id, true);
+                        }}
+                      >
+                        Pôr indisponível
+                      </EdsButton>
+                      <EdsButton variant="neutral" size="sm" onClick={() => setEquipaADesativar(null)}>
+                        Cancelar
+                      </EdsButton>
+                    </div>
+                  </div>
+                )}
+                {!eq.ativa && faltam > 0 && (
+                  <p role="alert" className="mt-3 text-xs font-semibold text-[var(--eds-text-icon-red)]">
+                    {faltam} doente(s) sem equipa hoje. Reotimize as rotas ou transfira-os no Mapa.
+                  </p>
+                )}
 
                 <div className="mt-3 text-xs text-[var(--eds-text-icon-label)] space-y-1">
                   <div className="flex items-center gap-1.5">
@@ -632,7 +676,7 @@ export function CamasCapacidadeView({
                         Dia {ep.diaInternamento}
                       </div>
                       <div className="text-[var(--eds-text-icon-label)] mt-0.5">
-                        {ep.altaHoje ? 'Alta hoje' : `Alta em ${ep.previsaoAltaDias}d`}
+                        {textoPrevisaoAlta(ep)}
                       </div>
                     </td>
                     <td className="eds-celula-acoes align-top text-right">
@@ -675,13 +719,15 @@ export function CamasCapacidadeView({
                         >
                           Teve alta
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => onAlterarPrescricaoServidor(ep.id)}
-                          className="eds-acao text-[11px] font-medium text-[var(--eds-text-icon-label)] hover:text-[var(--eds-text-icon-default)]"
-                        >
-                          Ajustar prescrição
-                        </button>
+                        {onAlterarPrescricaoServidor && (
+                          <button
+                            type="button"
+                            onClick={() => onAlterarPrescricaoServidor(ep.id)}
+                            className="eds-acao text-[11px] font-medium text-[var(--eds-text-icon-label)] hover:text-[var(--eds-text-icon-default)]"
+                          >
+                            Ajustar prescrição (demonstração)
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

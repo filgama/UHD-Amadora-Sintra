@@ -1,3 +1,5 @@
+import { horaLisboa } from '../../shared/datas';
+import { localizacaoFiavel } from '../engine/uhdAssessment';
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -82,6 +84,8 @@ interface ModoTerrenoViewProps {
   cenarioLocalizacao: CenarioLocalizacaoTerreno;
   coordsDispositivo: Coordenadas;
   configuracaoIT: ConfiguracaoIntegracaoIT;
+  /** Mostra o simulador de rede e localização. */
+  modoDemo: boolean;
   ultimaSincronizacaoAuto: ResultadoSincronizacaoAuto | null;
   episodioFocoId: string | null;
   timeoutTerrenoPinMinutos: number;
@@ -99,7 +103,7 @@ interface ModoTerrenoViewProps {
   onRegistarCheckIn: (
     episodioId: string,
     modo: 'gps_geofence' | 'manual_override',
-    distanciaMetros: number
+    distanciaMetros?: number
   ) => Promise<ResultadoEnvio>;
   onRegistarSinaisVitais: (
     episodioId: string,
@@ -119,6 +123,25 @@ interface ModoTerrenoViewProps {
     notaFinal: string,
     acaoEquipamento?: 'recolhido_viatura' | 'recolha_posterior'
   ) => Promise<ResultadoEnvio>;
+}
+
+const LABEL_ESTACIONAMENTO = {
+  Facil: 'fácil',
+  Moderado: 'moderado',
+  Critico: 'difícil',
+  PorConfirmar: 'por confirmar',
+} as const;
+
+/** Posição do telemóvel, ou `null` se não houver GPS, autorização ou resposta em 8 segundos. */
+function lerPosicao(): Promise<Coordenadas | null> {
+  return new Promise((resolve) => {
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) return resolve(null);
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
+      () => resolve(null),
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30_000 }
+    );
+  });
 }
 
 const ATALHOS_NOTA = [
@@ -145,6 +168,7 @@ export function ModoTerrenoView({
   cenarioLocalizacao,
   coordsDispositivo,
   configuracaoIT,
+  modoDemo,
   ultimaSincronizacaoAuto,
   episodioFocoId,
   timeoutTerrenoPinMinutos,
@@ -178,7 +202,6 @@ export function ModoTerrenoView({
   if (episodioAtivo && episodioAtivo.id !== visitIdSelecionado) setVisitIdSelecionado(episodioAtivo.id);
   const teveAlta = episodioAtivo?.estado === 'alta_concluida';
 
-  const [gpsDriftMetros, setGpsDriftMetros] = useState<number>(65);
   const [rascunho, setRascunho] = useState<RascunhoVisita>(() => rascunhoVisita(episodioAtivo));
   // Outro doente no ecrã: nada do que foi preenchido passa para ele (ajuste durante o render).
   if (rascunho.episodioId !== (episodioAtivo?.id ?? '')) setRascunho(rascunhoVisita(episodioAtivo));
@@ -284,24 +307,29 @@ export function ModoTerrenoView({
     equipamentosDoDoente.length > 0 &&
     decisaoEquipAlta === '';
 
-  const geofenceStatus = useMemo(() => {
-    if (!episodioAtivo) return null;
-    const latOffset = gpsDriftMetros / 111111;
-    return verificarGeofenceOffline(
-      {
-        lat: episodioAtivo.moradaInternamento.coords.lat + latOffset,
-        lon: episodioAtivo.moradaInternamento.coords.lon,
-      },
-      episodioAtivo.moradaInternamento.coords,
-      180
-    );
-  }, [episodioAtivo, gpsDriftMetros]);
-
   const navLinks = useMemo(
     () =>
-      episodioAtivo ? gerarDeepLinksNavegacao(episodioAtivo.moradaInternamento.coords) : null,
+      episodioAtivo
+        ? gerarDeepLinksNavegacao(
+            episodioAtivo.moradaInternamento.coords,
+            // Localização por confirmar: navega pela morada escrita, não por um ponto que pode ser outra casa.
+            localizacaoFiavel(episodioAtivo.moradaInternamento)
+              ? undefined
+              : [episodioAtivo.moradaInternamento.texto, episodioAtivo.moradaInternamento.codigoPostal, episodioAtivo.moradaInternamento.freguesia]
+                  .filter(Boolean)
+                  .join(', ')
+          )
+        : null,
     [episodioAtivo]
   );
+
+  /** Chegada «por GPS» só com uma leitura real do telemóvel perto da casa; sem ela, é um registo à mão. */
+  const registarChegada = async (ep: EpisodioUHD): Promise<ResultadoEnvio> => {
+    const gps = localizacaoFiavel(ep.moradaInternamento) ? await lerPosicao() : null;
+    if (!gps) return onRegistarCheckIn(ep.id, 'manual_override');
+    const { dentroDoRaio, distanciaMetros } = verificarGeofenceOffline(gps, ep.moradaInternamento.coords, 180);
+    return onRegistarCheckIn(ep.id, dentroDoRaio ? 'gps_geofence' : 'manual_override', distanciaMetros);
+  };
 
   const leituraVitais = useMemo(() => lerVitais({ pas, pad, fc, spo2, temp }), [pas, pad, fc, spo2, temp]);
   /** `null` enquanto faltar um valor: sem todos os valores não há avaliação. */
@@ -327,10 +355,7 @@ export function ModoTerrenoView({
     }
     const sv: SinaisVitais = {
       ...leituraVitais.valores,
-      registadoEm: new Date().toLocaleTimeString('pt-PT', {
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
+      registadoEm: horaLisboa(new Date()),
     };
     const critico = avaliacaoVitaisAtual.nivel === 'critico';
     const resultado = await enviarRegisto(
@@ -374,10 +399,12 @@ export function ModoTerrenoView({
                     ? 'Sem Rede (Modo Offline)'
                     : 'Em Rota (Rede Móvel)'}
               </EdsBadge>
-              <span className="tabular-nums">
-                Hospital a {avaliacaoSyncHFF.proximidade.distanciaFormatada}
-              </span>
-              <span aria-hidden="true" className="text-[var(--eds-border-default)]">·</span>
+              {modoDemo && (
+                <>
+                  <span className="tabular-nums">Hospital a {avaliacaoSyncHFF.proximidade.distanciaFormatada}</span>
+                  <span aria-hidden="true" className="text-[var(--eds-border-default)]">·</span>
+                </>
+              )}
               <span className="tabular-nums font-semibold text-[var(--eds-text-icon-default)]">
                 {eventosOfflinePendentes.length} por sincronizar
               </span>
@@ -496,6 +523,7 @@ export function ModoTerrenoView({
               <Trash2 className="w-4 h-4" aria-hidden="true" />
               Limpar Fim de Turno
             </EdsButton>
+            {modoDemo && (
             <EdsButton
               variant={mostrarSimulador ? 'secondary' : 'neutral'}
               size="md"
@@ -510,11 +538,12 @@ export function ModoTerrenoView({
                 <ChevronDown className="w-4 h-4" aria-hidden="true" />
               )}
             </EdsButton>
+            )}
           </div>
         </div>
 
         {/* Collapsible Pilot Simulator Controls */}
-        {mostrarSimulador && (
+        {modoDemo && mostrarSimulador && (
           <div className="pt-3 border-t border-[var(--eds-border-subtle-divider)] bg-[var(--eds-background-fill-02)] -mx-4 sm:-mx-5 px-4 sm:px-5 pb-2 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
               <div className="font-semibold text-[var(--eds-text-icon-default)] flex items-center gap-1.5">
@@ -583,24 +612,6 @@ export function ModoTerrenoView({
                 Usar GPS Real
               </EdsButton>
             </div>
-
-            <label className="flex flex-col sm:flex-row sm:items-center gap-2 text-xs text-[var(--eds-text-icon-default)] pt-1">
-              <span className="font-medium whitespace-nowrap">
-                Simular distância GPS ao domicílio:
-              </span>
-              <input
-                type="range"
-                min={10}
-                max={260}
-                step={5}
-                value={gpsDriftMetros}
-                onChange={(e) => setGpsDriftMetros(Number(e.target.value))}
-                className="flex-1 accent-[var(--eds-button-primary)]"
-              />
-              <span className="font-mono-tabular font-semibold whitespace-nowrap">
-                {geofenceStatus?.distanciaMetros ?? gpsDriftMetros} m
-              </span>
-            </label>
 
             {estadoGpsReal && (
               <div className="text-[11px] text-[var(--eds-text-icon-label)]">{estadoGpsReal}</div>
@@ -872,7 +883,7 @@ export function ModoTerrenoView({
                       value={episodioAtivo.fichaSobrevivencia.andarElevador}
                     />
                     <div className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
-                      Estacionamento ({episodioAtivo.fichaSobrevivencia.estacionamento}):{' '}
+                      Estacionamento ({LABEL_ESTACIONAMENTO[episodioAtivo.fichaSobrevivencia.estacionamento]}):{' '}
                       {episodioAtivo.fichaSobrevivencia.notaEstacionamento}
                     </div>
                   </div>
@@ -906,42 +917,20 @@ export function ModoTerrenoView({
                       </EdsBadge>
                     )}
 
-                    {geofenceStatus?.dentroDoRaio ? (
-                      <EdsButton
-                        variant="primary"
-                        size="touch"
-                        disabled={aEnviar || teveAlta}
-                        onClick={() =>
-                          void enviarRegisto(() => onRegistarCheckIn(
-                            episodioAtivo.id,
-                            'gps_geofence',
-                            geofenceStatus.distanciaMetros
-                          ), 'Chegada registada.')
-                        }
-                      >
-                        <MapPin className="w-4 h-4" aria-hidden="true" />
-                        Confirmar Chegada
-                      </EdsButton>
-                    ) : (
-                      <EdsButton
-                        variant="secondary"
-                        size="touch"
-                        disabled={aEnviar || teveAlta}
-                        onClick={() =>
-                          void enviarRegisto(() => onRegistarCheckIn(
-                            episodioAtivo.id,
-                            'manual_override',
-                            geofenceStatus?.distanciaMetros ?? gpsDriftMetros
-                          ), 'Chegada manual registada.')
-                        }
-                      >
-                        <AlertTriangle
-                          className="w-4 h-4 text-[var(--eds-text-icon-orange)]"
-                          aria-hidden="true"
-                        />
-                        Registar Chegada Manual
-                      </EdsButton>
-                    )}
+                    <EdsButton
+                      variant={episodioAtivo.checkInAt ? 'neutral' : 'primary'}
+                      size="touch"
+                      disabled={aEnviar || teveAlta}
+                      onClick={() =>
+                        void enviarRegisto(
+                          () => registarChegada(episodioAtivo),
+                          'Chegada registada.'
+                        )
+                      }
+                    >
+                      <MapPin className="w-4 h-4" aria-hidden="true" />
+                      {episodioAtivo.checkInAt ? 'Registar chegada de novo' : 'Registar chegada'}
+                    </EdsButton>
                   </div>
                 </div>
 
@@ -1098,12 +1087,7 @@ export function ModoTerrenoView({
                             episodioAtivo.id,
                             `Terapêutica administrada: ${episodioAtivo.prescricao.descricao}`
                           ),
-                        `Administração terapêutica registada (${
-                          estadoRedeTerreno === 'rede_hospital_hff' &&
-                          configuracaoIT.sincronizacaoAutomaticaRedeHFF
-                            ? 'sincronizado na rede HFF'
-                            : 'em fila local até regresso à rede HFF'
-                        }).`
+                        'Administração terapêutica registada.'
                       )
                     }
                   >

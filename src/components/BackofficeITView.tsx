@@ -52,6 +52,8 @@ interface BackofficeITViewProps {
   onSimularRegressoSU: () => void;
   /** Resolve `true` quando o servidor gravou. */
   onGuardarConfiguracaoIT: (novaConfig: ConfiguracaoIntegracaoIT) => Promise<boolean>;
+  /** Mostra as simulações de mensagens. */
+  modoDemo: boolean;
   onReporDadosPiloto: () => void;
   onSimularAvisoTimeout: () => void;
   onBloquearSessaoAgora: () => void;
@@ -72,6 +74,7 @@ export function BackofficeITView({
   onGerarHL7,
   onSimularRegressoSU,
   onGuardarConfiguracaoIT,
+  modoDemo,
   onReporDadosPiloto,
   onSimularAvisoTimeout,
   onBloquearSessaoAgora,
@@ -208,6 +211,7 @@ export function BackofficeITView({
     }
     setErroConfig(null);
     const agora = new Date().toLocaleString('pt-PT', {
+      timeZone: 'Europe/Lisbon',
       day: '2-digit',
       month: '2-digit',
       hour: '2-digit',
@@ -243,16 +247,18 @@ export function BackofficeITView({
           </p>
         </div>
 
+        {modoDemo && (
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <EdsButton variant="danger" size="sm" onClick={onSimularRegressoSU}>
             <ShieldAlert className="w-4 h-4" aria-hidden="true" />
-            Simular ADT^A04 (Doente UHD a caminho do hospital)
+            Simular doente a caminho do SU
           </EdsButton>
           <EdsButton variant="primary" size="sm" onClick={onGerarHL7}>
             <Plus className="w-4 h-4" aria-hidden="true" />
             Ingerir Mensagem HL7 (SU)
           </EdsButton>
         </div>
+        )}
       </div>
 
       {/* Sub-navigation EDS Tabs */}
@@ -263,7 +269,7 @@ export function BackofficeITView({
           onChange={setSubTab}
           className="border-b-0"
           tabs={[
-            { id: 'hl7', label: 'Mensagens HL7', count: candidatos.length },
+            { id: 'hl7', label: 'Mensagens HL7' },
             { id: 'integracao', label: 'Integração, Rede & Motor JSON' },
             { id: 'rbac_sync', label: 'Permissões RBAC & Sync', count: eventosLog.length },
           ]}
@@ -304,6 +310,13 @@ export function BackofficeITView({
             </div>
 
             <ul className="divide-y divide-[var(--eds-border-subtle-divider)] max-h-[580px] overflow-y-auto">
+              {mensagensFiltradas.length === 0 && (
+                <li className="px-5 py-6 text-xs text-[var(--eds-text-icon-label)]">
+                  {pesquisaHL7
+                    ? 'Nenhuma mensagem corresponde à pesquisa.'
+                    : 'As mensagens têm dados de doentes, por isso o conteúdo não é mostrado à Informática.'}
+                </li>
+              )}
               {mensagensFiltradas.map((msg) => {
                 const selected = mensagemAtiva?.id === msg.id;
                 const estadoLabel =

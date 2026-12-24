@@ -259,7 +259,7 @@ export interface PoliticaElegibilidade {
 export interface FichaSobrevivencia {
   codigoPredio: string;
   andarElevador: string;
-  estacionamento: 'Facil' | 'Moderado' | 'Critico';
+  estacionamento: 'Facil' | 'Moderado' | 'Critico' | 'PorConfirmar';
   notaEstacionamento: string;
   campainha: string;
   animais: string;
@@ -336,7 +336,8 @@ export interface EpisodioUHD {
   sexo: 'M' | 'F';
   diagnostico: string;
   diaInternamento: number;
-  previsaoAltaDias: number;
+  /** `null`: ninguém definiu ainda a data (por confirmar). */
+  previsaoAltaDias: number | null;
   altaHoje: boolean;
   estado: EstadoEpisodio;
   riscoPrioridade: 1 | 2 | 3 | 4; // 1 = mais urgente
@@ -357,6 +358,8 @@ export interface EpisodioUHD {
   duracaoVisitaMin: number;
   equipaId: string;
   ordemNaRota: number;
+  /** Número da visita de hoje (2, 3… quando se marca outra depois de uma já feita). */
+  numeroVisitaHoje?: number;
   visitaConcluidaHoje: boolean;
   visitaNaoProgramadaPendente?: boolean;
   ultimoNivelPrevencao?: NivelPrevencaoHFF;

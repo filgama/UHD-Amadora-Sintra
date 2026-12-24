@@ -205,6 +205,7 @@ export function autenticarUtilizadorAD(
     sessao: {
       perfil: perfilResolvido,
       autenticadoEm: new Date().toLocaleTimeString('pt-PT', {
+        timeZone: 'Europe/Lisbon',
         hour: '2-digit',
         minute: '2-digit',
       }),
@@ -352,6 +353,7 @@ export function aplicarAlteracaoPolitica(
   }
 
   const agora = new Date().toLocaleString('pt-PT', {
+    timeZone: 'Europe/Lisbon',
     day: '2-digit',
     month: '2-digit',
     hour: '2-digit',

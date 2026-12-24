@@ -159,7 +159,7 @@ test('submeterAvaliacaoUHD: admissão cria episódio (replay das transições do
   assert.equal(ep.riscoPrioridade, 2);
   assert.equal(ep.diaInternamento, 1);
   assert.equal(ep.equipaId, e.equipas.find((q) => q.ativa)!.id);
-  assert.equal(ep.prescricao.atualizadoEm, `Hoje ${hora}`);
+  assert.equal(ep.prescricao.atualizadoEm, `11/12 ${hora}`);
   assert.equal(ep.prescricao.atualizadoPor, ctx.perfil.nome);
   assert.equal(ep.fichaSobrevivencia.andarElevador, '12 2º Esq');
   assert.equal(ep.moradaInternamento.texto, 'Rua Teste 12 2º Esq');
@@ -171,7 +171,7 @@ test('submeterAvaliacaoUHD: admissão cria episódio (replay das transições do
   const av = r.estado.avaliacoesUHD[0];
   assert.equal(r.estado.avaliacoesUHD.length, e.avaliacoesUHD.length + 1);
   assert.equal(av.episodioId, ep.id);
-  assert.equal(av.registadoEm, `Hoje ${hora}`);
+  assert.equal(av.registadoEm, `11/12 ${hora}`);
   assert.equal(av.registadoPorNome, ctx.perfil.nome);
   assert.equal(r.estado.recusas.length, e.recusas.length);
   assert.match(r.mensagem!, new RegExp(`^${c.nome} admitido em cama virtual UHD \\(${LABELS_TIPO_AVALIACAO_UHD[av.tipoAvaliacao]}`));
@@ -287,7 +287,7 @@ test('submeterAvaliacaoUHD: recusa cria RegistoRecusa', () => {
   assert.equal(rec.motivo, 'sem_vaga_uhd');
   assert.deepEqual(rec.motivos, ['sem_vaga_uhd', 'outros']);
   assert.equal(rec.outroMotivoTexto, 'detalhe');
-  assert.equal(rec.data, `Hoje ${hora}`);
+  assert.equal(rec.data, `11/12 ${hora}`);
   assert.equal(rec.freguesia, c.moradaInternamento.freguesia);
   const cand = r.estado.candidatos.find((x) => x.id === c.id)!;
   assert.equal(cand.estadoTriagem, 'recusado');

@@ -87,6 +87,9 @@ export function MonitorizacaoVisitaForm({
   const [errosPorCampo, setErrosPorCampo] = useState<Record<string, string>>({});
   const [ultimoGuardado, setUltimoGuardado] = useState<string | null>(null);
   const [aSubmeter, setASubmeter] = useState(false);
+  /** O que já foi gravado: o mesmo registo não se grava duas vezes. */
+  const [gravado, setGravado] = useState<string | null>(null);
+  const jaGravado = gravado !== null && gravado === JSON.stringify(rascunho);
 
   const limparErroCampo = (campo: string) => {
     setErrosPorCampo((prev) => {
@@ -114,6 +117,13 @@ export function MonitorizacaoVisitaForm({
       },
     }));
   }, [episodio.checkInAt, episodio.checkInModo]);
+
+  useEffect(() => {
+    if (!episodio.checkOutAt) return;
+    setRascunho((prev) =>
+      prev.presencial.saidaHora ? prev : { ...prev, presencial: { ...prev.presencial, saidaHora: episodio.checkOutAt! } }
+    );
+  }, [episodio.checkOutAt]);
 
   useEffect(() => {
     if (!episodio.visitaNaoProgramadaPendente) return;
@@ -241,7 +251,7 @@ export function MonitorizacaoVisitaForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (aSubmeter || bloqueado) return;
+    if (aSubmeter || bloqueado || jaGravado) return;
     const validacao = validarRascunhoMonitorizacao(rascunho);
     if (!validacao.valido) {
       setErros(validacao.erros);
@@ -258,7 +268,7 @@ export function MonitorizacaoVisitaForm({
       id: `mon-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       episodioId: episodio.id,
       nomeDoente: episodio.nome,
-      registadoEm: `Hoje ${agoraHora}`,
+      registadoEm: agoraHora,
       contextoOrigem: contexto,
       autorNome: perfilAtivo.nome,
       autorNumeroMecanografico: perfilAtivo.numeroMecanografico,
@@ -290,6 +300,7 @@ export function MonitorizacaoVisitaForm({
       setASubmeter(false);
     }
     if (resultado === 'falhou') return;
+    setGravado(JSON.stringify(rascunho));
     setUltimoGuardado(
       modoAviao || resultado === 'em_fila'
         ? `Monitorização guardada na cache offline às ${agoraHora} (pendente de sincronização).`
@@ -1012,8 +1023,8 @@ export function MonitorizacaoVisitaForm({
             Cancelar
           </EdsButton>
         )}
-        <EdsButton type="submit" variant="primary" size={btnSize} disabled={aSubmeter || bloqueado}>
-          {modoAviao ? 'Gravar Monitorização (Offline)' : 'Gravar Monitorização de Visita'}
+        <EdsButton type="submit" variant="primary" size={btnSize} disabled={aSubmeter || bloqueado || jaGravado}>
+          {jaGravado ? 'Gravada' : modoAviao ? 'Gravar Monitorização (Offline)' : 'Gravar Monitorização de Visita'}
         </EdsButton>
       </div>
     </form>

@@ -21,6 +21,7 @@ import type {
 } from '../types/uhd';
 import {
   comporTextoMorada,
+  lerLocalidade,
   gerarRascunhoAvaliacaoUHD,
   inferirMotivosSugeridosDGS,
   LABELS_MOTIVO_INCUMPRIMENTO_HFF,
@@ -52,7 +53,6 @@ interface AvaliacaoUHDFormProps {
   vagasDisponiveis: number;
   equipaWhatIfNome?: string;
   onSincronizarCandidato: (atualizado: CandidatoSU) => void;
-  onConfirmarPinRapido: (candidato: CandidatoSU) => void;
   onAbrirMapaAjustePin: (candidatoId: string) => void;
   /** Pode devolver uma promessa: o botão de submissão fica desativado até ela terminar. */
   onSubmeter: (rascunho: RascunhoAvaliacaoUHD) => void | Promise<unknown>;
@@ -66,7 +66,7 @@ interface SyncCandidatoPendente {
   /** Candidato mais recente visto quando a alteração foi feita (usado se o formulário já mudou de candidato). */
   candidato: CandidatoSU;
   validacao: Partial<CandidatoSU['validacao']>;
-  moradaTexto?: string;
+  morada?: Partial<Pick<CandidatoSU['moradaInternamento'], 'texto' | 'freguesia' | 'concelho' | 'codigoPostal'>>;
 }
 
 const resumoSinais = (sv: SinaisVitais) =>
@@ -183,6 +183,12 @@ function SimNaoRow({
   );
 }
 
+const confirmacoesDe = (c: CandidatoSU) => ({
+  contacto: c.validacao.contactoValidado,
+  cuidador: c.validacao.cuidador24h,
+  personalizadas: c.validacao.validacoesPersonalizadas ?? {},
+});
+
 export function AvaliacaoUHDForm({
   candidato,
   decisaoDGS,
@@ -193,7 +199,6 @@ export function AvaliacaoUHDForm({
   vagasDisponiveis,
   equipaWhatIfNome,
   onSincronizarCandidato,
-  onConfirmarPinRapido,
   onAbrirMapaAjustePin,
   onSubmeter,
   onCancelar,
@@ -209,6 +214,10 @@ export function AvaliacaoUHDForm({
   );
   const [erros, setErros] = useState<Record<string, string>>({});
   const [aSubmeter, setASubmeter] = useState(false);
+  /** Confirmações de quem avalia: ter um número ou um nome escrito não as substitui. */
+  const [confirmacoes, setConfirmacoes] = useState(() => confirmacoesDe(candidato));
+  /** A avaliação que existia quando o rascunho começou: uma mais nova é avisada, nunca aplicada por cima. */
+  const [avaliacaoBaseId, setAvaliacaoBaseId] = useState(avaliacaoAnterior?.id);
   const formRef = useRef<HTMLFormElement>(null);
 
   // Sincronização do candidato: as alterações acumulam-se localmente e seguem num único comando
@@ -232,10 +241,7 @@ export function AvaliacaoUHDForm({
     const base = atual.id === pendente.candidato.id ? atual : pendente.candidato;
     onSincronizarRef.current({
       ...base,
-      moradaInternamento:
-        pendente.moradaTexto !== undefined
-          ? { ...base.moradaInternamento, texto: pendente.moradaTexto }
-          : base.moradaInternamento,
+      moradaInternamento: { ...base.moradaInternamento, ...pendente.morada },
       validacao: { ...base.validacao, ...pendente.validacao },
     });
   };
@@ -247,7 +253,9 @@ export function AvaliacaoUHDForm({
     [candidato.id]
   );
 
-  useEffect(() => {
+  const recomecar = () => {
+    setAvaliacaoBaseId(avaliacaoAnterior?.id);
+    setConfirmacoes(confirmacoesDe(candidato));
     setRascunho(
       gerarRascunhoAvaliacaoUHD({
         candidato,
@@ -258,8 +266,7 @@ export function AvaliacaoUHDForm({
       })
     );
     setErros({});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [candidato.id, avaliacaoAnterior?.id, perfilAtivo.id]);
+  };
 
   const motivosExcecao = listarMotivosExcecaoAdmissao(rascunho, decisaoDGS);
   const podeAutorizarExcecao = podeAutorizarExcecaoAdmissao(perfilAtivo);
@@ -281,13 +288,13 @@ export function AvaliacaoUHDForm({
 
   const syncValidacaoCandidato = (
     parcialValidacao: Partial<CandidatoSU['validacao']>,
-    novaMoradaTexto?: string
+    novaMorada?: SyncCandidatoPendente['morada']
   ) => {
     const anterior = syncPendenteRef.current;
     syncPendenteRef.current = {
       candidato,
       validacao: { ...anterior?.validacao, ...parcialValidacao },
-      moradaTexto: novaMoradaTexto ?? anterior?.moradaTexto,
+      morada: { ...anterior?.morada, ...novaMorada },
     };
     if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
     syncTimerRef.current = window.setTimeout(enviarSyncPendente, ATRASO_SYNC_CANDIDATO_MS);
@@ -371,6 +378,23 @@ export function AvaliacaoUHDForm({
       aria-label="Formulário oficial de Avaliação UHD"
       className="space-y-6 pt-2"
     >
+      {avaliacaoAnterior && avaliacaoAnterior.id !== avaliacaoBaseId && (
+        <EdsSystemNotification
+          severity="warning"
+          title="Um colega acabou de avaliar este doente"
+          action={
+            <EdsButton variant="neutral" size="sm" onClick={recomecar}>
+              Recomeçar com os dados dele
+            </EdsButton>
+          }
+        >
+          <span className="text-xs">
+            Avaliação de {avaliacaoAnterior.registadoPorNome} ({avaliacaoAnterior.registadoEm}). O que escreveu mantém-se
+            aqui; confirme se ainda faz sentido submeter.
+          </span>
+        </EdsSystemNotification>
+      )}
+
       {/* Form Header: 1ª Avaliação / Reavaliação */}
       <div className="pt-4 border-t border-[var(--eds-border-subtle-divider)] space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -503,12 +527,28 @@ export function AvaliacaoUHDForm({
                 setRascunho((prev) => ({ ...prev, contactoDoente: v }));
                 syncValidacaoCandidato({
                   telefoneContacto: v,
-                  contactoValidado: v.trim().length >= 9,
+                  // Outro número volta a precisar de confirmação.
+                  contactoValidado: false,
                 });
+                setConfirmacoes((prev) => ({ ...prev, contacto: false }));
               }}
               placeholder="Ex: 916 204 511"
               className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular"
             />
+            <label className="flex items-center gap-2 min-h-[38px] text-xs text-[var(--eds-text-icon-default)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={confirmacoes.contacto}
+                disabled={!rascunho.contactoDoente.trim()}
+                onChange={(e) => {
+                  const contacto = e.target.checked;
+                  setConfirmacoes((prev) => ({ ...prev, contacto }));
+                  syncValidacaoCandidato({ contactoValidado: contacto });
+                }}
+                className="w-4 h-4 accent-[var(--eds-button-primary)]"
+              />
+              Contacto confirmado por chamada
+            </label>
           </div>
         </div>
       </fieldset>
@@ -534,15 +574,8 @@ export function AvaliacaoUHDForm({
                     ...prev,
                     cuidadorNaoAplicavelAutonomo: autonomo,
                   }));
-                  syncValidacaoCandidato({
-                    cuidador24h:
-                      autonomo ||
-                      Boolean(
-                        rascunho.cuidadorNome.trim() ||
-                          rascunho.cuidadorTelemovel.trim() ||
-                          rascunho.cuidadorTelefone.trim()
-                      ),
-                  });
+                  setConfirmacoes((prev) => ({ ...prev, cuidador: false }));
+                  syncValidacaoCandidato({ cuidador24h: autonomo });
                 }}
                 className="w-4 h-4 accent-[var(--eds-button-primary)]"
               />
@@ -573,11 +606,6 @@ export function AvaliacaoUHDForm({
                   onChange={(e) => {
                     const v = e.target.value;
                     setRascunho((prev) => ({ ...prev, cuidadorNome: v }));
-                    syncValidacaoCandidato({
-                      cuidador24h: Boolean(
-                        v.trim() || rascunho.cuidadorTelemovel.trim() || rascunho.cuidadorTelefone.trim()
-                      ),
-                    });
                   }}
                   placeholder="Nome completo do cuidador"
                   className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs"
@@ -647,17 +675,28 @@ export function AvaliacaoUHDForm({
                   onChange={(e) => {
                     const v = e.target.value;
                     setRascunho((prev) => ({ ...prev, cuidadorTelemovel: v }));
-                    syncValidacaoCandidato({
-                      cuidador24h: Boolean(
-                        rascunho.cuidadorNome.trim() || v.trim() || rascunho.cuidadorTelefone.trim()
-                      ),
-                    });
                   }}
                   placeholder="Ex: 918 440 212"
                   className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular"
                 />
               </div>
             </div>
+          )}
+
+          {!rascunho.cuidadorNaoAplicavelAutonomo && (
+            <label className="flex items-center gap-2 min-h-[38px] text-xs text-[var(--eds-text-icon-default)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={confirmacoes.cuidador}
+                onChange={(e) => {
+                  const cuidador = e.target.checked;
+                  setConfirmacoes((prev) => ({ ...prev, cuidador }));
+                  syncValidacaoCandidato({ cuidador24h: cuidador });
+                }}
+                className="w-4 h-4 accent-[var(--eds-button-primary)]"
+              />
+              Cuidador disponível 24 horas, confirmado com a pessoa
+            </label>
           )}
 
           <div className="divide-y divide-[var(--eds-border-subtle-divider)] border-t border-[var(--eds-border-subtle-divider)] mt-2">
@@ -690,7 +729,7 @@ export function AvaliacaoUHDForm({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {criteriosPersonalizados.map((crit) => {
-                  const checked = Boolean(candidato.validacao.validacoesPersonalizadas?.[crit.id]);
+                  const checked = Boolean(confirmacoes.personalizadas[crit.id]);
                   return (
                     <label
                       key={crit.id}
@@ -700,13 +739,10 @@ export function AvaliacaoUHDForm({
                         type="checkbox"
                         checked={checked}
                         onChange={() => {
-                          const atual = candidato.validacao.validacoesPersonalizadas ?? {};
-                          syncValidacaoCandidato({
-                            validacoesPersonalizadas: {
-                              ...atual,
-                              [crit.id]: !atual[crit.id],
-                            },
-                          });
+                          // Parte do que está no ecrã: dois cliques seguidos contam os dois.
+                          const personalizadas = { ...confirmacoes.personalizadas, [crit.id]: !checked };
+                          setConfirmacoes((prev) => ({ ...prev, personalizadas }));
+                          syncValidacaoCandidato({ validacoesPersonalizadas: personalizadas });
                         }}
                         className="w-4 h-4 accent-[var(--eds-button-primary)]"
                       />
@@ -735,20 +771,14 @@ export function AvaliacaoUHDForm({
               </span>
               {precisaAjustePin ? (
                 <>
+                  <EdsBadge severity="mid">Localização por confirmar</EdsBadge>
                   <EdsButton
                     variant="secondary"
-                    size="sm"
-                    onClick={() => onConfirmarPinRapido(candidato)}
-                  >
-                    Confirmar morada
-                  </EdsButton>
-                  <EdsButton
-                    variant="tertiary"
                     size="sm"
                     onClick={() => onAbrirMapaAjustePin(candidato.id)}
                   >
                     <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-                    Ajustar no mapa
+                    Confirmar no mapa
                   </EdsButton>
                 </>
               ) : (
@@ -784,7 +814,7 @@ export function AvaliacaoUHDForm({
                   const v = e.target.value;
                   limparErro('ruaAvTravessa');
                   setRascunho((prev) => ({ ...prev, ruaAvTravessa: v }));
-                  syncValidacaoCandidato({}, comporTextoMorada(v, rascunho.numeroAndar));
+                  syncValidacaoCandidato({}, { texto: comporTextoMorada(v, rascunho.numeroAndar) });
                 }}
                 className={`eds-input w-full min-h-[38px] px-3 py-1.5 text-xs ${
                   erros.ruaAvTravessa ? 'eds-input-error' : ''
@@ -816,7 +846,7 @@ export function AvaliacaoUHDForm({
                   const v = e.target.value;
                   limparErro('numeroAndar');
                   setRascunho((prev) => ({ ...prev, numeroAndar: v }));
-                  syncValidacaoCandidato({}, comporTextoMorada(rascunho.ruaAvTravessa, v));
+                  syncValidacaoCandidato({}, { texto: comporTextoMorada(rascunho.ruaAvTravessa, v) });
                 }}
                 placeholder="Ex: 54 4º Esq"
                 className={`eds-input w-full min-h-[38px] px-3 py-1.5 text-xs ${
@@ -849,6 +879,19 @@ export function AvaliacaoUHDForm({
                   limparErro('freguesiaLocalidadeCP');
                   setRascunho((prev) => ({ ...prev, freguesiaLocalidadeCP: e.target.value }));
                 }}
+                // Só ao sair do campo: a meio da escrita ainda não se sabe o concelho.
+                onBlur={(e) => {
+                  const lida = lerLocalidade(e.target.value, candidato.moradaInternamento);
+                  if (!lida.concelho) {
+                    setErros((prev) => ({
+                      ...prev,
+                      freguesiaLocalidadeCP: 'Escreva também o concelho, separado por uma vírgula.',
+                    }));
+                    return;
+                  }
+                  syncValidacaoCandidato({}, lida);
+                }}
+                placeholder="Freguesia, Concelho, 0000-000"
                 className={`eds-input w-full min-h-[38px] px-3 py-1.5 text-xs ${
                   erros.freguesiaLocalidadeCP ? 'eds-input-error' : ''
                 }`}

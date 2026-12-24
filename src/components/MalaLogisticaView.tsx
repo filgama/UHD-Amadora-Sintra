@@ -16,6 +16,7 @@ import type {
 } from '../types/uhd';
 import {
   calcularEstabilidadeAmostra,
+  chaveItemMala,
   gerarMalaEquipa,
 } from '../engine/clinicalOps';
 import { EdsBadge, EdsButton, type EdsSeverity } from './eds/EdsPrimitives';
@@ -70,7 +71,7 @@ export function MalaLogisticaView({
   );
 
   const preparadosCount = itensMala.filter(
-    (item) => malaCheckedIds[`${equipaEfetivaId}::${item.nome}`]
+    (item) => malaCheckedIds[chaveItemMala(equipaEfetivaId, item)]
   ).length;
 
   const amostrasPendentes = amostras.filter((a) => a.estado !== 'entregue_laboratorio');
@@ -145,7 +146,7 @@ export function MalaLogisticaView({
           ) : (
             <ul className="divide-y divide-[var(--eds-border-subtle-divider)]">
               {itensMala.map((item) => {
-                const key = `${equipaEfetivaId}::${item.nome}`;
+                const key = chaveItemMala(equipaEfetivaId, item);
                 const checked = Boolean(malaCheckedIds[key]);
                 return (
                   <li key={key}>

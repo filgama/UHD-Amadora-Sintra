@@ -4,11 +4,12 @@ import {
   type DefinicaoComando,
   type EstadoDominio,
 } from '../../../shared/estado';
-import { gerarMalaEquipa, proximoEstadoEquipamento } from '../../engine/clinicalOps';
+import { chaveItemMala, gerarMalaEquipa, proximoEstadoEquipamento } from '../../engine/clinicalOps';
 import { otimizarRotasVRP } from '../../engine/geoRouting';
+import { horaParaMinutos } from '../../engine/geoRouting';
 import type { EpisodioUHD, EquipaTurno } from '../../types/uhd';
 import { permitirClinico } from './permissoes';
-import { horaHHMM } from './tempo';
+import { diaHora, horaHHMM } from './tempo';
 
 /** Fator de trânsito por omissão (valor inicial do App; o App deixa o utilizador alterá-lo, por isso é opcional na entrada). */
 const FATOR_TRANSITO = 1.1;
@@ -28,14 +29,31 @@ function episodioDe(estado: EstadoDominio, id: string): EpisodioUHD {
 }
 
 // --- toggleEquipaAtiva ---
-export const toggleEquipaAtiva: DefinicaoComando<{ equipaId: string }> = {
+/** Doentes da equipa ainda por visitar hoje. */
+export function porVisitar(episodios: EpisodioUHD[], equipaId: string): EpisodioUHD[] {
+  return episodios.filter(
+    (e) => e.equipaId === equipaId && e.estado !== 'alta_concluida' && e.estado !== 'alerta_su' && !e.visitaConcluidaHoje,
+  );
+}
+
+export const toggleEquipaAtiva: DefinicaoComando<{ equipaId: string; confirmarSemEquipa?: boolean }> = {
   nome: 'toggleEquipaAtiva',
-  entrada: z.object({ equipaId: id100 }),
+  entrada: z.object({ equipaId: id100, confirmarSemEquipa: z.boolean().optional() }),
   tipo: 'intencao',
   permitido,
-  executar(estado, { equipaId }) {
-    equipaDe(estado, equipaId);
+  executar(estado, { equipaId, confirmarSemEquipa }) {
+    const equipa = equipaDe(estado, equipaId);
+    const doentes = equipa.ativa ? porVisitar(estado.episodios, equipaId) : [];
+    if (doentes.length > 0 && !confirmarSemEquipa) {
+      throw new ErroComando(
+        'conflito',
+        `${equipa.nome} tem ${doentes.length} doente(s) por visitar. Passe-os para outra equipa ou confirme que ficam sem equipa.`,
+      );
+    }
     return {
+      ...(doentes.length > 0 && {
+        mensagem: `${equipa.nome} indisponível: ${doentes.length} doente(s) por visitar ficaram sem equipa. Reotimize as rotas ou transfira-os.`,
+      }),
       estado: {
         ...estado,
         equipas: estado.equipas.map((eq) => (eq.id === equipaId ? { ...eq, ativa: !eq.ativa } : eq)),
@@ -56,8 +74,13 @@ export const otimizarRotas: DefinicaoComando<{ fatorTransito?: number }, ResumoO
   entrada: z.object({ fatorTransito: z.number().finite().min(0.5).max(3).optional() }),
   tipo: 'intencao',
   permitido,
-  executar(estado, entrada) {
-    const res = otimizarRotasVRP(estado.equipas, estado.episodios, entrada.fatorTransito ?? FATOR_TRANSITO);
+  executar(estado, entrada, ctx) {
+    const res = otimizarRotasVRP(
+      estado.equipas,
+      estado.episodios,
+      entrada.fatorTransito ?? FATOR_TRANSITO,
+      horaParaMinutos(horaHHMM(ctx.agora)),
+    );
     const detalheJanelas =
       res.violacoesResolvidas > 0 ? ` · ${res.violacoesResolvidas} conflito(s) de janela resolvido(s)` : '';
     return {
@@ -152,10 +175,10 @@ export const resolverLoneWorker: DefinicaoComando<{ episodioId: string }> = {
 };
 
 // --- toggleItemMala ---
-/** itemId = `${equipaId}::${nome do item}` (a mesma chave que a vista da mala usa). */
+/** itemId = `chaveItemMala(...)`: leva a quantidade, para a marca cair quando passa a ser precisa outra. */
 export const toggleItemMala: DefinicaoComando<{ itemId: string }> = {
   nome: 'toggleItemMala',
-  entrada: z.object({ itemId: id100 }),
+  entrada: z.object({ itemId: z.string().min(1).max(200) }),
   tipo: 'intencao',
   permitido,
   executar(estado, { itemId }) {
@@ -164,11 +187,10 @@ export const toggleItemMala: DefinicaoComando<{ itemId: string }> = {
       throw new ErroComando('invalido', 'Identificador de item da mala inválido.');
     }
     const equipaId = itemId.slice(0, sep);
-    const nome = itemId.slice(sep + 2);
     equipaDe(estado, equipaId);
     // Um item já assinalado mas entretanto removido da mala (ex.: transferência) pode sempre ser desmarcado.
     const existe =
-      gerarMalaEquipa(equipaId, estado.episodios).some((i) => i.nome === nome) ||
+      gerarMalaEquipa(equipaId, estado.episodios).some((i) => chaveItemMala(equipaId, i) === itemId) ||
       Object.prototype.hasOwnProperty.call(estado.malaCheckedIds, itemId);
     if (!existe) throw new ErroComando('nao_encontrado', 'Item da mala não encontrado.');
     return {
@@ -216,7 +238,6 @@ export const avancarEstadoEquipamento: DefinicaoComando<{ equipamentoId: string 
     if (next === eqp.estado) {
       throw new ErroComando('invalido', 'O equipamento já está pronto; não há estado seguinte.');
     }
-    const hora = horaHHMM(ctx.agora);
     return {
       estado: {
         ...estado,
@@ -228,7 +249,7 @@ export const avancarEstadoEquipamento: DefinicaoComando<{ equipamentoId: string 
                 estado: next,
                 episodioId: next === 'pronto' ? undefined : e.episodioId,
                 nomeDoente: next === 'pronto' ? undefined : e.nomeDoente,
-                ultimaAtualizacao: `Hoje ${hora}`,
+                ultimaAtualizacao: diaHora(ctx.agora),
               },
         ),
       },

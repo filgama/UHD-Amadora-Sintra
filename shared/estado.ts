@@ -40,6 +40,8 @@ export interface ContextoComando {
   agora: Date;
   perfil: PerfilUtilizador;
   modoDemo: boolean;
+  /** Execução local, no browser, de um pedido ainda por enviar. O servidor nunca o define. */
+  semRede?: boolean;
 }
 
 export interface ResultadoComando<D = unknown> {

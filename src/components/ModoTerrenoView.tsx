@@ -204,6 +204,8 @@ export function ModoTerrenoView({
     if (aEnviar || teveAlta) return 'falhou';
     const id = rascunho.episodioId;
     setAEnviar(true);
+    // O sucesso do registo anterior não pode ficar no ecrã se este falhar.
+    alterarRascunho(id, () => ({ feedback: null }));
     try {
       const resultado = await envio();
       if (resultado === 'ok') alterarRascunho(id, () => ({ feedback: mensagemOk }));

@@ -1,4 +1,4 @@
-import { LIMITES_VITAIS, type CampoVital } from '../../shared/limitesVitais';
+import { CAMPOS_VITAIS, LIMITES_VITAIS, type CampoVital } from '../../shared/limitesVitais';
 import type { SinaisVitais } from '../types/uhd';
 
 export type CamposVitais = Record<CampoVital, string | number>;
@@ -12,8 +12,8 @@ export function lerVitais(campos: CamposVitais): LeituraVitais {
   const valores = { pas: 0, pad: 0, fc: 0, spo2: 0, temp: 0 };
   const vazios: string[] = [];
   const errados: string[] = [];
-  for (const campo of Object.keys(LIMITES_VITAIS) as CampoVital[]) {
-    const { nome, min, max, inteiro } = LIMITES_VITAIS[campo];
+  for (const campo of CAMPOS_VITAIS) {
+    const { nome, minAbs: min, maxAbs: max, inteiro } = LIMITES_VITAIS[campo];
     const texto = String(campos[campo]).trim();
     const valor = Number(texto);
     if (texto === '') vazios.push(nome);
@@ -24,7 +24,7 @@ export function lerVitais(campos: CamposVitais): LeituraVitais {
   if (vazios.length + errados.length === 0) return { valores, erro: null };
   const partes = [
     ...(vazios.length > 0 ? [`Falta medir: ${vazios.join(', ')}.`] : []),
-    ...(errados.length > 0 ? [`Valor não aceite: ${errados.join(', ')}. Repita a medição; se se confirmar, ligue à Coordenação UHD.`] : []),
+    ...(errados.length > 0 ? [`Valor não aceite: ${errados.join(', ')}.`] : []),
   ];
   return { valores: null, erro: partes.join(' ') };
 }

@@ -51,6 +51,7 @@ import {
   visitasDaEquipa,
   type RascunhoVisita,
 } from '../dominio/visitaAtiva';
+import { vitaisAConfirmar } from '../../shared/limitesVitais';
 import { lerVitais, rotuloMedicao } from '../dominio/vitaisUi';
 import { MonitorizacaoVisitaForm } from './MonitorizacaoVisitaForm';
 import { HistoricoMonitorizacaoList } from './HistoricoMonitorizacaoList';
@@ -104,7 +105,11 @@ interface ModoTerrenoViewProps {
     modo: 'gps_geofence' | 'manual_override',
     distanciaMetros: number
   ) => Promise<ResultadoEnvio>;
-  onRegistarSinaisVitais: (episodioId: string, vitais: SinaisVitais) => Promise<ResultadoEnvio>;
+  onRegistarSinaisVitais: (
+    episodioId: string,
+    vitais: SinaisVitais,
+    valoresConfirmados: boolean
+  ) => Promise<ResultadoEnvio>;
   onRegistarAdministracao: (episodioId: string, nota: string) => Promise<ResultadoEnvio>;
   onRegistarColheitaSangue: (
     episodioId: string,
@@ -315,8 +320,18 @@ export function ModoTerrenoView({
     [leituraVitais]
   );
 
-  const handleGravarVitais = async () => {
+  const aConfirmar = leituraVitais.valores ? vitaisAConfirmar(leituraVitais.valores) : [];
+  /** O doente e os valores exatos à espera de confirmação: mudar qualquer um obriga a confirmar de novo. */
+  const [vitaisPorConfirmar, setVitaisPorConfirmar] = useState<string | null>(null);
+  const chaveVitais = `${rascunho.episodioId}|${pas}|${pad}|${fc}|${spo2}|${temp}`;
+  const pedirConfirmacao = aConfirmar.length > 0 && vitaisPorConfirmar === chaveVitais;
+
+  const handleGravarVitais = async (confirmado = false) => {
     if (!episodioAtivo || !leituraVitais.valores || !avaliacaoVitaisAtual) return;
+    if (aConfirmar.length > 0 && !confirmado) {
+      setVitaisPorConfirmar(chaveVitais);
+      return;
+    }
     const sv: SinaisVitais = {
       ...leituraVitais.valores,
       registadoEm: new Date().toLocaleTimeString('pt-PT', {
@@ -326,7 +341,7 @@ export function ModoTerrenoView({
     };
     const critico = avaliacaoVitaisAtual.nivel === 'critico';
     const resultado = await enviarRegisto(
-      () => onRegistarSinaisVitais(episodioAtivo.id, sv),
+      () => onRegistarSinaisVitais(episodioAtivo.id, sv, aConfirmar.length > 0),
       avaliacaoVitaisAtual.nivel === 'desvio_ligeiro'
         ? 'Sinais vitais guardados · Reavaliar em 60 minutos.'
         : avaliacaoVitaisAtual.nivel === 'critico'
@@ -338,6 +353,7 @@ export function ModoTerrenoView({
     );
     // Campos limpos depois de guardar: um segundo toque não grava a mesma medição outra vez.
     if (resultado !== 'falhou') {
+      setVitaisPorConfirmar(null);
       alterarRascunho(episodioAtivo.id, () => ({ pas: '', pad: '', fc: '', spo2: '', temp: '' }));
     }
   };
@@ -1053,12 +1069,40 @@ export function ModoTerrenoView({
                   </span>
                 </EdsSystemNotification>
 
+                {pedirConfirmacao && (
+                  <div
+                    role="alertdialog"
+                    aria-label="Confirmar sinais vitais"
+                    className="p-4 space-y-3 rounded-[var(--eds-shape-small)] border-2 border-[var(--eds-status-high-fill)]"
+                  >
+                    <p className="text-sm font-bold text-[var(--eds-text-icon-default)]">
+                      {aConfirmar.length > 1 ? 'Confirma estes valores?' : 'Confirma este valor?'}
+                    </p>
+                    <p className="text-sm text-[var(--eds-text-icon-default)]">
+                      {aConfirmar.join('; ')}. Se mediu bem, confirme: fica gravado e em alerta clínico.
+                    </p>
+                    <div className="flex flex-col sm:flex-row gap-2.5">
+                      <EdsButton
+                        variant="primary"
+                        size="touch"
+                        disabled={aEnviar || teveAlta}
+                        onClick={() => void handleGravarVitais(true)}
+                      >
+                        Sim, confirmo e gravo
+                      </EdsButton>
+                      <EdsButton variant="neutral" size="touch" autoFocus onClick={() => setVitaisPorConfirmar(null)}>
+                        Não, vou corrigir
+                      </EdsButton>
+                    </div>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <EdsButton
                     variant="primary"
                     size="touch"
                     onClick={() => void handleGravarVitais()}
-                    disabled={aEnviar || teveAlta || !leituraVitais.valores}
+                    disabled={aEnviar || teveAlta || !leituraVitais.valores || pedirConfirmacao}
                   >
                     Gravar Sinais Vitais
                   </EdsButton>

@@ -94,11 +94,25 @@ test('registarSinaisVitais: não apaga o aviso de que o doente vai a caminho do 
   }
 });
 
-test('registarSinaisVitais: aceita valores graves até aos limites de registo e recusa os que os passam', () => {
-  const aceita = (v: object) =>
-    registarSinaisVitais.entrada.safeParse({ ...base, episodioId: 'ep-3', vitais: { ...SINAIS_BONS, ...v } }).success;
-  for (const v of [{ spo2: 48 }, { fc: 30 }, { fc: 200 }, { pas: 38 }, { pas: 220 }, { pad: 30 }, { temp: 30 }, { temp: 42 }]) assert.ok(aceita(v), JSON.stringify(v));
-  for (const v of [{ spo2: 0 }, { spo2: 101 }, { fc: 29 }, { fc: 201 }, { fc: 80.5 }, { temp: 29.9 }, { temp: 42.1 }, { pas: 221 }, { pad: 29 }]) assert.ok(!aceita(v), JSON.stringify(v));
+test('registarSinaisVitais: um valor fora dos limites habituais só grava confirmado, e dá sempre alerta', () => {
+  const s = construirEstadoSeed();
+  const entrada = (v: object, valoresConfirmados?: boolean) =>
+    registarSinaisVitais.entrada.safeParse({ ...base, episodioId: 'ep-3', vitais: { ...SINAIS_BONS, ...v }, valoresConfirmados });
+  const gravar = (v: object, confirmado?: boolean) => registarSinaisVitais.executar(s, entrada(v, confirmado).data!, ctx).estado;
+
+  for (const v of [{ pas: 230 }, { pad: 25 }, { fc: 210 }, { fc: 25 }, { temp: 42.5 }, { temp: 29 }]) {
+    assert.throws(() => gravar(v), (e) => e instanceof ErroComando && /Confirme a medição/.test(e.message), JSON.stringify(v));
+    const r = gravar(v, true);
+    assert.equal(ep(r, 'ep-3').estado, 'alerta_clinico', JSON.stringify(v));
+    assert.match(r.eventosLog[0].resumo, /confirmado por quem mediu/);
+  }
+  for (const v of [{ pas: 220 }, { pad: 30 }, { fc: 200 }, { spo2: 48 }, { temp: 42 }]) {
+    assert.doesNotMatch(gravar(v).eventosLog[0].resumo, /confirmado/);
+  }
+  // Impossíveis de medir: nem confirmados.
+  for (const v of [{ spo2: 0 }, { spo2: 101 }, { fc: 19 }, { fc: 301 }, { fc: 80.5 }, { temp: 24 }, { pas: 1200 }, { pad: 9 }]) {
+    assert.ok(!entrada(v, true).success, JSON.stringify(v));
+  }
 });
 
 test('comandos de terreno recusam um episódio com alta concluída', () => {

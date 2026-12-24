@@ -918,11 +918,17 @@ function AreaAutenticada({
 
   const handleRegistarSinaisVitais = async (
     episodioId: string,
-    vitais: SinaisVitais
+    vitais: SinaisVitais,
+    valoresConfirmados: boolean
   ): Promise<ResultadoEnvio> => {
     const ep = episodioPorId(episodioId);
     if (!ep) return 'falhou';
-    return comandoTerreno('registarSinaisVitais', { ...contextoTerreno(ep), episodioId, vitais });
+    return comandoTerreno('registarSinaisVitais', {
+      ...contextoTerreno(ep),
+      episodioId,
+      vitais,
+      ...(valoresConfirmados && { valoresConfirmados }),
+    });
   };
 
   const handleRegistarAdministracao = async (

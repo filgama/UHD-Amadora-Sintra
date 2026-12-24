@@ -6,7 +6,7 @@ import {
   type EstadoDominio,
 } from '../../../shared/estado';
 import { esquemaDadosMonitorizacao } from '../../../shared/esquemaFormularios';
-import { LIMITES_VITAIS, type CampoVital } from '../../../shared/limitesVitais';
+import { LIMITES_VITAIS, vitaisAConfirmar, type CampoVital } from '../../../shared/limitesVitais';
 import { classificarSinaisVitais, sincronizarEventosOffline } from '../../engine/clinicalOps';
 import { avaliarEscalonamentoP2P4, MAX_OBSERVACOES_MONITORIZACAO } from '../../engine/visitMonitoring';
 import type {
@@ -185,7 +185,7 @@ export const registarCheckIn: DefinicaoComando<EntradaCheckIn> = {
 
 // --- registarSinaisVitais ---
 const vital = (campo: CampoVital) => {
-  const { nome, min, max, inteiro } = LIMITES_VITAIS[campo];
+  const { nome, minAbs: min, maxAbs: max, inteiro } = LIMITES_VITAIS[campo];
   const n = z.number().min(min, `${nome} abaixo de ${min}.`).max(max, `${nome} acima de ${max}.`);
   return inteiro ? n.int(`${nome} sem casas decimais.`) : n;
 };
@@ -202,10 +202,12 @@ const vitaisSchema = z.object({
 export interface EntradaSinaisVitais extends BaseTerreno {
   episodioId: string;
   vitais: SinaisVitais;
+  /** Quem mediu confirmou os valores fora dos limites habituais. */
+  valoresConfirmados?: boolean;
 }
 export const registarSinaisVitais: DefinicaoComando<EntradaSinaisVitais> = {
   nome: 'registarSinaisVitais',
-  entrada: schema(z.object({ ...baseTerreno, episodioId: id100, vitais: vitaisSchema })),
+  entrada: schema(z.object({ ...baseTerreno, episodioId: id100, vitais: vitaisSchema, valoresConfirmados: z.boolean().optional() })),
   tipo: 'intencao',
   permitido,
   executar(estado, entrada, ctx) {
@@ -213,6 +215,10 @@ export const registarSinaisVitais: DefinicaoComando<EntradaSinaisVitais> = {
     const ep = episodioDe(estado, entrada.episodioId);
     // A hora da medição é a do clique, mesmo que o registo só chegue mais tarde (fila offline).
     const vitais = { ...entrada.vitais, medidoEm: d.toISOString() };
+    const aConfirmar = vitaisAConfirmar(vitais);
+    if (aConfirmar.length > 0 && !entrada.valoresConfirmados) {
+      throw new ErroComando('invalido', `Confirme a medição antes de gravar: ${aConfirmar.join('; ')}.`);
+    }
     const cls = classificarSinaisVitais(vitais);
     const reavHora = horaHHMM(new Date(d.getTime() + 60 * 60_000));
     const ev = novoEvento(
@@ -221,8 +227,9 @@ export const registarSinaisVitais: DefinicaoComando<EntradaSinaisVitais> = {
       entrada,
       d,
       'sinais_vitais',
-      `Sinais vitais: PA ${vitais.pas}/${vitais.pad}, FC ${vitais.fc}, SpO2 ${vitais.spo2}%, Temp ${vitais.temp}°C (${cls.nivel})`,
-      { vitais, classificacao: cls.nivel },
+      `Sinais vitais: PA ${vitais.pas}/${vitais.pad}, FC ${vitais.fc}, SpO2 ${vitais.spo2}%, Temp ${vitais.temp}°C (${cls.nivel})` +
+        (aConfirmar.length > 0 ? ` · confirmado por quem mediu: ${aConfirmar.join('; ')}` : ''),
+      { vitais, classificacao: cls.nivel, ...(aConfirmar.length > 0 && { valoresConfirmados: true }) },
     );
     // Feita sem rede e chegada depois de outra mais nova: fica no histórico, mas não substitui a leitura atual
     // nem mexe no estado (apagaria um alerta mais recente).

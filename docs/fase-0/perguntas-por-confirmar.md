@@ -251,7 +251,7 @@ Domicílio sem continuidade · Domicílio com seguimento nos cuidados de saúde 
 | SpO2 | abaixo de 90 | 90 a 93 | Já existia |
 | Temperatura | abaixo de 35,5, ou 39,0 e acima | 37,8 a 38,9 | Já existia |
 
-Valores que se conseguem gravar (só para apanhar enganos a escrever): PAS 30 a 220, PAD 30 a 250, FC 30 a 200, SpO2 1 a 100, temperatura 30 a 42. Os de FC e temperatura, o máximo da PAS e o mínimo da PAD foram indicados pelo responsável do projeto. Fora deles a app não grava nem cria alerta: pede para repetir a medição e ligar à Coordenação.
+Valores que se registam sem perguntas (indicados pelo responsável do projeto, exceto a SpO2, o mínimo da PAS e o máximo da PAD): PAS 30 a 220, PAD 30 a 250, FC 30 a 200, SpO2 1 a 100, temperatura 30 a 42. Fora deles a app pergunta se o valor está certo; confirmado, grava e dá alerta. Só recusa o que não se consegue medir: PAS acima de 300, PAD abaixo de 10, FC fora de 20 a 300, temperatura fora de 25 a 45.
 
 Análise em falta na admissão: o critério fica «por validar» e um enfermeiro pode admitir. É o comportamento atual e o responsável do projeto quis mantê-lo.
 
@@ -259,9 +259,7 @@ Análise em falta na admissão: o critério fica «por validar» e um enfermeiro
 - Estes limites servem para os doentes desta unidade?
 - O NEWS2 dá a pontuação máxima a SpO2 de 91% ou menos; a aplicação só alerta abaixo de 90. Deve subir? E nos doentes com DPOC, com alvo de 88 a 92%?
 - A FC normal até 120 deixa sem reavaliação os valores de 106 a 120, que antes a pediam; o NEWS2 já pontua a partir de 91. Está bem assim?
-- Uma PAS real acima de 220 (crise hipertensiva) ou uma PAD abaixo de 30 (choque) não se consegue registar. Devem os limites ser mais largos?
 - Uma PAS acima de 150 deve pedir reavaliação em 60 minutos, como agora, ou dar logo alerta clínico?
-- Uma FC real acima de 200 (taquicardia) ou abaixo de 30 (bloqueio cardíaco) não se consegue registar. Devem os limites ser mais largos?
 - Um médico deve poder definir limites próprios para um doente?
 - A coordenação médica concorda que um enfermeiro admita com uma análise por medir?
 

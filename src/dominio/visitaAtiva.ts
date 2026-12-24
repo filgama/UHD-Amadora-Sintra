@@ -2,12 +2,13 @@
  * Que doente mostra o Modo Terreno. O estado é atualizado a cada 20 s: o doente no ecrã só muda quando o
  * utilizador escolhe outro, para o que escreveu não passar de um doente para outro.
  */
-import type { EpisodioUHD } from '../types/uhd';
+import { naRota } from '../engine/rota';
+import type { Consciencia, EpisodioUHD } from '../types/uhd';
 
 /** Paragens da rota de uma equipa, por ordem. */
 export function visitasDaEquipa(episodios: EpisodioUHD[], equipaId: string): EpisodioUHD[] {
   return episodios
-    .filter((e) => e.equipaId === equipaId && e.estado !== 'alta_concluida' && e.estado !== 'alerta_su')
+    .filter((e) => e.equipaId === equipaId && naRota(e))
     .sort((a, b) => a.ordemNaRota - b.ordemNaRota);
 }
 
@@ -38,11 +39,16 @@ export interface RascunhoVisita {
   fc: string;
   spo2: string;
   temp: string;
+  fr: string;
+  oxigenio: '' | 'sim' | 'nao';
+  consciencia: '' | Consciencia;
   notaEvolucao: string;
   decisaoEquipAlta: '' | 'recolhido_viatura' | 'recolha_posterior';
   feedback: string | null;
   abaMonitorizacao: 'formulario' | 'historico';
 }
+
+export const SEM_NEWS2 = { fr: '', oxigenio: '', consciencia: '' } as const;
 
 /** Os sinais começam vazios: a última leitura mostra-se à parte, para não ser gravada como se fosse nova. */
 export function rascunhoVisita(ep: EpisodioUHD | null): RascunhoVisita {
@@ -53,6 +59,7 @@ export function rascunhoVisita(ep: EpisodioUHD | null): RascunhoVisita {
     fc: '',
     spo2: '',
     temp: '',
+    ...SEM_NEWS2,
     notaEvolucao: '',
     decisaoEquipAlta: '',
     feedback: null,

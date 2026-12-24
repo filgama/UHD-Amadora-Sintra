@@ -41,7 +41,7 @@ export function lerEscolha(bruto: string | null | undefined, atual: EscolhaMetri
   return atual;
 }
 
-const SUFIXO: Record<Unidade, string> = { n: '', '%': ' %', dias: ' dias', km: ' km' };
+const SUFIXO: Record<Unidade, string> = { n: '', media: '', '%': ' %', dias: ' dias', km: ' km' };
 
 /** `null` aparece como «—»; números em pt-PT com a unidade como sufixo. */
 export function formatarValor(valor: number | null | undefined, unidade: Unidade): string {

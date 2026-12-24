@@ -9,6 +9,7 @@ import type {
   SemaforoDGS,
 } from '../types/uhd';
 import { calcularDistanciaHaversineKm, estimarTempoConducaoHFF } from './geoRouting';
+import { contar } from '../../shared/texto';
 
 export const POLITICA_DGS_BASE: PoliticaElegibilidade = {
   policyId: 'DGS-HD-2025.1',
@@ -142,8 +143,8 @@ export const POLITICA_DGS_BASE: PoliticaElegibilidade = {
     {
       id: 'dgs-isocrona-verde',
       categoria: 'geografia',
-      label: 'Isócrona prioritária (tempo de condução HFF)',
-      descricao: 'Acima deste limite o candidato requer validação de rota (What-If).',
+      label: 'Tempo de carro preferencial (a partir do HFF)',
+      descricao: 'Acima deste limite o candidato precisa de se ver o impacto na rota.',
       parametro: 'tempo_conducao',
       operador: '<=',
       valorMin: 30,
@@ -155,8 +156,8 @@ export const POLITICA_DGS_BASE: PoliticaElegibilidade = {
     {
       id: 'dgs-isocrona-max',
       categoria: 'geografia',
-      label: 'Isócrona máxima admissível (exclusão geográfica)',
-      descricao: 'Tempo máximo de resposta rodoviária a partir do HFF.',
+      label: 'Tempo de carro máximo (fora da área)',
+      descricao: 'Tempo máximo de carro a partir do HFF.',
       parametro: 'tempo_conducao',
       operador: '<=',
       valorMin: 45,
@@ -168,8 +169,8 @@ export const POLITICA_DGS_BASE: PoliticaElegibilidade = {
     {
       id: 'dgs-geocoder-pin',
       categoria: 'geografia',
-      label: 'Validação de coordenadas / pin no mapa',
-      descricao: 'Bloqueia entrada em rota se a confiança do geocoder for baixa.',
+      label: 'Localização da casa confirmada no mapa',
+      descricao: 'Se a morada não foi encontrada com certeza, alguém tem de a confirmar no mapa.',
       parametro: 'geocoder_pin',
       operador: 'obrigatorio',
       severidadeFalha: 'validacao',
@@ -335,8 +336,8 @@ export function avaliarCandidatoDGS(
           ok
             ? morada.pinConfirmadoManualmente
               ? 'Pin ajustado manualmente na admissão'
-              : 'Geocodificação OSM/Photon de alta confiança'
-            : 'Baixa confiança no geocoder — confirmar pin no mapa antes da rota'
+              : 'Morada encontrada com segurança'
+            : 'Morada por confirmar no mapa antes da rota'
         );
         break;
       }
@@ -390,7 +391,7 @@ export function avaliarCandidatoDGS(
           break;
         }
 
-        let passou = true;
+        let passou: boolean | undefined;
         let regraTexto = '';
 
         if (criterio.operador === '>=' && criterio.valorMin !== undefined) {
@@ -406,6 +407,19 @@ export function avaliarCandidatoDGS(
         ) {
           passou = valor >= criterio.valorMin && valor <= criterio.valorMax;
           regraTexto = `alvo ${criterio.valorMin}–${criterio.valorMax}${unidade}`;
+        }
+
+        // Operador ou limites em falta: não há regra para aplicar, por isso não se dá como cumprido
+        if (passou === undefined) {
+          pendingRules.push({
+            id: criterio.id,
+            categoria: criterio.categoria,
+            label: criterio.label,
+            detalhe: 'Critério mal configurado (faltam limites) — corrigir na política de critérios',
+            estado: 'pendente',
+            semDados: true,
+          });
+          break;
         }
 
         const valorFormatado =
@@ -441,7 +455,7 @@ export function avaliarCandidatoDGS(
     semaforo === 'verde'
       ? `Elegível pela política ${politica.policyId} (${passedRules.length} critérios cumpridos)`
       : semaforo === 'amarelo'
-        ? `Elegível clinicamente — ${pendingRules.length} validação(ões) pendente(s)`
+        ? `Elegível clinicamente — ${contar(pendingRules.length, 'validação pendente', 'validações pendentes')}`
         : `Excluído (${politica.policyId}) — ${failedRules.map((r) => r.label).join('; ')}`;
 
   return {

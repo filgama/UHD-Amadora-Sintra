@@ -11,4 +11,6 @@ export * from './logistica';
 export * from './avaliacoes';
 export * from './monitorizacoes';
 export * from './eventos';
+export * from './ficha';
 export * from './politica';
+export * from './ambiente';

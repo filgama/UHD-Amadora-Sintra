@@ -1,4 +1,5 @@
 import type {
+  MoradaClinica,
   CandidatoSU,
   MotivoIncumprimentoHFF,
   ParentescoCuidador,
@@ -157,6 +158,57 @@ export function decomporMoradaInternamento(candidato: CandidatoSU): {
   };
 }
 
+const ruaNormalizada = (texto: string) =>
+  texto.split(',')[0].replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/**
+ * Lê «Freguesia, Concelho, 0000-000». O concelho fica `undefined` se a freguesia mudou e ninguém o escreveu:
+ * nunca se supõe o da morada antiga.
+ */
+export function lerLocalidade(
+  texto: string,
+  atual: MoradaClinica
+): { freguesia: string; concelho?: MoradaClinica['concelho']; codigoPostal: string } {
+  const cp = texto.match(/\b\d{4}-\d{3}\b/)?.[0];
+  const partes = texto
+    .replace(/\b\d{4}-\d{3}\b/, ',')
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (partes.length === 0) return { freguesia: atual.freguesia, concelho: atual.concelho, codigoPostal: cp ?? atual.codigoPostal };
+  const mesmaFreguesia = partes[0].toLowerCase() === atual.freguesia.toLowerCase();
+  const doPiloto = (['Amadora', 'Sintra'] as const).find((c) =>
+    partes.some((p) => p.toLowerCase() === c.toLowerCase())
+  );
+  return {
+    freguesia: partes[0],
+    concelho: doPiloto ?? (partes.length > 1 ? 'Outro' : mesmaFreguesia ? atual.concelho : undefined),
+    codigoPostal: cp ?? (mesmaFreguesia ? atual.codigoPostal : ''),
+  };
+}
+
+/**
+ * Morada com o que a pessoa corrigiu. Se a rua ou a localidade mudaram, as coordenadas são da casa antiga:
+ * a localização volta a ficar por confirmar no mapa.
+ */
+export function corrigirMorada(
+  atual: MoradaClinica,
+  nova: Partial<Pick<MoradaClinica, 'texto' | 'freguesia' | 'concelho' | 'codigoPostal'>>
+): MoradaClinica {
+  const texto = nova.texto?.trim() || atual.texto;
+  const depois = { ...atual, ...nova, texto, concelho: nova.concelho ?? atual.concelho };
+  const mudou =
+    ruaNormalizada(texto) !== ruaNormalizada(atual.texto) ||
+    depois.freguesia.toLowerCase() !== atual.freguesia.toLowerCase() ||
+    depois.concelho !== atual.concelho;
+  return mudou ? { ...depois, confiancaGeocoder: 'baixa', pinConfirmadoManualmente: false } : depois;
+}
+
+/** A localização no mapa serve para navegar (não é uma morada mudada ou mal localizada). */
+export function localizacaoFiavel(m: MoradaClinica): boolean {
+  return m.confiancaGeocoder !== 'baixa' || m.pinConfirmadoManualmente;
+}
+
 export function comporTextoMorada(ruaAvTravessa: string, numeroAndar: string): string {
   const rua = ruaAvTravessa.trim();
   const num = numeroAndar.trim();
@@ -237,21 +289,17 @@ export function gerarRascunhoAvaliacaoUHD(params: {
 
   const avaliadorMedico = isMedicoAD
     ? { nome: perfilAtivo.nome, numeroMecanografico: perfilAtivo.numeroMecanografico }
-    : avaliacaoAnterior?.avaliadorMedico ?? { nome: '', numeroMecanografico: '' };
+    : { nome: '', numeroMecanografico: '' };
 
   const avaliadorEnfermeiro = isEnfermeiroAD
     ? { nome: perfilAtivo.nome, numeroMecanografico: perfilAtivo.numeroMecanografico }
-    : avaliacaoAnterior?.avaliadorEnfermeiro ?? { nome: '', numeroMecanografico: '' };
+    : { nome: '', numeroMecanografico: '' };
 
   const temFalhaClinicaDGS = decisaoDGS.failedRules.some(
     (r) => r.categoria === 'diagnostico' || r.categoria === 'estabilidade' || r.categoria === 'idade'
   );
-  // Sem sinais vitais registados a estabilidade tem de ser respondida pelo avaliador
-  const estabilidadeSugerida: 'sim' | 'nao' | '' = temFalhaClinicaDGS
-    ? 'nao'
-    : decisaoDGS.pendingRules.some((r) => r.categoria === 'estabilidade' && r.semDados)
-      ? ''
-      : 'sim';
+  // A estabilidade responde-a sempre quem avalia; só se antecipa o «não» dos critérios que falham.
+  const estabilidadeSugerida: 'nao' | '' = temFalhaClinicaDGS ? 'nao' : '';
   const motivosSugeridos = inferirMotivosSugeridosDGS(decisaoDGS, vagasDisponiveis);
 
   // When re-evaluating, inherit prior details cleanly while refreshing evaluator & type
@@ -266,8 +314,8 @@ export function gerarRascunhoAvaliacaoUHD(params: {
     return {
       tipoAvaliacao: 'reavaliacao',
       dataConsentimentoInformado:
-        avaliacaoAnterior.dataConsentimentoInformado ||
-        (candidato.validacao.consentimentoInformado ? hoje : ''),
+        // Nunca se supõe: é a data que está no documento assinado.
+        avaliacaoAnterior.dataConsentimentoInformado || '',
       contactoDoente:
         avaliacaoAnterior.contactoDoente || candidato.validacao.telefoneContacto || '',
       cuidadorNaoAplicavelAutonomo: avaliacaoAnterior.cuidadorNaoAplicavelAutonomo,
@@ -287,13 +335,13 @@ export function gerarRascunhoAvaliacaoUHD(params: {
         avaliacaoAnterior.freguesiaLocalidadeCP ||
         decomporMoradaInternamento(candidato).freguesiaLocalidadeCP,
       pontoReferencia: avaliacaoAnterior.pontoReferencia,
-      terapeuticaDisponivel: avaliacaoAnterior.terapeuticaDisponivel || 'sim',
+      terapeuticaDisponivel: avaliacaoAnterior.terapeuticaDisponivel || '',
       terapeuticaJustificacao: avaliacaoAnterior.terapeuticaJustificacao,
-      mcdtsProgramados: avaliacaoAnterior.mcdtsProgramados || 'sim',
+      mcdtsProgramados: avaliacaoAnterior.mcdtsProgramados || '',
       mcdtsJustificacao: avaliacaoAnterior.mcdtsJustificacao,
-      articulacaoOutrasEspecialidades: avaliacaoAnterior.articulacaoOutrasEspecialidades || 'sim',
+      articulacaoOutrasEspecialidades: avaliacaoAnterior.articulacaoOutrasEspecialidades || '',
       articulacaoJustificacao: avaliacaoAnterior.articulacaoJustificacao,
-      dispositivosMedicosDisponiveis: avaliacaoAnterior.dispositivosMedicosDisponiveis || 'sim',
+      dispositivosMedicosDisponiveis: avaliacaoAnterior.dispositivosMedicosDisponiveis || '',
       dispositivosJustificacao: avaliacaoAnterior.dispositivosJustificacao,
       estabilidadeClinica: estabilidadeSugerida,
       admissaoUHD: sugerirAdmissao,
@@ -329,8 +377,6 @@ export function gerarRascunhoAvaliacaoUHD(params: {
         ? 'sim'
         : '';
 
-  const exequibilidadeDefault: 'sim' | '' = decisaoDGS.semaforo === 'vermelho' ? '' : 'sim';
-
   // Infer caregiver hint from observation notes when available (editable)
   const obsLower = candidato.validacao.observacoes.toLowerCase();
   const parentescoInferido: ParentescoCuidador | '' = obsLower.includes('filh')
@@ -345,7 +391,7 @@ export function gerarRascunhoAvaliacaoUHD(params: {
 
   return {
     tipoAvaliacao: 'primeira_avaliacao',
-    dataConsentimentoInformado: candidato.validacao.consentimentoInformado ? hoje : '',
+    dataConsentimentoInformado: '',
     contactoDoente: candidato.validacao.telefoneContacto ?? '',
     cuidadorNaoAplicavelAutonomo: false,
     cuidadorNome: '',
@@ -358,13 +404,13 @@ export function gerarRascunhoAvaliacaoUHD(params: {
     numeroAndar: morada.numeroAndar,
     freguesiaLocalidadeCP: morada.freguesiaLocalidadeCP,
     pontoReferencia: '',
-    terapeuticaDisponivel: exequibilidadeDefault,
+    terapeuticaDisponivel: '',
     terapeuticaJustificacao: '',
-    mcdtsProgramados: exequibilidadeDefault,
+    mcdtsProgramados: '',
     mcdtsJustificacao: '',
-    articulacaoOutrasEspecialidades: exequibilidadeDefault,
+    articulacaoOutrasEspecialidades: '',
     articulacaoJustificacao: '',
-    dispositivosMedicosDisponiveis: exequibilidadeDefault,
+    dispositivosMedicosDisponiveis: '',
     dispositivosJustificacao: '',
     estabilidadeClinica: estabilidadeSugerida,
     admissaoUHD: sugerirAdmissao,

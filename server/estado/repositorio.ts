@@ -2,7 +2,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { count, sql } from 'drizzle-orm';
 import type { Db, Tx } from '../db/cliente';
 import { BLOQUEIO_SEED } from '../db/bloqueios';
-import { candidatosSu, configuracaoIt, episodiosUhd, equipas as equipasTabela, politicasElegibilidade, utilizadores } from '../db/esquema';
+import {
+  ambienteBase, candidatosSu, configuracaoIt, episodiosUhd, equipas as equipasTabela, politicasElegibilidade, utilizadores } from '../db/esquema';
 import type { EstadoDominio } from '../../shared/estado';
 import { POLITICA_DGS_BASE } from '../../src/engine/dgsRules';
 import { CONFIG_INTEGRACAO_IT_BASE } from '../../src/engine/policyPermissions';
@@ -25,6 +26,15 @@ import {
 } from './mapeadores/logistica';
 import { carregarMonitorizacoes, carregarPedidosNaoProgramados, gravarMonitorizacao, gravarPedidoNaoProgramado } from './mapeadores/monitorizacoes';
 import { carregarAuditoriaPolitica, carregarPolitica, gravarEntradaAuditoriaPolitica, gravarPolitica } from './mapeadores/politica';
+import {
+  carregarReunioes,
+  carregarTarefas,
+  carregarTransportes,
+  gravarRespostaSatisfacao,
+  gravarReuniao,
+  gravarTarefa,
+  gravarTransporte,
+} from './mapeadores/ficha';
 import { gravarUtilizadores } from './mapeadores/utilizadores';
 import { estadoSeedDemo, PERFIS_PILOTO } from './seed';
 import { seedHistoricoMetricas } from './seedHistorico';
@@ -43,6 +53,10 @@ export function estadoVazio(): EstadoDominio {
     monitorizacoes: [],
     avaliacoesUHD: [],
     pedidosNaoProgramados: [],
+    reunioes: [],
+    tarefas: [],
+    transportes: [],
+    respostasSatisfacao: [],
     malaCheckedIds: {},
     kmPoupadosHoje: 0,
     politicaElegibilidade: POLITICA_DGS_BASE,
@@ -90,6 +104,10 @@ export async function carregarEstado(tx: Tx, agora: Date): Promise<EstadoDominio
     monitorizacoes: await carregarMonitorizacoes(tx, agora),
     avaliacoesUHD: await carregarAvaliacoes(tx, agora),
     pedidosNaoProgramados: await carregarPedidosNaoProgramados(tx, agora),
+    reunioes: await carregarReunioes(tx),
+    tarefas: await carregarTarefas(tx, agora),
+    transportes: await carregarTransportes(tx, agora),
+    respostasSatisfacao: [],
     malaCheckedIds: await carregarMala(tx, agora),
     kmPoupadosHoje: await carregarKmPoupados(tx, agora),
     politicaElegibilidade: politica ?? POLITICA_DGS_BASE,
@@ -110,13 +128,17 @@ const agregado = <K extends keyof EstadoDominio>(a: Agregado<K>) => a;
 
 /**
  * Ordem de inserção (respeita as FK): doentes (dentro dos mapeadores de candidatos/episódios) → equipas →
- * candidatos → episódios → avaliações/recusas → monitorizações → pedidos → amostras/equipamentos → eventos →
+ * candidatos → reuniões → episódios (com as decisões) → tarefas e transportes → avaliações/recusas → monitorizações → pedidos → amostras/equipamentos → eventos →
  * conflitos. Os apagamentos fazem-se primeiro e pela ordem inversa.
  */
 const AGREGADOS = [
   agregado({ chave: 'equipas', id: (x) => x.id, gravar: gravarEquipa }),
   agregado({ chave: 'candidatos', id: (x) => x.id, gravar: gravarCandidato }),
+  agregado({ chave: 'reunioes', id: (x) => x.id, gravar: gravarReuniao }),
   agregado({ chave: 'episodios', id: (x) => x.id, gravar: gravarEpisodio }),
+  agregado({ chave: 'tarefas', id: (x) => x.id, gravar: gravarTarefa }),
+  agregado({ chave: 'transportes', id: (x) => x.id, gravar: gravarTransporte }),
+  agregado({ chave: 'respostasSatisfacao', id: (x) => x.id, gravar: gravarRespostaSatisfacao }),
   agregado({ chave: 'avaliacoesUHD', id: (x) => x.id, gravar: gravarAvaliacao }),
   agregado({ chave: 'recusas', id: (x) => x.id, gravar: gravarRecusa }),
   agregado({ chave: 'monitorizacoes', id: (x) => x.id, gravar: gravarMonitorizacao }),
@@ -171,7 +193,8 @@ async function persistir(tx: Tx, antes: EstadoDominio | null, depois: EstadoDomi
     const novos = (depois[a.chave] as { id: string }[]).filter((x) => !antigos.has(x.id));
     for (const novo of recentePrimeiro ? [...novos].reverse() : novos) {
       await g(tx, undefined, novo, ctx);
-      ids.push(novo.id);
+      // O registo de acessos junta ids a pessoas e horas: com este, a resposta deixava de ser anónima.
+      if (a.chave !== 'respostasSatisfacao') ids.push(novo.id);
     }
     for (const atual of depois[a.chave] as { id: string }[]) {
       const velho = antigos.get(atual.id);
@@ -244,6 +267,21 @@ async function carregarDemoSeSemDadosClinicos(tx: Tx, agora: Date): Promise<bool
 }
 
 /**
+ * O treino e o real nunca partilham a base. O primeiro arranque marca-a; depois, arrancar no outro modo é recusado,
+ * porque o treino deixa apagar tudo («Repor dados do piloto») e o real não pode ter doentes inventados.
+ */
+export async function confirmarAmbiente(db: Db, treino: boolean): Promise<void> {
+  await db.insert(ambienteBase).values({ treino }).onConflictDoNothing();
+  const [marca] = await db.select().from(ambienteBase);
+  if (marca!.treino === treino) return;
+  throw new Error(
+    marca!.treino
+      ? 'Esta base de dados é de treino e tem doentes inventados. Para dados reais, usar uma base nova.'
+      : 'Esta base de dados é a real. Não arranca com MODO_DEMO=true, que permitiria apagar tudo.',
+  );
+}
+
+/**
  * Preparação da base no arranque (idempotente; várias instâncias serializadas pelo bloqueio consultivo):
  * sempre o bootstrap; os dados clínicos de demonstração só com `seedDemo` (SEED_DEMO=true).
  * Devolve `true` se carregou os dados de demonstração.
@@ -270,7 +308,7 @@ export async function reporEstadoDemo(tx: Tx, agora: Date): Promise<void> {
     truncate table doentes, equipas, candidatos_su, episodios_uhd, avaliacoes_uhd, registos_recusa,
       monitorizacoes_visita, pedidos_visita_nao_programada, amostras_biologicas, equipamentos,
       eventos_clinicos, conflitos_sync, politicas_elegibilidade, auditoria_politica, configuracao_it,
-      mala_verificacoes, indicadores_diarios, mensagens_hl7, moradas_internamento, sinais_vitais
+      mala_verificacoes, indicadores_diarios, mensagens_hl7, moradas_internamento, sinais_vitais, reunioes, tarefas, respostas_satisfacao
     cascade`);
   await carregarSeed(tx, agora);
 }

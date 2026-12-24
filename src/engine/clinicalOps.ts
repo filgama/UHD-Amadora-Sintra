@@ -1,3 +1,4 @@
+import { naRota } from './rota';
 import type {
   AmostraBiologica,
   CandidatoSU,
@@ -27,7 +28,7 @@ const CONSUMIVEIS_POR_PROCEDIMENTO: Record<
     { nome: 'Soro fisiológico NaCl 0,9% 100 mL', categoria: 'medicacao', quantidade: 1, unidade: 'frasco' },
     { nome: 'Sistema de perfusão EV com filtro', categoria: 'consumivel', quantidade: 1, unidade: 'un' },
     { nome: 'Seringa 10 mL + agulha preparação', categoria: 'consumivel', quantidade: 2, unidade: 'un' },
-    { nome: 'Compressas esterilizadas + Cloro-hexidina', categoria: 'consumivel', quantidade: 1, unidade: 'kit' },
+    { nome: 'Compressas esterilizadas + Clorohexidina', categoria: 'consumivel', quantidade: 1, unidade: 'kit' },
   ],
   colheita_analitica: [
     { nome: 'Tubos vacutainer (EDTA + Bioquímica)', categoria: 'colheita', quantidade: 2, unidade: 'tubo' },
@@ -54,6 +55,11 @@ const CONSUMIVEIS_POR_PROCEDIMENTO: Record<
   ],
 };
 
+/** Identifica o item e a quantidade verificada: se a quantidade mudar, volta a aparecer por preparar. */
+export function chaveItemMala(equipaId: string, item: Pick<ItemMala, 'nome' | 'quantidade'>): string {
+  return `${equipaId}::${item.nome}::${item.quantidade}`;
+}
+
 export function gerarMalaEquipa(
   equipaId: string,
   episodios: EpisodioUHD[]
@@ -61,10 +67,7 @@ export function gerarMalaEquipa(
   const mapa = new Map<string, ItemMala>();
 
   const atribuidos = episodios.filter(
-    (e) =>
-      e.equipaId === equipaId &&
-      e.estado !== 'alta_concluida' &&
-      e.estado !== 'alerta_su'
+    (e) => e.equipaId === equipaId && naRota(e)
   );
 
   for (const ep of atribuidos) {
@@ -384,9 +387,9 @@ export function calcularMetricasGestao(
   recusas: RegistoRecusa[],
   kmPoupadosHoje: number
 ) {
+  // Só o que está registado: sem parcelas fixas nem projeções.
   const episodiosAtivos = episodios.filter((e) => e.estado !== 'alta_concluida');
-  const diasCamaLibertadosMes =
-    episodiosAtivos.reduce((acc, ep) => acc + ep.diaInternamento, 0) + 148; // + histórico mês corrente do piloto
+  const diasEmCasa = episodiosAtivos.reduce((acc, ep) => acc + ep.diaInternamento, 0);
 
   const totalTriados =
     candidatos.filter((c) => c.estadoTriagem !== 'pendente').length +
@@ -395,10 +398,7 @@ export function calcularMetricasGestao(
   const admitidosTotal =
     candidatos.filter((c) => c.estadoTriagem === 'admitido').length + episodios.length;
   const taxaConversaoPct =
-    totalTriados > 0 ? Math.round((admitidosTotal / totalTriados) * 100) : 0;
-
-  const custoDiaHospitalarEur = 415;
-  const poupancaEstimadaEur = diasCamaLibertadosMes * (custoDiaHospitalarEur - 168);
+    totalTriados > 0 ? Math.round((admitidosTotal / totalTriados) * 100) : null;
 
   const motivosContagem = ORDEM_MOTIVOS_INCUMPRIMENTO_HFF.reduce(
     (acc, codigo) => {
@@ -418,11 +418,10 @@ export function calcularMetricasGestao(
 
   return {
     camasVirtuaisOcupadas: episodiosAtivos.length,
-    diasCamaLibertadosMes,
+    diasEmCasa,
     taxaConversaoPct,
-    kmPoupadosMes: Math.round(kmPoupadosHoje * 22 + 312),
-    horasViaturaPoupadasMes: Math.round((kmPoupadosHoje * 22 + 312) / 31),
-    poupancaEstimadaEur,
+    totalTriados,
+    kmPoupadosHoje,
     motivosContagem,
   };
 }

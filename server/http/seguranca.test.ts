@@ -3,6 +3,7 @@ import { after, before, describe, it } from 'node:test';
 import { eq } from 'drizzle-orm';
 import { auditoriaAcessos, utilizadorGruposAd, utilizadores } from '../db/esquema';
 import { ERRO_CREDENCIAIS } from '../auth/autenticador';
+import { confirmarAmbiente } from '../estado/repositorio';
 import { iniciarServidorTeste, type ServidorTeste } from './testeApp';
 
 describe('segurança da sessão e auditoria de autenticação', () => {
@@ -38,6 +39,30 @@ describe('segurança da sessão e auditoria de autenticação', () => {
     const rr = await s.pedir('/api/estado');
     assert.equal(rr.status, 401);
     assert.deepEqual(await rr.json(), { erro: 'sessao_expirada' });
+  });
+
+  it('passadas 10 entradas falhadas responde 429 com a espera, mesmo com a palavra-passe certa', async () => {
+    const outro = await iniciarServidorTeste();
+    try {
+      const tentar = (palavraPasse: string) => outro.pedir('/api/sessao', { method: 'POST', json: { identificador: '41820', palavraPasse } });
+      for (let i = 0; i < 10; i++) assert.equal((await tentar('x')).status, 401);
+      const r = await tentar('abcd');
+      assert.equal(r.status, 429);
+      assert.deepEqual(await r.json(), { erro: 'demasiadas_tentativas', detalhes: { minutosEspera: 15 } });
+    } finally {
+      await outro.terminar();
+    }
+  });
+
+  it('a base de treino não arranca como real, nem a real como treino', async () => {
+    const outro = await iniciarServidorTeste();
+    try {
+      await confirmarAmbiente(outro.base.db, false);
+      await confirmarAmbiente(outro.base.db, false);
+      await assert.rejects(confirmarAmbiente(outro.base.db, true), /é a real/);
+    } finally {
+      await outro.terminar();
+    }
   });
 
   it('rotas /api não declaradas exigem sessão por omissão', async () => {

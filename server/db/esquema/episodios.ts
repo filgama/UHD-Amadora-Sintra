@@ -24,7 +24,7 @@ export const tipoTransporteAdmissao = pgEnum('tipo_transporte_admissao', [
   'ambulancia_maca',
   'outro',
 ]);
-export const estacionamentoFicha = pgEnum('estacionamento_ficha', ['Facil', 'Moderado', 'Critico']);
+export const estacionamentoFicha = pgEnum('estacionamento_ficha', ['Facil', 'Moderado', 'Critico', 'PorConfirmar']);
 export const modoCheckIn = pgEnum('modo_check_in', ['gps_geofence', 'manual_override']);
 export const tipoFecho = pgEnum('tipo_fecho', TIPOS_FECHO);
 export const destinoAlta = pgEnum('destino_alta', DESTINOS_ALTA);
@@ -56,7 +56,11 @@ export const episodiosUhd = pgTable(
       .references(() => equipas.id),
     diagnostico: text('diagnostico').notNull(),
     dataAdmissao: date('data_admissao').notNull(),
-    dataAltaPrevista: date('data_alta_prevista').notNull(),
+    dataAltaPrevista: date('data_alta_prevista'),
+    /** Falso nas datas que a aplicação supunha na admissão e ninguém reviu. */
+    previsaoAltaConfirmada: boolean('previsao_alta_confirmada').notNull().default(false),
+    /** Alvo de oxigénio de 88 a 92% (escala 2 do NEWS2), posto por um médico. */
+    alvoOxigenioBaixo: boolean('alvo_oxigenio_baixo').notNull().default(false),
     /**
      * Dia (Lisboa) do fim do internamento: o indicado no registo da alta, ou, sem registo, o dia em que o estado
      * passou a `alta_concluida`. Nulo noutros estados.
@@ -160,7 +164,7 @@ export const notasEvolucao = pgTable(
   (t) => [index('notas_evolucao_episodio').on(t.episodioId, t.ordem)]
 );
 
-/** Uma linha por episódio e dia: os campos "de hoje" do episódio vêm da visita do dia de `agora`. */
+/** Uma linha por visita: os campos "de hoje" do episódio vêm da última visita (maior `numero`) do dia de `agora`. */
 export const visitas = pgTable(
   'visitas',
   {
@@ -169,6 +173,7 @@ export const visitas = pgTable(
       .notNull()
       .references(() => episodiosUhd.id, { onDelete: 'cascade' }),
     data: date('data').notNull(),
+    numero: integer('numero').notNull().default(1),
     ordemNaRota: integer('ordem_na_rota').notNull(),
     tempoPrevistoMin: integer('tempo_previsto_min').notNull(),
     concluida: boolean('concluida').notNull(),
@@ -177,9 +182,10 @@ export const visitas = pgTable(
     checkOutAt: time('check_out_at'),
     atrasoAcumuladoMin: integer('atraso_acumulado_min').notNull(),
     loneWorkerOverdue: boolean('lone_worker_overdue'),
+    equipaSeguraEm: timestamp('equipa_segura_em', { withTimezone: true }),
   },
   (t) => [
-    unique('visitas_episodio_data').on(t.episodioId, t.data),
+    unique('visitas_episodio_data_numero').on(t.episodioId, t.data, t.numero),
     check('visitas_ordem', sql`${t.ordemNaRota} >= 0`),
     check('visitas_tempo_previsto', sql`${t.tempoPrevistoMin} >= 0`),
   ]

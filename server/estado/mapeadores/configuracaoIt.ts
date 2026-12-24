@@ -26,6 +26,7 @@ function paraLinha(c: ConfiguracaoIntegracaoIT) {
     raioGeofenceHospitalMetros: c.raioGeofenceHospitalMetros,
     intervaloCheckRedeSegundos: c.intervaloCheckRedeSegundos,
     sincronizacaoAutomaticaRedeHff: c.sincronizacaoAutomaticaRedeHFF,
+    telefoneCoordenacao: c.telefoneCoordenacao,
     atualizadoPorRotulo: c.atualizadoPor,
     atualizadoEmRotulo: c.atualizadoEm,
   };
@@ -51,6 +52,7 @@ function paraDominio(l: Linha): ConfiguracaoIntegracaoIT {
     raioGeofenceHospitalMetros: l.raioGeofenceHospitalMetros,
     intervaloCheckRedeSegundos: l.intervaloCheckRedeSegundos,
     sincronizacaoAutomaticaRedeHFF: l.sincronizacaoAutomaticaRedeHff,
+    telefoneCoordenacao: l.telefoneCoordenacao,
     atualizadoPor: l.atualizadoPorRotulo,
     atualizadoEm: l.atualizadoEmRotulo,
   };

@@ -108,7 +108,8 @@ describe('POST /api/comandos/:nome', () => {
         admissaoUHD: 'sim',
         dataConsentimentoInformado: '2026-12-11',
         condicoesHabitabilidade: 'sim',
-        terapeuticaDisponivel: 'sim',
+      freguesiaLocalidadeCP: 'Amadora, 2700-001',
+      terapeuticaDisponivel: 'sim',
         mcdtsProgramados: 'sim',
         articulacaoOutrasEspecialidades: 'sim',
         dispositivosMedicosDisponiveis: 'sim',
@@ -297,8 +298,7 @@ describe('POST /api/comandos/:nome', () => {
       condicoesHabitabilidade: '',
       ruaAvTravessa: 'Rua Teste',
       numeroAndar: '12 2º Esq',
-      freguesiaLocalidadeCP: 'Amadora, 2700-001',
-      terapeuticaDisponivel: 'sim',
+        terapeuticaDisponivel: 'sim',
       mcdtsProgramados: 'sim',
       articulacaoOutrasEspecialidades: 'sim',
       dispositivosMedicosDisponiveis: 'sim',
@@ -469,10 +469,13 @@ describe('POST /api/comandos/reporDadosPiloto com MODO_DEMO=true', () => {
     assert.equal(r.status, 200);
     const corpo = await r.json();
     const seed = estadoSeedDemo();
-    assert.equal(corpo.estado.eventosLog.length, seed.eventosLog.length);
+    // A Informática não recebe doentes: o que ficou reposto vê-se com um perfil clínico.
+    assert.deepEqual([corpo.estado.episodios, corpo.estado.candidatos, corpo.estado.eventosLog], [[], [], []]);
+    const reposto = (await (await (await cliente(s, '41820'))('/api/estado')).json()) as EstadoDominio;
+    assert.equal(reposto.eventosLog.length, seed.eventosLog.length);
     assert.equal(corpo.dados.reposicaoTotal, true);
-    assert.equal(corpo.estado.episodios.find((e: { id: string }) => e.id === 'ep-3').sinaisVitaisAtuais.fc, seed.episodios.find((e) => e.id === 'ep-3')!.sinaisVitaisAtuais.fc);
-    assert.ok(corpo.estado.episodios.every((e: { versao?: number }) => typeof e.versao === 'number'));
+    assert.equal(reposto.episodios.find((e: { id: string }) => e.id === 'ep-3')!.sinaisVitaisAtuais.fc, seed.episodios.find((e) => e.id === 'ep-3')!.sinaisVitaisAtuais.fc);
+    assert.ok(reposto.episodios.every((e: { versao?: number }) => typeof e.versao === 'number'));
   });
 });
 
@@ -488,7 +491,6 @@ function rascunhoAdmissao(c: CandidatoSU) {
     condicoesHabitabilidade: 'sim',
     ruaAvTravessa: 'Rua Teste',
     numeroAndar: '12 2º Esq',
-    freguesiaLocalidadeCP: 'Amadora, 2700-001',
     terapeuticaDisponivel: 'sim',
     mcdtsProgramados: 'sim',
     articulacaoOutrasEspecialidades: 'sim',
@@ -518,7 +520,7 @@ describe('POST /api/comandos: invariantes entre registos sob concorrência', () 
     // Encher até restar exatamente uma cama.
     for (const c of pendentes.slice(0, CAPACIDADE_MAX_CAMAS - 1 - (await ocupadas()))) {
       const r = await comando(med, 'submeterAvaliacaoUHD', { candidatoId: c.id, rascunho: rascunhoAdmissao(c) });
-      assert.equal(r.status, 200);
+      assert.equal(r.status, 200, `${c.id}: ${await r.clone().text()}`);
     }
     assert.equal(await ocupadas(), CAPACIDADE_MAX_CAMAS - 1);
     const [a, b] = pendentes.slice(-2);
@@ -572,7 +574,7 @@ describe('POST /api/comandos: data do consentimento decidida pelo relógio do se
       const r = await comando(med, 'submeterAvaliacaoUHD', { candidatoId: c.id, rascunho });
       const depois = await lerEstado();
       if (caso.aceite) {
-        assert.equal(r.status, 200, await r.clone().text());
+        assert.equal(r.status, 200, `${c.id}: ${await r.clone().text()}`);
         assert.equal(depois.avaliacoesUHD.length, antes.avaliacoesUHD.length + 1);
         assert.ok(depois.avaliacoesUHD.some((a) => a.candidatoId === c.id && a.dataConsentimentoInformado === caso.data));
       } else {

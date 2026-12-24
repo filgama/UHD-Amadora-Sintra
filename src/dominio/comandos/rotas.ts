@@ -4,11 +4,14 @@ import {
   type DefinicaoComando,
   type EstadoDominio,
 } from '../../../shared/estado';
-import { gerarMalaEquipa, proximoEstadoEquipamento } from '../../engine/clinicalOps';
+import { chaveItemMala, gerarMalaEquipa, proximoEstadoEquipamento } from '../../engine/clinicalOps';
 import { otimizarRotasVRP } from '../../engine/geoRouting';
+import { naRota } from '../../engine/rota';
+import { horaParaMinutos } from '../../engine/geoRouting';
 import type { EpisodioUHD, EquipaTurno } from '../../types/uhd';
 import { permitirClinico } from './permissoes';
-import { horaHHMM } from './tempo';
+import { diaHora, horaHHMM } from './tempo';
+import { contar } from '../../../shared/texto';
 
 /** Fator de trânsito por omissão (valor inicial do App; o App deixa o utilizador alterá-lo, por isso é opcional na entrada). */
 const FATOR_TRANSITO = 1.1;
@@ -28,14 +31,31 @@ function episodioDe(estado: EstadoDominio, id: string): EpisodioUHD {
 }
 
 // --- toggleEquipaAtiva ---
-export const toggleEquipaAtiva: DefinicaoComando<{ equipaId: string }> = {
+/** Doentes da equipa ainda por visitar hoje. */
+export function porVisitar(episodios: EpisodioUHD[], equipaId: string): EpisodioUHD[] {
+  return episodios.filter(
+    (e) => e.equipaId === equipaId && naRota(e) && !e.visitaConcluidaHoje,
+  );
+}
+
+export const toggleEquipaAtiva: DefinicaoComando<{ equipaId: string; confirmarSemEquipa?: boolean }> = {
   nome: 'toggleEquipaAtiva',
-  entrada: z.object({ equipaId: id100 }),
+  entrada: z.object({ equipaId: id100, confirmarSemEquipa: z.boolean().optional() }),
   tipo: 'intencao',
   permitido,
-  executar(estado, { equipaId }) {
-    equipaDe(estado, equipaId);
+  executar(estado, { equipaId, confirmarSemEquipa }) {
+    const equipa = equipaDe(estado, equipaId);
+    const doentes = equipa.ativa ? porVisitar(estado.episodios, equipaId) : [];
+    if (doentes.length > 0 && !confirmarSemEquipa) {
+      throw new ErroComando(
+        'conflito',
+        `${equipa.nome} tem ${contar(doentes.length, 'doente', 'doentes')} por visitar. Passe-os para outra equipa ou confirme que ficam sem equipa.`,
+      );
+    }
     return {
+      ...(doentes.length > 0 && {
+        mensagem: `${equipa.nome} indisponível: sem equipa ${contar(doentes.length, 'doente', 'doentes')} por visitar. Reotimize as rotas ou transfira-os.`,
+      }),
       estado: {
         ...estado,
         equipas: estado.equipas.map((eq) => (eq.id === equipaId ? { ...eq, ativa: !eq.ativa } : eq)),
@@ -56,10 +76,15 @@ export const otimizarRotas: DefinicaoComando<{ fatorTransito?: number }, ResumoO
   entrada: z.object({ fatorTransito: z.number().finite().min(0.5).max(3).optional() }),
   tipo: 'intencao',
   permitido,
-  executar(estado, entrada) {
-    const res = otimizarRotasVRP(estado.equipas, estado.episodios, entrada.fatorTransito ?? FATOR_TRANSITO);
+  executar(estado, entrada, ctx) {
+    const res = otimizarRotasVRP(
+      estado.equipas,
+      estado.episodios,
+      entrada.fatorTransito ?? FATOR_TRANSITO,
+      horaParaMinutos(horaHHMM(ctx.agora)),
+    );
     const detalheJanelas =
-      res.violacoesResolvidas > 0 ? ` · ${res.violacoesResolvidas} conflito(s) de janela resolvido(s)` : '';
+      res.violacoesResolvidas > 0 ? ` · ${contar(res.violacoesResolvidas, 'conflito de horário resolvido', 'conflitos de horário resolvidos')}` : '';
     return {
       estado: {
         ...estado,
@@ -86,7 +111,7 @@ export const reordenarParagem: DefinicaoComando<{ episodioId: string; direcao: '
   executar(estado, { episodioId, direcao }) {
     const alvo = episodioDe(estado, episodioId);
     const mesmaEquipa = estado.episodios
-      .filter((e) => e.equipaId === alvo.equipaId && e.estado !== 'alta_concluida' && e.estado !== 'alerta_su')
+      .filter((e) => e.equipaId === alvo.equipaId && naRota(e))
       .sort((a, b) => a.ordemNaRota - b.ordemNaRota);
     const idx = mesmaEquipa.findIndex((e) => e.id === episodioId);
     if (idx < 0) throw new ErroComando('invalido', 'A paragem já não faz parte da rota ativa.');
@@ -137,12 +162,14 @@ export const resolverLoneWorker: DefinicaoComando<{ episodioId: string }> = {
   entrada: z.object({ episodioId: id100 }),
   tipo: 'intencao',
   permitido,
-  executar(estado, { episodioId }) {
+  executar(estado, { episodioId }, ctx) {
     episodioDe(estado, episodioId);
     return {
       estado: {
         ...estado,
-        episodios: estado.episodios.map((e) => (e.id === episodioId ? { ...e, loneWorkerOverdue: false } : e)),
+        episodios: estado.episodios.map((e) =>
+          e.id === episodioId ? { ...e, loneWorkerOverdue: false, equipaSeguraEm: ctx.agora.toISOString() } : e,
+        ),
       },
       mensagem: 'Contacto com a equipa confirmado.',
     };
@@ -150,10 +177,10 @@ export const resolverLoneWorker: DefinicaoComando<{ episodioId: string }> = {
 };
 
 // --- toggleItemMala ---
-/** itemId = `${equipaId}::${nome do item}` (a mesma chave que a vista da mala usa). */
+/** itemId = `chaveItemMala(...)`: leva a quantidade, para a marca cair quando passa a ser precisa outra. */
 export const toggleItemMala: DefinicaoComando<{ itemId: string }> = {
   nome: 'toggleItemMala',
-  entrada: z.object({ itemId: id100 }),
+  entrada: z.object({ itemId: z.string().min(1).max(200) }),
   tipo: 'intencao',
   permitido,
   executar(estado, { itemId }) {
@@ -162,11 +189,10 @@ export const toggleItemMala: DefinicaoComando<{ itemId: string }> = {
       throw new ErroComando('invalido', 'Identificador de item da mala inválido.');
     }
     const equipaId = itemId.slice(0, sep);
-    const nome = itemId.slice(sep + 2);
     equipaDe(estado, equipaId);
     // Um item já assinalado mas entretanto removido da mala (ex.: transferência) pode sempre ser desmarcado.
     const existe =
-      gerarMalaEquipa(equipaId, estado.episodios).some((i) => i.nome === nome) ||
+      gerarMalaEquipa(equipaId, estado.episodios).some((i) => chaveItemMala(equipaId, i) === itemId) ||
       Object.prototype.hasOwnProperty.call(estado.malaCheckedIds, itemId);
     if (!existe) throw new ErroComando('nao_encontrado', 'Item da mala não encontrado.');
     return {
@@ -214,7 +240,6 @@ export const avancarEstadoEquipamento: DefinicaoComando<{ equipamentoId: string 
     if (next === eqp.estado) {
       throw new ErroComando('invalido', 'O equipamento já está pronto; não há estado seguinte.');
     }
-    const hora = horaHHMM(ctx.agora);
     return {
       estado: {
         ...estado,
@@ -226,7 +251,7 @@ export const avancarEstadoEquipamento: DefinicaoComando<{ equipamentoId: string 
                 estado: next,
                 episodioId: next === 'pronto' ? undefined : e.episodioId,
                 nomeDoente: next === 'pronto' ? undefined : e.nomeDoente,
-                ultimaAtualizacao: `Hoje ${hora}`,
+                ultimaAtualizacao: diaHora(ctx.agora),
               },
         ),
       },

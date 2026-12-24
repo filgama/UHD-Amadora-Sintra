@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Eye,
   EyeOff,
@@ -12,8 +12,9 @@ import {
 } from 'lucide-react';
 import type { PerfilUtilizador, SessaoAD } from '../types/uhd';
 import { PERFIS_PILOTO } from '../engine/policyPermissions';
-import { descreverErroAutenticacao, iniciarSessao, iniciarSessaoAcessoRapido } from '../api/cliente';
+import { descreverErroAutenticacao, iniciarSessao, iniciarSessaoAcessoRapido, obterTreino } from '../api/cliente';
 import { sessaoDispositivo } from '../api/sessaoDispositivo';
+import { BARRA_TREINO, MarcaTreino } from './MarcaTreino';
 import {
   EdsButton,
   EdsSystemNotification,
@@ -40,6 +41,12 @@ export function LoginADView({
   const [mostrarPasse, setMostrarPasse] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [aAutenticar, setAAutenticar] = useState(false);
+
+  const [treino, setTreino] = useState(false);
+  // Sem resposta não se oferece o acesso rápido.
+  useEffect(() => {
+    obterTreino().then(setTreino, () => undefined);
+  }, []);
 
   /** O servidor decide (credenciais, grupos AD, perfil); aqui só se mostra o resultado. */
   const autenticar = async (pedido: () => Promise<SessaoAD>) => {
@@ -93,17 +100,18 @@ export function LoginADView({
   return (
     <div className="min-h-screen bg-[var(--eds-background-fill-02)] text-[var(--eds-text-icon-default)] flex flex-col justify-between">
       {/* Official EDS Skinny Masthead (48px) */}
-      <header className="h-12 bg-[var(--eds-navigation-background)] border-b border-[var(--eds-border-subtle-divider)] px-4 sm:px-6 flex items-center justify-between gap-3">
+      <header className={`h-12 bg-[var(--eds-navigation-background)] border-b border-[var(--eds-border-subtle-divider)] px-4 sm:px-6 flex items-center justify-between gap-3 ${treino ? BARRA_TREINO : ''}`}>
         <div className="flex items-center gap-2.5 min-w-0">
           <div
             aria-hidden="true"
-            className="w-7 h-7 rounded-[var(--eds-shape-small)] bg-[var(--eds-button-primary)] text-[var(--eds-text-icon-inverse)] font-bold text-xs flex items-center justify-center shrink-0"
+            className="w-7 h-7 rounded-[var(--eds-shape-small)] bg-[var(--eds-button-primary)] text-[var(--eds-text-icon-inverse)] font-bold text-xs hidden sm:flex items-center justify-center shrink-0"
           >
             UHD
           </div>
           <span className="text-base font-bold text-[var(--eds-text-icon-default)] whitespace-nowrap">
             UHD Amadora-Sintra
           </span>
+          {treino && <MarcaTreino />}
           <span
             aria-hidden="true"
             className="hidden sm:inline-block h-4 w-px bg-[var(--eds-border-subtle-divider)] mx-1"
@@ -118,11 +126,11 @@ export function LoginADView({
 
       {/* Official EDS Sign-in Canvas (Centered Window on Solid Fill-02) */}
       <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
-        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <div className={`w-full grid grid-cols-1 gap-6 items-stretch ${treino ? 'max-w-5xl lg:grid-cols-2' : 'max-w-xl'}`}>
           {/* Left: Official EDS Sign-in Panel */}
           <section
             aria-label="Autenticação Institucional"
-            className="lg:col-span-6 bg-[var(--eds-background-sign-in-window)] border border-[var(--eds-border-container-default)] rounded-[var(--eds-shape-large)] shadow-[var(--eds-level-02)] p-6 sm:p-8 flex flex-col justify-between space-y-6"
+            className="bg-[var(--eds-background-sign-in-window)] border border-[var(--eds-border-container-default)] rounded-[var(--eds-shape-large)] shadow-[var(--eds-level-02)] p-6 sm:p-8 flex flex-col justify-between space-y-6"
           >
             <div className="space-y-2">
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--eds-navigation-active)]">
@@ -217,9 +225,9 @@ export function LoginADView({
           </section>
 
           {/* Right: Quick Demo Profiles (EDS Card & List Spec) */}
-          <section
+          {treino && (<section
             aria-label="Perfis de demonstração"
-            className="lg:col-span-6 bg-[var(--eds-background-sign-in-window)] border border-[var(--eds-border-container-default)] rounded-[var(--eds-shape-large)] shadow-[var(--eds-level-01)] p-6 sm:p-8 flex flex-col justify-between space-y-5"
+            className="bg-[var(--eds-background-sign-in-window)] border border-[var(--eds-border-container-default)] rounded-[var(--eds-shape-large)] shadow-[var(--eds-level-01)] p-6 sm:p-8 flex flex-col justify-between space-y-5"
           >
             <div className="space-y-1">
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--eds-navigation-active)]">
@@ -285,7 +293,7 @@ export function LoginADView({
                 );
               })}
             </ul>
-          </section>
+          </section>)}
         </div>
       </main>
 

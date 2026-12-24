@@ -15,6 +15,7 @@ import {
 import type { EpisodioUHD, NotaEvolucao, PrescricaoAtiva, TipoProcedimento, VisitaTardia } from '../../../src/types/uhd';
 import { dataLisboa, diasEntre, somarDias } from '../datas';
 import { ConflitoVersaoError, type ContextoGravacao } from '../erros';
+import { carregarFichas, gravarFicha } from './ficha';
 import { garantirDoente, idadeEm } from './doentes';
 import { apagarMorada, atualizarMorada, inserirMorada, moradaDeLinha } from './moradas';
 import { inserirSinais, sinaisDiferem, ultimosSinaisEpisodios } from './sinaisVitais';
@@ -25,6 +26,8 @@ const hhmm = (t: string) => t.slice(0, 5);
 function linhaEpisodio(e: EpisodioUHD) {
   return {
     candidatoOrigemId: e.candidatoOrigemId ?? null,
+    previsaoAltaConfirmada: e.previsaoAltaConfirmada ?? false,
+    alvoOxigenioBaixo: e.escalaSpo2 === 2,
     equipaId: e.equipaId,
     diagnostico: e.diagnostico,
     estado: e.estado,
@@ -51,7 +54,7 @@ function linhaEpisodio(e: EpisodioUHD) {
 /** Inverso dos derivados: `data_admissao` e `data_alta_prevista` a partir do dia de `agora`. */
 function datasEpisodio(e: EpisodioUHD, agora: Date) {
   const hoje = dataLisboa(agora);
-  return { dataAdmissao: somarDias(hoje, -(e.diaInternamento - 1)), dataAltaPrevista: somarDias(hoje, e.previsaoAltaDias) };
+  return { dataAdmissao: somarDias(hoje, -(e.diaInternamento - 1)), dataAltaPrevista: e.previsaoAltaDias === null ? null : somarDias(hoje, e.previsaoAltaDias) };
 }
 
 /** `data_alta` só existe em `alta_concluida`: a data do registo ou, sem registo, o dia de Lisboa de `agora`. */
@@ -94,6 +97,7 @@ function linhaFicha(e: EpisodioUHD) {
 
 function linhaVisita(e: EpisodioUHD) {
   return {
+    numero: e.numeroVisitaHoje ?? 1,
     ordemNaRota: e.ordemNaRota,
     tempoPrevistoMin: e.tempoPrevistoMin,
     concluida: e.visitaConcluidaHoje,
@@ -102,6 +106,7 @@ function linhaVisita(e: EpisodioUHD) {
     checkOutAt: e.checkOutAt ?? null,
     atrasoAcumuladoMin: e.atrasoAcumuladoMin,
     loneWorkerOverdue: e.loneWorkerOverdue ?? null,
+    equipaSeguraEm: e.equipaSeguraEm ? new Date(e.equipaSeguraEm) : null,
   };
 }
 
@@ -157,8 +162,9 @@ export async function carregarEpisodios(tx: Tx, agora: Date): Promise<EpisodioUH
     .selectDistinctOn([visitas.episodioId])
     .from(visitas)
     .where(and(inArray(visitas.episodioId, ids), lte(visitas.data, hoje)))
-    .orderBy(visitas.episodioId, desc(visitas.data));
+    .orderBy(visitas.episodioId, desc(visitas.data), desc(visitas.numero));
   const sinais = await ultimosSinaisEpisodios(tx, ids);
+  const fichasDoente = await carregarFichas(tx, linhas.map((l) => ({ id: l.e.id, doenteId: l.e.doenteId })), agora);
   return linhas.map(({ e, d, m }) => {
     const ficha = fichas.find((f) => f.episodioId === e.id);
     const presc = prescs.find((p) => p.episodioId === e.id);
@@ -166,7 +172,7 @@ export async function carregarEpisodios(tx: Tx, agora: Date): Promise<EpisodioUH
     if (!ficha || !presc || !sinaisAtuais) throw new Error(`Episódio ${e.id} sem ficha de sobrevivência, prescrição ou sinais vitais.`);
     const ultima = vis.find((v) => v.episodioId === e.id);
     const v = ultima && ultima.data === hoje ? ultima : undefined;
-    const previsaoAltaDias = diasEntre(hoje, e.dataAltaPrevista);
+    const previsaoAltaDias = e.dataAltaPrevista === null ? null : diasEntre(hoje, e.dataAltaPrevista);
     const alta = altaDeLinha(e);
     const episodio: EpisodioUHD = {
       versao: e.versao,
@@ -178,6 +184,8 @@ export async function carregarEpisodios(tx: Tx, agora: Date): Promise<EpisodioUH
       diagnostico: e.diagnostico,
       diaInternamento: diasEntre(e.dataAdmissao, hoje) + 1,
       previsaoAltaDias,
+      ...(e.previsaoAltaConfirmada && { previsaoAltaConfirmada: true }),
+      ...(e.alvoOxigenioBaixo && { escalaSpo2: 2 as const }),
       altaHoje: previsaoAltaDias === 0,
       estado: e.estado,
       riscoPrioridade: e.riscoPrioridade as EpisodioUHD['riscoPrioridade'],
@@ -209,6 +217,7 @@ export async function carregarEpisodios(tx: Tx, agora: Date): Promise<EpisodioUH
       duracaoVisitaMin: e.duracaoVisitaMin,
       equipaId: e.equipaId,
       ordemNaRota: ultima?.ordemNaRota ?? 0,
+      ...(v && v.numero > 1 && { numeroVisitaHoje: v.numero }),
       visitaConcluidaHoje: v?.concluida ?? false,
       ...(e.visitaNaoProgramadaPendente !== null && { visitaNaoProgramadaPendente: e.visitaNaoProgramadaPendente }),
       ...(e.ultimoNivelPrevencao !== null && { ultimoNivelPrevencao: e.ultimoNivelPrevencao }),
@@ -218,10 +227,12 @@ export async function carregarEpisodios(tx: Tx, agora: Date): Promise<EpisodioUH
       tempoPrevistoMin: v?.tempoPrevistoMin ?? e.duracaoVisitaMin,
       atrasoAcumuladoMin: v?.atrasoAcumuladoMin ?? 0,
       ...(v?.loneWorkerOverdue != null && { loneWorkerOverdue: v.loneWorkerOverdue }),
+      ...(v?.equipaSeguraEm != null && { equipaSeguraEm: v.equipaSeguraEm.toISOString() }),
       ...(e.reavaliacaoAte !== null && { reavaliacaoAte: hhmm(e.reavaliacaoAte) }),
       ...(e.alertaSuDetalhe !== null && { alertaSuDetalhe: e.alertaSuDetalhe }),
       ...(alta && { alta }),
       notasEvolucao: notas.filter((n) => n.episodioId === e.id).map(notaDeLinha),
+      ...fichasDoente.get(e.id),
       ...(e.candidatoOrigemId !== null && { candidatoOrigemId: e.candidatoOrigemId }),
       ...(e.dataTransferenciaPrevista !== null && { dataTransferenciaPrevista: e.dataTransferenciaPrevista }),
       ...(e.tipoTransporteAdmissao !== null && { tipoTransporteAdmissao: e.tipoTransporteAdmissao }),
@@ -247,7 +258,7 @@ async function gravarVisitaDeHoje(tx: Tx, e: EpisodioUHD, agora: Date) {
   await tx
     .insert(visitas)
     .values({ episodioId: e.id, data: dataLisboa(agora), ...valores })
-    .onConflictDoUpdate({ target: [visitas.episodioId, visitas.data], set: valores });
+    .onConflictDoUpdate({ target: [visitas.episodioId, visitas.data, visitas.numero], set: valores });
 }
 
 /**
@@ -270,7 +281,7 @@ async function gravarVisitaTardia(tx: Tx, e: EpisodioUHD, v: VisitaTardia) {
       atrasoAcumuladoMin: v.atrasoMin ?? 0,
     })
     .onConflictDoUpdate({
-      target: [visitas.episodioId, visitas.data],
+      target: [visitas.episodioId, visitas.data, visitas.numero],
       set: {
         ...(v.concluida && { concluida: true }),
         ...(v.checkInAt !== undefined && {
@@ -371,6 +382,7 @@ export async function gravarEpisodio(
     await sincronizarNotas(tx, [], depois.notasEvolucao, depois.id, ctx.agora);
     await gravarVisitaDeHoje(tx, depois, ctx.agora);
     await inserirSinais(tx, doenteId, { episodioId: depois.id }, depois.sinaisVitaisAtuais, ctx.agora);
+    await gravarFicha(tx, undefined, depois, depois.id, doenteId);
     return;
   }
   if (antes.versao === undefined) {
@@ -414,6 +426,7 @@ export async function gravarEpisodio(
   if (sinaisDiferem(antes.sinaisVitaisAtuais, depois.sinaisVitaisAtuais)) {
     await inserirSinais(tx, doenteId, { episodioId: antes.id }, depois.sinaisVitaisAtuais, ctx.agora);
   }
+  await gravarFicha(tx, antes, depois, antes.id, doenteId);
   for (const v of depois.visitasTardias ?? []) {
     await gravarVisitaTardia(tx, { ...depois, id: antes.id }, v);
   }

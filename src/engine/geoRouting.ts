@@ -1,3 +1,4 @@
+import { naRota } from './rota';
 import type {
   CandidatoSU,
   Coordenadas,
@@ -7,6 +8,7 @@ import type {
   RotaEquipaCalculada,
   SimulacaoWhatIf,
 } from '../types/uhd';
+import { contar } from '../../shared/texto';
 
 // Hospital Prof. Doutor Fernando Fonseca (HFF) — IC19, Amadora
 export const HFF_COORDS: Coordenadas = {
@@ -30,7 +32,7 @@ export const ISOCRONAS_HFF: {
 }[] = [
   {
     minutos: 20,
-    label: 'Isócrona 20 min (Amadora / Queluz / Massamá)',
+    label: 'Até 20 min de carro (Amadora / Queluz / Massamá)',
     cor: '#096F35',
     fillOpacity: 0.1,
     poligono: [
@@ -47,7 +49,7 @@ export const ISOCRONAS_HFF: {
   },
   {
     minutos: 30,
-    label: 'Isócrona 30 min DGS (Cacém / Rio de Mouro / Mem Martins)',
+    label: 'Até 30 min de carro (Cacém / Rio de Mouro / Mem Martins)',
     cor: '#1D5B8C',
     fillOpacity: 0.07,
     poligono: [
@@ -64,7 +66,7 @@ export const ISOCRONAS_HFF: {
   },
   {
     minutos: 45,
-    label: 'Isócrona 45 min (Sintra Vila / Colares / Periferia)',
+    label: 'Até 45 min de carro (Sintra Vila / Colares / Periferia)',
     cor: '#B89100',
     fillOpacity: 0.05,
     poligono: [
@@ -170,10 +172,18 @@ export function minutosParaHora(totalMin: number): string {
 }
 
 // Privacy-preserving deep links (ONLY latitude and longitude — zero PII/clinical data)
-export function gerarDeepLinksNavegacao(coords: Coordenadas): {
+/** Com `morada`, navega pelo texto: usa-se quando a localização no mapa está por confirmar. */
+export function gerarDeepLinksNavegacao(coords: Coordenadas, morada?: string): {
   wazeUrl: string;
   googleMapsUrl: string;
 } {
+  if (morada) {
+    const q = encodeURIComponent(morada);
+    return {
+      wazeUrl: `https://waze.com/ul?q=${q}&navigate=yes`,
+      googleMapsUrl: `https://www.google.com/maps/dir/?api=1&destination=${q}`,
+    };
+  }
   const lat = coords.lat.toFixed(6);
   const lon = coords.lon.toFixed(6);
   return {
@@ -188,9 +198,7 @@ export function calcularRotasAtuais(
   episodios: EpisodioUHD[],
   fatorTransito = 1.0
 ): RotaEquipaCalculada[] {
-  const ativos = episodios.filter(
-    (e) => e.estado !== 'alta_concluida' && e.estado !== 'alerta_su'
-  );
+  const ativos = episodios.filter(naRota);
 
   return equipas
     .filter((eq) => eq.ativa)
@@ -282,7 +290,9 @@ export function calcularRotasAtuais(
 export function otimizarRotasVRP(
   equipas: EquipaTurno[],
   episodios: EpisodioUHD[],
-  fatorTransito = 1.0
+  fatorTransito = 1.0,
+  /** Hora atual (minutos do dia). Sem ela, planeia desde a saída do hospital. */
+  agoraMin?: number
 ): {
   episodiosOtimizados: EpisodioUHD[];
   rotasAntes: RotaEquipaCalculada[];
@@ -305,18 +315,34 @@ export function otimizarRotasVRP(
     };
   }
 
-  const ativos = episodios.filter(
-    (e) => e.estado !== 'alta_concluida' && e.estado !== 'alerta_su'
-  );
+  const doentesNaRota = episodios.filter(naRota);
+  // Visitas feitas ou em curso não mudam de equipa nem de ordem: só se planeia o que falta.
+  const fixa = (e: EpisodioUHD) => e.visitaConcluidaHoje || Boolean(e.checkInAt);
+  const ativos = doentesNaRota.filter((e) => !fixa(e));
 
   // Track team cursor state during greedy time-window + nearest insertion
-  const estadoEquipas = equipasAtivas.map((eq) => ({
-    equipa: eq,
-    cursorCoords: HFF_COORDS,
-    cursorMin: horaParaMinutos(eq.horaSaida),
-    fimTurnoMin: horaParaMinutos(eq.horaFimTurno),
-    atribuidos: [] as EpisodioUHD[],
-  }));
+  const estadoEquipas = equipasAtivas.map((eq) => {
+    const fixas = doentesNaRota
+      .filter((e) => e.equipaId === eq.id && fixa(e))
+      .sort((a, b) => a.ordemNaRota - b.ordemNaRota);
+    const saida = horaParaMinutos(eq.horaSaida);
+    const fimTurnoMin = horaParaMinutos(eq.horaFimTurno);
+    const emCurso = fixas.find((e) => !e.visitaConcluidaHoje);
+    const ultima = emCurso ?? fixas.reduce<EpisodioUHD | undefined>(
+      (u, e) => (!u || (e.checkOutAt ?? '') >= (u.checkOutAt ?? '') ? e : u),
+      undefined
+    );
+    const agoraNoTurno = agoraMin !== undefined && agoraMin < fimTurnoMin ? agoraMin : saida;
+    const livreMin = emCurso?.checkInAt ? horaParaMinutos(emCurso.checkInAt) + emCurso.duracaoVisitaMin : 0;
+    return {
+      equipa: eq,
+      fixas,
+      cursorCoords: ultima?.moradaInternamento.coords ?? HFF_COORDS,
+      cursorMin: Math.max(saida, agoraNoTurno, livreMin),
+      fimTurnoMin,
+      atribuidos: [] as EpisodioUHD[],
+    };
+  });
 
   // Sort jobs by earliest time window deadline first, then priority
   const fila = [...ativos].sort((a, b) => {
@@ -391,7 +417,7 @@ export function otimizarRotasVRP(
         calcularDistanciaHaversineKm(HFF_COORDS, b.moradaInternamento.coords)
       );
     });
-    ordenados.forEach((ep, index) => {
+    [...st.fixas, ...ordenados].forEach((ep, index) => {
       mapaAtribuicao.set(ep.id, { equipaId: st.equipa.id, ordem: index + 1 });
     });
   }
@@ -443,7 +469,7 @@ export function simularImpactoWhatIf(
     sexo: candidato.sexo,
     diagnostico: candidato.diagnostico,
     diaInternamento: 1,
-    previsaoAltaDias: 4,
+    previsaoAltaDias: null,
     altaHoje: false,
     estado: 'ativo',
     riscoPrioridade: 3,
@@ -528,7 +554,7 @@ export function simularImpactoWhatIf(
 
   const resumo =
     impactoJanelas.length > 0
-      ? `Admitir este doente acrescenta +${deltaMinutos} min (+${deltaKm} km) à ${equipaNome} e provoca conflito em ${impactoJanelas.length} janela(s) horária(s).`
+      ? `Admitir este doente acrescenta +${deltaMinutos} min (+${deltaKm} km) à ${equipaNome} e provoca conflito em ${contar(impactoJanelas.length, 'janela horária', 'janelas horárias')}.`
       : `Admitir este doente acrescenta +${deltaMinutos} min (+${deltaKm} km) à ${equipaNome} sem atrasar janelas terapêuticas.`;
 
   return {

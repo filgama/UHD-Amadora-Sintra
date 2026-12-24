@@ -1,6 +1,10 @@
-import { useMemo, useState } from 'react';
+import { horaLisboa } from '../../shared/datas';
+import { lerRascunhoGuardado, prefixoRascunhos, useRascunhoGuardado } from './useRascunhoGuardado';
+import { localizacaoFiavel } from '../engine/uhdAssessment';
+import { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Check,
   Building2,
   CheckCircle2,
   ChevronDown,
@@ -12,6 +16,7 @@ import {
   ExternalLink,
   FlaskConical,
   Home,
+  Phone,
   KeyRound,
   MapPin,
   Navigation,
@@ -47,13 +52,20 @@ import {
   escolhaInicial,
   rascunhoVisita,
   visitaAtiva,
+  SEM_NEWS2,
   visitasDaEquipa,
   type RascunhoVisita,
 } from '../dominio/visitaAtiva';
 import { vitaisAConfirmar } from '../../shared/limitesVitais';
-import { lerVitais, rotuloMedicao } from '../dominio/vitaisUi';
+import { lerNews2, lerVitais, rotuloMedicao } from '../dominio/vitaisUi';
 import { MonitorizacaoVisitaForm } from './MonitorizacaoVisitaForm';
 import { HistoricoMonitorizacaoList } from './HistoricoMonitorizacaoList';
+import { LABELS_CONSCIENCIA } from '../engine/news2';
+import { News2 } from './News2';
+import { semPlanoSePiorar } from '../dominio/fichaUi';
+import type { EnviarFicha } from './ficha/FormFicha';
+import { SeccaoHospital } from './ficha/SeccaoHospital';
+import { AvisoAlergias, LerEscalada, SeccaoNotas } from './ficha/SeccoesFicha';
 import {
   EdsBadge,
   EdsButton,
@@ -62,6 +74,7 @@ import {
   EdsSystemNotification,
   EdsTabs,
 } from './eds/EdsPrimitives';
+import { contar } from '../../shared/texto';
 
 interface ModoTerrenoViewProps {
   perfilAtivo: PerfilUtilizador;
@@ -82,6 +95,8 @@ interface ModoTerrenoViewProps {
   cenarioLocalizacao: CenarioLocalizacaoTerreno;
   coordsDispositivo: Coordenadas;
   configuracaoIT: ConfiguracaoIntegracaoIT;
+  /** Mostra o simulador de rede e localização. */
+  modoDemo: boolean;
   ultimaSincronizacaoAuto: ResultadoSincronizacaoAuto | null;
   episodioFocoId: string | null;
   timeoutTerrenoPinMinutos: number;
@@ -99,7 +114,7 @@ interface ModoTerrenoViewProps {
   onRegistarCheckIn: (
     episodioId: string,
     modo: 'gps_geofence' | 'manual_override',
-    distanciaMetros: number
+    distanciaMetros?: number
   ) => Promise<ResultadoEnvio>;
   onRegistarSinaisVitais: (
     episodioId: string,
@@ -113,12 +128,33 @@ interface ModoTerrenoViewProps {
     refrigerada: boolean
   ) => Promise<ResultadoEnvio>;
   onRegistarAtrasoCascata: (episodioId: string, minutos: 15 | 30 | 60) => Promise<ResultadoEnvio>;
+  onEscreverNota: (ep: EpisodioUHD, texto: string) => Promise<string | null>;
+  onEnviarFicha: EnviarFicha;
   onRegistarMonitorizacaoVisita: (registo: RegistoMonitorizacaoVisita) => Promise<ResultadoEnvio>;
   onRegistarCheckOut: (
     episodioId: string,
     notaFinal: string,
     acaoEquipamento?: 'recolhido_viatura' | 'recolha_posterior'
   ) => Promise<ResultadoEnvio>;
+}
+
+const LABEL_ESTACIONAMENTO = {
+  Facil: 'fácil',
+  Moderado: 'moderado',
+  Critico: 'difícil',
+  PorConfirmar: 'por confirmar',
+} as const;
+
+/** Posição do telemóvel, ou `null` se não houver GPS, autorização ou resposta em 8 segundos. */
+function lerPosicao(): Promise<Coordenadas | null> {
+  return new Promise((resolve) => {
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) return resolve(null);
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
+      () => resolve(null),
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30_000 }
+    );
+  });
 }
 
 const ATALHOS_NOTA = [
@@ -145,6 +181,7 @@ export function ModoTerrenoView({
   cenarioLocalizacao,
   coordsDispositivo,
   configuracaoIT,
+  modoDemo,
   ultimaSincronizacaoAuto,
   episodioFocoId,
   timeoutTerrenoPinMinutos,
@@ -161,6 +198,8 @@ export function ModoTerrenoView({
   onRegistarAdministracao,
   onRegistarColheitaSangue,
   onRegistarAtrasoCascata,
+  onEscreverNota,
+  onEnviarFicha,
   onRegistarMonitorizacaoVisita,
   onRegistarCheckOut,
 }: ModoTerrenoViewProps) {
@@ -178,11 +217,22 @@ export function ModoTerrenoView({
   if (episodioAtivo && episodioAtivo.id !== visitIdSelecionado) setVisitIdSelecionado(episodioAtivo.id);
   const teveAlta = episodioAtivo?.estado === 'alta_concluida';
 
-  const [gpsDriftMetros, setGpsDriftMetros] = useState<number>(65);
-  const [rascunho, setRascunho] = useState<RascunhoVisita>(() => rascunhoVisita(episodioAtivo));
+  const idRascunho = (episodioId: string) => `${prefixoRascunhos(perfilAtivo.id)}visita:${episodioId}`;
+  /** O que ficou por gravar deste doente, se a aplicação fechou a meio. */
+  const comecarRascunho = (ep: EpisodioUHD | null): RascunhoVisita => {
+    const guardado = ep && lerRascunhoGuardado<Partial<RascunhoVisita>>(idRascunho(ep.id));
+    return { ...rascunhoVisita(ep), ...(guardado && { ...guardado.valor, feedback: guardado.aviso }) };
+  };
+  const [rascunho, setRascunho] = useState<RascunhoVisita>(() => comecarRascunho(episodioAtivo));
   // Outro doente no ecrã: nada do que foi preenchido passa para ele (ajuste durante o render).
-  if (rascunho.episodioId !== (episodioAtivo?.id ?? '')) setRascunho(rascunhoVisita(episodioAtivo));
-  const { pas, pad, fc, spo2, temp, notaEvolucao, decisaoEquipAlta, feedback, abaMonitorizacao } = rascunho;
+  if (rascunho.episodioId !== (episodioAtivo?.id ?? '')) setRascunho(comecarRascunho(episodioAtivo));
+  const { pas, pad, fc, spo2, temp, fr, oxigenio, consciencia, notaEvolucao, decisaoEquipAlta, feedback, abaMonitorizacao } = rascunho;
+  useRascunhoGuardado(
+    idRascunho(rascunho.episodioId),
+    [pas, pad, fc, spo2, temp, fr, oxigenio, consciencia, notaEvolucao, decisaoEquipAlta].some((v) => v !== '')
+      ? { pas, pad, fc, spo2, temp, fr, oxigenio, consciencia, notaEvolucao, decisaoEquipAlta }
+      : undefined
+  );
   /** Só altera o rascunho se o doente `id` ainda é o do ecrã (as respostas do servidor chegam mais tarde). */
   const alterarRascunho = (id: string, alterar: (r: RascunhoVisita) => Partial<RascunhoVisita>) =>
     setRascunho((r) => (r.episodioId === id ? { ...r, ...alterar(r) } : r));
@@ -228,6 +278,15 @@ export function ModoTerrenoView({
       }),
     [estadoRedeTerreno, coordsDispositivo, eventosOfflinePendentes.length, configuracaoIT]
   );
+
+  const visitaRef = useRef<HTMLElement>(null);
+  /** No telemóvel a visita fica por baixo da lista: escolher um doente leva até ela. */
+  const escolherVisita = (id: string) => {
+    setVisitIdSelecionado(id);
+    if (window.matchMedia('(max-width: 63.99rem)').matches) {
+      requestAnimationFrame(() => visitaRef.current?.scrollIntoView({ block: 'start' }));
+    }
+  };
 
   const handleLerGpsReal = () => {
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
@@ -284,26 +343,32 @@ export function ModoTerrenoView({
     equipamentosDoDoente.length > 0 &&
     decisaoEquipAlta === '';
 
-  const geofenceStatus = useMemo(() => {
-    if (!episodioAtivo) return null;
-    const latOffset = gpsDriftMetros / 111111;
-    return verificarGeofenceOffline(
-      {
-        lat: episodioAtivo.moradaInternamento.coords.lat + latOffset,
-        lon: episodioAtivo.moradaInternamento.coords.lon,
-      },
-      episodioAtivo.moradaInternamento.coords,
-      180
-    );
-  }, [episodioAtivo, gpsDriftMetros]);
-
   const navLinks = useMemo(
     () =>
-      episodioAtivo ? gerarDeepLinksNavegacao(episodioAtivo.moradaInternamento.coords) : null,
+      episodioAtivo
+        ? gerarDeepLinksNavegacao(
+            episodioAtivo.moradaInternamento.coords,
+            // Localização por confirmar: navega pela morada escrita, não por um ponto que pode ser outra casa.
+            localizacaoFiavel(episodioAtivo.moradaInternamento)
+              ? undefined
+              : [episodioAtivo.moradaInternamento.texto, episodioAtivo.moradaInternamento.codigoPostal, episodioAtivo.moradaInternamento.freguesia]
+                  .filter(Boolean)
+                  .join(', ')
+          )
+        : null,
     [episodioAtivo]
   );
 
+  /** Chegada «por GPS» só com uma leitura real do telemóvel perto da casa; sem ela, é um registo à mão. */
+  const registarChegada = async (ep: EpisodioUHD): Promise<ResultadoEnvio> => {
+    const gps = localizacaoFiavel(ep.moradaInternamento) ? await lerPosicao() : null;
+    if (!gps) return onRegistarCheckIn(ep.id, 'manual_override');
+    const { dentroDoRaio, distanciaMetros } = verificarGeofenceOffline(gps, ep.moradaInternamento.coords, 180);
+    return onRegistarCheckIn(ep.id, dentroDoRaio ? 'gps_geofence' : 'manual_override', distanciaMetros);
+  };
+
   const leituraVitais = useMemo(() => lerVitais({ pas, pad, fc, spo2, temp }), [pas, pad, fc, spo2, temp]);
+  const leituraNews2 = lerNews2({ fr, oxigenio, consciencia });
   /** `null` enquanto faltar um valor: sem todos os valores não há avaliação. */
   const avaliacaoVitaisAtual = useMemo(
     () =>
@@ -320,17 +385,15 @@ export function ModoTerrenoView({
   const pedirConfirmacao = aConfirmar.length > 0 && vitaisPorConfirmar === chaveVitais;
 
   const handleGravarVitais = async (confirmado = false) => {
-    if (!episodioAtivo || !leituraVitais.valores || !avaliacaoVitaisAtual) return;
+    if (!episodioAtivo || !leituraVitais.valores || !avaliacaoVitaisAtual || leituraNews2.erro) return;
     if (aConfirmar.length > 0 && !confirmado) {
       setVitaisPorConfirmar(chaveVitais);
       return;
     }
     const sv: SinaisVitais = {
       ...leituraVitais.valores,
-      registadoEm: new Date().toLocaleTimeString('pt-PT', {
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
+      ...leituraNews2.valores,
+      registadoEm: horaLisboa(new Date()),
     };
     const critico = avaliacaoVitaisAtual.nivel === 'critico';
     const resultado = await enviarRegisto(
@@ -347,18 +410,39 @@ export function ModoTerrenoView({
     // Campos limpos depois de guardar: um segundo toque não grava a mesma medição outra vez.
     if (resultado !== 'falhou') {
       setVitaisPorConfirmar(null);
-      alterarRascunho(episodioAtivo.id, () => ({ pas: '', pad: '', fc: '', spo2: '', temp: '' }));
+      alterarRascunho(episodioAtivo.id, () => ({ pas: '', pad: '', fc: '', spo2: '', temp: '', ...SEM_NEWS2 }));
     }
   };
 
   return (
-    <div className="space-y-5">
-      {/* Field Status & Sync Bar (EDS Card) */}
-      <div className="eds-card p-5 space-y-4">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div className="space-y-1.5 min-w-0">
-            <h2 className="eds-h3 font-bold text-[var(--eds-text-icon-default)]">Modo Terreno</h2>
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-[var(--eds-text-icon-label)]">
+    <div className="space-y-4 sm:space-y-5">
+      {/* Equipa, ligação e o que falta enviar. O resto do turno está recolhido, para as visitas virem primeiro. */}
+      <div className="eds-card p-4 sm:p-5 space-y-3">
+        <h2 className="sr-only">Turno</h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex-1 min-w-0 max-w-sm">
+            <label
+              htmlFor="terreno-equipa-select"
+              className="sr-only"
+            >
+              Equipa
+            </label>
+            <select
+              id="terreno-equipa-select"
+              value={equipaId}
+              onChange={(e) => {
+                setEquipaId(e.target.value);
+                setVisitIdSelecionado('');
+              }}
+              className="eds-input w-full min-h-[44px] px-3 text-sm font-semibold"
+            >
+              {equipasAtivas.map((eq) => (
+                <option key={eq.id} value={eq.id}>
+                  {eq.nome}
+                </option>
+              ))}
+            </select>
+          </div>
               <EdsBadge
                 severity={
                   estadoRedeTerreno === 'rede_hospital_hff'
@@ -371,51 +455,15 @@ export function ModoTerrenoView({
                 {estadoRedeTerreno === 'rede_hospital_hff'
                   ? 'Ligado à Rede do Hospital'
                   : estadoRedeTerreno === 'offline'
-                    ? 'Sem Rede (Modo Offline)'
+                    ? 'Sem rede'
                     : 'Em Rota (Rede Móvel)'}
               </EdsBadge>
-              <span className="tabular-nums">
-                Hospital a {avaliacaoSyncHFF.proximidade.distanciaFormatada}
-              </span>
-              <span aria-hidden="true" className="text-[var(--eds-border-default)]">·</span>
-              <span className="tabular-nums font-semibold text-[var(--eds-text-icon-default)]">
-                {eventosOfflinePendentes.length} por sincronizar
-              </span>
-              {filaOfflineCount > 0 && (
-                <span className="tabular-nums font-semibold text-[var(--eds-text-icon-orange)]">
-                  {filaOfflineCount} na fila offline
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap xl:flex-nowrap items-center gap-2 shrink-0">
-            <EdsButton
-              variant={modoAviao ? 'secondary' : 'neutral'}
-              size="md"
-              aria-pressed={modoAviao}
-              onClick={onToggleModoAviao}
-              className="!min-h-[42px] sm:!min-h-9"
-            >
-              {modoAviao ? (
-                <CloudOff className="w-4 h-4 text-[var(--eds-text-icon-orange)] shrink-0" aria-hidden="true" />
-              ) : (
-                <Wifi className="w-4 h-4 text-[var(--eds-text-icon-green)] shrink-0" aria-hidden="true" />
-              )}
-              {modoAviao ? 'Ligar Rede' : 'Modo Offline'}
-            </EdsButton>
-
-            <EdsButton
-              variant="primary"
-              size="md"
-              disabled={modoAviao || (eventosOfflinePendentes.length === 0 && filaOfflineCount === 0)}
-              onClick={onSincronizarLote}
-              className="!min-h-[42px] sm:!min-h-9"
-            >
+          {(eventosOfflinePendentes.length > 0 || filaOfflineCount > 0) && (
+            <EdsButton variant="primary" disabled={modoAviao} onClick={onSincronizarLote}>
               <CloudUpload className="w-4 h-4 shrink-0" aria-hidden="true" />
-              Sincronizar ({eventosOfflinePendentes.length})
+              Enviar {contar(eventosOfflinePendentes.length + filaOfflineCount, 'registo', 'registos')}
             </EdsButton>
-          </div>
+          )}
         </div>
 
         {recusadosOffline.length > 0 && (
@@ -424,7 +472,7 @@ export function ModoTerrenoView({
             className="pt-4 border-t border-[var(--eds-border-subtle-divider)] text-sm"
           >
             <p className="font-semibold text-[var(--eds-text-icon-orange)]">
-              {recusadosOffline.length} registo(s) não aceite(s) pelo servidor
+              {contar(recusadosOffline.length, 'registo não aceite', 'registos não aceites')} pelo servidor
             </p>
             <p className="text-[var(--eds-text-icon-default)]">
               Feitos sem rede e recusados no envio. Registe-os de novo se forem necessários.
@@ -451,36 +499,29 @@ export function ModoTerrenoView({
           </div>
         )}
 
-        {/* Team Selector & Quick Shift Actions (Unified 36px EDS Control Height & Edge Alignment) */}
-        <div className="pt-4 border-t border-[var(--eds-border-subtle-divider)] flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <label
-              htmlFor="terreno-equipa-select"
-              className="text-xs font-semibold text-[var(--eds-text-icon-label)]"
-            >
-              Equipa
-            </label>
-            <select
-              id="terreno-equipa-select"
-              value={equipaId}
-              onChange={(e) => {
-                setEquipaId(e.target.value);
-                setVisitIdSelecionado('');
-              }}
-              className="eds-input h-9 px-3 pr-8 text-sm font-medium"
-            >
-              {equipasAtivas.map((eq) => (
-                <option key={eq.id} value={eq.id}>
-                  {eq.nome}
-                </option>
-              ))}
-            </select>
-          </div>
-
+        <details>
+          <summary className="eds-recolher cursor-pointer min-h-[44px] flex items-center gap-1.5 text-sm font-semibold text-[var(--eds-text-icon-default)]">
+            <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+            Opções do turno
+          </summary>
+          <div className="pt-2 pb-1 space-y-3">
+            {modoDemo && (
+              <p className="text-xs text-[var(--eds-text-icon-label)]">
+                Hospital a {avaliacaoSyncHFF.proximidade.distanciaFormatada}
+              </p>
+            )}
           <div className="flex flex-wrap items-center gap-2">
+            <EdsButton variant="neutral" aria-pressed={modoAviao} onClick={onToggleModoAviao}>
+              {modoAviao ? (
+                <Wifi className="w-4 h-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <CloudOff className="w-4 h-4 shrink-0" aria-hidden="true" />
+              )}
+              {modoAviao ? 'Voltar a usar a rede' : 'Trabalhar sem rede'}
+            </EdsButton>
             <EdsButton variant="neutral" size="md" onClick={onBloquearTerrenoPin}>
               <KeyRound className="w-4 h-4" aria-hidden="true" />
-              Bloquear Ecrã
+              Bloquear ecrã
             </EdsButton>
             <EdsButton
               variant="neutral"
@@ -494,8 +535,9 @@ export function ModoTerrenoView({
               }}
             >
               <Trash2 className="w-4 h-4" aria-hidden="true" />
-              Limpar Fim de Turno
+              Limpar no fim do turno
             </EdsButton>
+            {modoDemo && (
             <EdsButton
               variant={mostrarSimulador ? 'secondary' : 'neutral'}
               size="md"
@@ -510,18 +552,17 @@ export function ModoTerrenoView({
                 <ChevronDown className="w-4 h-4" aria-hidden="true" />
               )}
             </EdsButton>
+            )}
           </div>
-        </div>
-
         {/* Collapsible Pilot Simulator Controls */}
-        {mostrarSimulador && (
+        {modoDemo && mostrarSimulador && (
           <div className="pt-3 border-t border-[var(--eds-border-subtle-divider)] bg-[var(--eds-background-fill-02)] -mx-4 sm:-mx-5 px-4 sm:px-5 pb-2 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
               <div className="font-semibold text-[var(--eds-text-icon-default)] flex items-center gap-1.5">
                 <Building2 className="w-3.5 h-3.5 text-[var(--eds-navigation-active)]" aria-hidden="true" />
                 Simulação de Rede e Localização (Piloto)
               </div>
-              <span className="font-mono-tabular text-[11px] text-[var(--eds-text-icon-label)]">
+              <span className="font-mono-tabular text-xs text-[var(--eds-text-icon-label)]">
                 Timeout PIN {timeoutTerrenoPinMinutos}m
               </span>
             </div>
@@ -584,35 +625,19 @@ export function ModoTerrenoView({
               </EdsButton>
             </div>
 
-            <label className="flex flex-col sm:flex-row sm:items-center gap-2 text-xs text-[var(--eds-text-icon-default)] pt-1">
-              <span className="font-medium whitespace-nowrap">
-                Simular distância GPS ao domicílio:
-              </span>
-              <input
-                type="range"
-                min={10}
-                max={260}
-                step={5}
-                value={gpsDriftMetros}
-                onChange={(e) => setGpsDriftMetros(Number(e.target.value))}
-                className="flex-1 accent-[var(--eds-button-primary)]"
-              />
-              <span className="font-mono-tabular font-semibold whitespace-nowrap">
-                {geofenceStatus?.distanciaMetros ?? gpsDriftMetros} m
-              </span>
-            </label>
-
             {estadoGpsReal && (
-              <div className="text-[11px] text-[var(--eds-text-icon-label)]">{estadoGpsReal}</div>
+              <div className="text-xs text-[var(--eds-text-icon-label)]">{estadoGpsReal}</div>
             )}
           </div>
         )}
+          </div>
+        </details>
 
         {/* Safety Guard when Clearing Shift Data with Pending Events */}
         {confirmarLimpezaComPendentes && eventosOfflinePendentes.length > 0 && (
           <EdsSystemNotification
             severity="error"
-            title={`Existem ${eventosOfflinePendentes.length} registo(s) por sincronizar`}
+            title={`${contar(eventosOfflinePendentes.length, 'registo', 'registos')} por sincronizar`}
             action={
               <div className="flex flex-wrap items-center gap-2">
                 <EdsButton
@@ -648,7 +673,7 @@ export function ModoTerrenoView({
         <div data-testid="hff-geofence-arrival-alert">
           <EdsSystemNotification
             severity="warning"
-            title={`Chegou ao hospital com ${eventosOfflinePendentes.length} registo(s) por sincronizar`}
+            title={`Chegou ao hospital com ${contar(eventosOfflinePendentes.length, 'registo', 'registos')} por sincronizar`}
             action={
               <div className="flex flex-wrap items-center gap-2">
                 <EdsButton
@@ -683,7 +708,7 @@ export function ModoTerrenoView({
             severity={ultimaSincronizacaoAuto.totalConflitos > 0 ? 'error' : 'success'}
             title={
               ultimaSincronizacaoAuto.totalConflitos > 0
-                ? `Sincronizado com ${ultimaSincronizacaoAuto.totalConflitos} divergência(s) de prescrição (${ultimaSincronizacaoAuto.horario})`
+                ? `Sincronizado com ${contar(ultimaSincronizacaoAuto.totalConflitos, 'divergência', 'divergências')} de prescrição (${ultimaSincronizacaoAuto.horario})`
                 : `Registos sincronizados às ${ultimaSincronizacaoAuto.horario}`
             }
             onDismiss={onDispensarResultadoSync}
@@ -697,8 +722,8 @@ export function ModoTerrenoView({
           >
             <span className="text-xs">
               {ultimaSincronizacaoAuto.totalConflitos > 0
-                ? `${ultimaSincronizacaoAuto.totalSemConflito} registo(s) enviados. As divergências de prescrição aguardam revisão clínica.`
-                : `${ultimaSincronizacaoAuto.totalEnviados} registo(s) clínicos enviados com sucesso.`}
+                ? `${contar(ultimaSincronizacaoAuto.totalSemConflito, 'registo enviado', 'registos enviados')}. As divergências de prescrição aguardam revisão clínica.`
+                : `${contar(ultimaSincronizacaoAuto.totalEnviados, 'registo clínico enviado', 'registos clínicos enviados')}.`}
             </span>
           </EdsSystemNotification>
         </div>
@@ -713,10 +738,10 @@ export function ModoTerrenoView({
         >
           <div className="px-5 py-3.5 border-b border-[var(--eds-border-subtle-divider)] bg-[var(--eds-background-fill-03)] flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
-              Visitas do Turno ({visitasEquipa.length})
+              Visitas do turno ({visitasEquipa.length})
             </h3>
             <span className="text-xs text-[var(--eds-text-icon-label)] tabular-nums">
-              {visitasEquipa.filter((v) => v.visitaConcluidaHoje).length} concluída(s)
+              {contar(visitasEquipa.filter((v) => v.visitaConcluidaHoje).length, 'concluída', 'concluídas')}
             </span>
           </div>
 
@@ -727,7 +752,7 @@ export function ModoTerrenoView({
                 <li key={ep.id}>
                   <button
                     type="button"
-                    onClick={() => setVisitIdSelecionado(ep.id)}
+                    onClick={() => escolherVisita(ep.id)}
                     className={`w-full min-h-[64px] text-left pl-[17px] pr-5 py-3.5 transition-colors cursor-pointer border-l-[3px] ${
                       selected
                         ? 'bg-[var(--eds-background-selected)] border-l-[var(--eds-border-container-selected)]'
@@ -752,7 +777,7 @@ export function ModoTerrenoView({
                           aria-label="Visita concluída"
                         />
                       ) : ep.visitaNaoProgramadaPendente ? (
-                        <EdsBadge severity="mid">Não Prog.</EdsBadge>
+                        <EdsBadge severity="mid">Não programada</EdsBadge>
                       ) : ep.altaHoje ? (
                         <EdsBadge severity="info">Alta</EdsBadge>
                       ) : null}
@@ -766,8 +791,9 @@ export function ModoTerrenoView({
 
         {/* Active Visit Workspace */}
         <section
+          ref={visitaRef}
           aria-label="Execução da visita domiciliária"
-          className="lg:col-span-8 space-y-4"
+          className="lg:col-span-8 space-y-4 min-w-0 scroll-mt-14"
         >
           {!episodioAtivo ? (
             <div className="eds-card p-10 text-center text-sm text-[var(--eds-text-icon-label)]">
@@ -782,6 +808,38 @@ export function ModoTerrenoView({
                   </span>
                 </EdsSystemNotification>
               )}
+
+              {/* Sempre à vista: de quem é a visita e atalhos para cada etapa. */}
+              <nav
+                aria-label="Etapas da visita"
+                className="sticky top-12 z-10 eds-card shadow-[var(--eds-level-02)] px-2 pt-2 -mx-2 sm:mx-0"
+              >
+                <p className="px-2 text-sm font-bold truncate">
+                  {episodioAtivo.nome}{' '}
+                  <span className="text-xs font-normal text-[var(--eds-text-icon-label)]">{episodioAtivo.processo}</span>
+                </p>
+                <div className="grid grid-cols-5">
+                  {(
+                    [
+                      ['casa', 'Casa', false],
+                      ['chegada', 'Chegada', Boolean(episodioAtivo.checkInAt)],
+                      ['sinais', 'Sinais', false],
+                      ['registo', 'Registo', false],
+                      ['concluir', 'Concluir', Boolean(episodioAtivo.visitaConcluidaHoje)],
+                    ] as const
+                  ).map(([id, nome, feito]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => document.getElementById(`etapa-${id}`)?.scrollIntoView({ block: 'start' })}
+                      className="min-h-[44px] px-1 inline-flex items-center justify-center gap-0.5 text-xs font-semibold text-[var(--eds-button-text-icon)] cursor-pointer"
+                    >
+                      {feito && <Check className="w-3.5 h-3.5 shrink-0" aria-label="Feito:" />}
+                      {nome}
+                    </button>
+                  ))}
+                </div>
+              </nav>
 
               {/* Official EDS Patient Banner (Compact Field Mode) */}
               <EdsPatientBanner
@@ -807,18 +865,48 @@ export function ModoTerrenoView({
                   episodioAtivo.visitaConcluidaHoje ? (
                     <EdsBadge severity="success">Concluída</EdsBadge>
                   ) : episodioAtivo.altaHoje ? (
-                    <EdsBadge severity="info">Alta Hoje</EdsBadge>
+                    <EdsBadge severity="info">Alta hoje</EdsBadge>
                   ) : undefined
                 }
               />
 
-              {/* Home Access Card */}
               <div className="eds-card p-5 space-y-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <AvisoAlergias episodio={episodioAtivo} />
+                  <a
+                    href="tel:112"
+                    className="inline-flex items-center gap-1.5 min-h-[44px] px-3 text-sm font-bold underline text-[var(--eds-text-icon-red)]"
+                  >
+                    <Phone className="w-4 h-4" aria-hidden="true" />
+                    Emergência: 112
+                  </a>
+                </div>
+                <details>
+                  <summary className="eds-recolher cursor-pointer min-h-[44px] flex items-center text-sm font-bold text-[var(--eds-text-icon-default)]">
+                    Se piorar: o que está combinado
+                    {semPlanoSePiorar(episodioAtivo) && ' (por definir)'}
+                  </summary>
+                  <div className="pt-3">
+                    <LerEscalada plano={episodioAtivo.planoEscalada} telefone={configuracaoIT.telefoneCoordenacao} />
+                  </div>
+                </details>
+                <SeccaoNotas
+                  key={episodioAtivo.id}
+                  episodio={episodioAtivo}
+                  perfil={perfilAtivo}
+                  soLeitura={teveAlta}
+                  onEscreverNota={(texto) => onEscreverNota(episodioAtivo, texto)}
+                />
+                <SeccaoHospital key={`su-${episodioAtivo.id}`} episodio={episodioAtivo} perfil={perfilAtivo} soLeitura={teveAlta} enviar={onEnviarFicha} />
+              </div>
+
+              {/* Home Access Card */}
+              <div id="etapa-casa" className="eds-card p-5 space-y-4 scroll-mt-36">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 text-xs font-bold text-[var(--eds-navigation-active)]">
                       <Home className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      <span>Acesso ao Domicílio</span>
+                      <span>Acesso a casa</span>
                     </div>
                     <p className="text-sm font-semibold text-[var(--eds-text-icon-default)] mt-1">
                       {episodioAtivo.moradaInternamento.texto},{' '}
@@ -837,7 +925,7 @@ export function ModoTerrenoView({
                         href={navLinks.wazeUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="eds-btn eds-btn-primary !min-h-[42px] sm:!min-h-9"
+                        className="eds-btn eds-btn-primary"
                       >
                         <Navigation className="w-4 h-4" aria-hidden="true" />
                         Waze
@@ -847,7 +935,7 @@ export function ModoTerrenoView({
                         href={navLinks.googleMapsUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="eds-btn eds-btn-neutral !min-h-[42px] sm:!min-h-9"
+                        className="eds-btn eds-btn-neutral"
                       >
                         Google Maps
                       </a>
@@ -858,7 +946,7 @@ export function ModoTerrenoView({
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-3 border-t border-[var(--eds-border-subtle-divider)]">
                   <div>
                     <EdsKeyValue
-                      label="Código Prédio / Campainha"
+                      label="Código do prédio e campainha"
                       value={episodioAtivo.fichaSobrevivencia.codigoPredio}
                       mono
                     />
@@ -868,11 +956,11 @@ export function ModoTerrenoView({
                   </div>
                   <div>
                     <EdsKeyValue
-                      label="Andar / Estacionamento"
+                      label="Andar e estacionamento"
                       value={episodioAtivo.fichaSobrevivencia.andarElevador}
                     />
                     <div className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
-                      Estacionamento ({episodioAtivo.fichaSobrevivencia.estacionamento}):{' '}
+                      Estacionamento ({LABEL_ESTACIONAMENTO[episodioAtivo.fichaSobrevivencia.estacionamento]}):{' '}
                       {episodioAtivo.fichaSobrevivencia.notaEstacionamento}
                     </div>
                   </div>
@@ -892,10 +980,10 @@ export function ModoTerrenoView({
               </div>
 
               {/* Step 1: Arrival Check-in & Delay Notification */}
-              <div className="eds-card p-5 space-y-4">
+              <div id="etapa-chegada" className="eds-card p-5 space-y-4 scroll-mt-36">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <h4 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
-                    1. Chegada ao Domicílio &amp; Atrasos
+                    1. Chegada e atrasos
                   </h4>
 
                   <div className="flex flex-wrap items-center gap-3">
@@ -906,42 +994,20 @@ export function ModoTerrenoView({
                       </EdsBadge>
                     )}
 
-                    {geofenceStatus?.dentroDoRaio ? (
-                      <EdsButton
-                        variant="primary"
-                        size="touch"
-                        disabled={aEnviar || teveAlta}
-                        onClick={() =>
-                          void enviarRegisto(() => onRegistarCheckIn(
-                            episodioAtivo.id,
-                            'gps_geofence',
-                            geofenceStatus.distanciaMetros
-                          ), 'Chegada registada.')
-                        }
-                      >
-                        <MapPin className="w-4 h-4" aria-hidden="true" />
-                        Confirmar Chegada
-                      </EdsButton>
-                    ) : (
-                      <EdsButton
-                        variant="secondary"
-                        size="touch"
-                        disabled={aEnviar || teveAlta}
-                        onClick={() =>
-                          void enviarRegisto(() => onRegistarCheckIn(
-                            episodioAtivo.id,
-                            'manual_override',
-                            geofenceStatus?.distanciaMetros ?? gpsDriftMetros
-                          ), 'Chegada manual registada.')
-                        }
-                      >
-                        <AlertTriangle
-                          className="w-4 h-4 text-[var(--eds-text-icon-orange)]"
-                          aria-hidden="true"
-                        />
-                        Registar Chegada Manual
-                      </EdsButton>
-                    )}
+                    <EdsButton
+                      variant={episodioAtivo.checkInAt ? 'neutral' : 'primary'}
+                      size="touch"
+                      disabled={aEnviar || teveAlta}
+                      onClick={() =>
+                        void enviarRegisto(
+                          () => registarChegada(episodioAtivo),
+                          'Chegada registada.'
+                        )
+                      }
+                    >
+                      <MapPin className="w-4 h-4" aria-hidden="true" />
+                      {episodioAtivo.checkInAt ? 'Registar chegada de novo' : 'Registar chegada'}
+                    </EdsButton>
                   </div>
                 </div>
 
@@ -968,7 +1034,7 @@ export function ModoTerrenoView({
                         }
                         className="font-mono-tabular !min-w-[60px]"
                       >
-                        +{mins}m
+                        +{mins} min
                       </EdsButton>
                     ))}
                   </div>
@@ -976,10 +1042,10 @@ export function ModoTerrenoView({
               </div>
 
               {/* Step 2: Clinical Vitals & Acts */}
-              <div className="eds-card p-5 space-y-4">
+              <div id="etapa-sinais" className="eds-card p-5 space-y-4 scroll-mt-36">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <h4 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
-                    2. Sinais Vitais &amp; Atos Clínicos
+                    2. Sinais vitais e atos clínicos
                   </h4>
                   <span className="text-xs text-[var(--eds-text-icon-label)]">
                     {episodioAtivo.prescricao.descricao} ·{' '}
@@ -1020,6 +1086,58 @@ export function ModoTerrenoView({
                     </label>
                   ))}
                 </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <label className="space-y-1 block">
+                    <span className="text-xs font-semibold text-[var(--eds-text-icon-label)]">Respirações por minuto</span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      value={fr}
+                      onChange={(e) => preencher({ fr: e.target.value })}
+                      className="eds-input w-full min-h-[48px] px-3 text-lg font-bold font-mono-tabular"
+                    />
+                  </label>
+                  <label className="space-y-1 block">
+                    <span className="text-xs font-semibold text-[var(--eds-text-icon-label)]">A receber oxigénio?</span>
+                    <select
+                      value={oxigenio}
+                      onChange={(e) => preencher({ oxigenio: e.target.value as typeof oxigenio })}
+                      className="eds-input w-full min-h-[48px] px-3 text-sm"
+                    >
+                      <option value="">Por registar</option>
+                      <option value="nao">Não, ar ambiente</option>
+                      <option value="sim">Sim</option>
+                    </select>
+                  </label>
+                  <label className="space-y-1 block">
+                    <span className="text-xs font-semibold text-[var(--eds-text-icon-label)]">Consciência</span>
+                    <select
+                      value={consciencia}
+                      onChange={(e) => preencher({ consciencia: e.target.value as typeof consciencia })}
+                      className="eds-input w-full min-h-[48px] px-3 text-sm"
+                    >
+                      <option value="">Por registar</option>
+                      {Object.entries(LABELS_CONSCIENCIA).map(([valor, texto]) => (
+                        <option key={valor} value={valor}>
+                          {texto}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                {leituraNews2.erro ? (
+                  <p role="alert" className="text-xs font-semibold text-[var(--eds-text-icon-red)]">
+                    {leituraNews2.erro}
+                  </p>
+                ) : (
+                  leituraVitais.valores && (
+                    <News2
+                      idade={episodioAtivo.idade}
+                      sinais={{ ...leituraVitais.valores, ...leituraNews2.valores, escalaSpo2: episodioAtivo.escalaSpo2, registadoEm: '' }}
+                    />
+                  )
+                )}
 
                 {/* Live Erasmus 60-min Evaluation Preview */}
                 <EdsSystemNotification
@@ -1082,9 +1200,9 @@ export function ModoTerrenoView({
                     variant="primary"
                     size="touch"
                     onClick={() => void handleGravarVitais()}
-                    disabled={aEnviar || teveAlta || !leituraVitais.valores || pedirConfirmacao}
+                    disabled={aEnviar || teveAlta || !leituraVitais.valores || Boolean(leituraNews2.erro) || pedirConfirmacao}
                   >
-                    Gravar Sinais Vitais
+                    Gravar sinais vitais
                   </EdsButton>
 
                   <EdsButton
@@ -1098,17 +1216,12 @@ export function ModoTerrenoView({
                             episodioAtivo.id,
                             `Terapêutica administrada: ${episodioAtivo.prescricao.descricao}`
                           ),
-                        `Administração terapêutica registada (${
-                          estadoRedeTerreno === 'rede_hospital_hff' &&
-                          configuracaoIT.sincronizacaoAutomaticaRedeHFF
-                            ? 'sincronizado na rede HFF'
-                            : 'em fila local até regresso à rede HFF'
-                        }).`
+                        'Administração terapêutica registada.'
                       )
                     }
                   >
                     <Syringe className="w-4 h-4" aria-hidden="true" />
-                    Confirmar Terapêutica EV
+                    Confirmar terapêutica EV
                   </EdsButton>
 
                   <EdsButton
@@ -1128,7 +1241,7 @@ export function ModoTerrenoView({
                     }
                   >
                     <FlaskConical className="w-4 h-4" aria-hidden="true" />
-                    Registar Colheita Sangue
+                    Registar colheita de sangue
                   </EdsButton>
                 </div>
 
@@ -1150,7 +1263,7 @@ export function ModoTerrenoView({
                             notaEvolucao: r.notaEvolucao ? `${r.notaEvolucao} ${atalho}` : atalho,
                           }))
                         }
-                        className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-[var(--eds-text-icon-default)] bg-[var(--eds-background-fill-03)] hover:bg-[var(--eds-state-hovered-alt-neutral)] border border-[var(--eds-border-container-default)] rounded-[var(--eds-shape-small)] text-left cursor-pointer transition-colors"
+                        className="min-h-[44px] px-3 py-1.5 text-xs font-medium text-[var(--eds-text-icon-default)] bg-[var(--eds-background-fill-03)] hover:bg-[var(--eds-state-hovered-alt-neutral)] border border-[var(--eds-border-container-default)] rounded-[var(--eds-shape-small)] text-left cursor-pointer transition-colors"
                       >
                         + {atalho}
                       </button>
@@ -1168,7 +1281,7 @@ export function ModoTerrenoView({
               </div>
 
               {/* Step 3: Monitorização de Visita UHD */}
-              <div className="eds-card p-5 space-y-4">
+              <div id="etapa-registo" className="eds-card p-5 space-y-4 scroll-mt-36">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <ClipboardCheck
@@ -1176,7 +1289,7 @@ export function ModoTerrenoView({
                       aria-hidden="true"
                     />
                     <h4 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
-                      3. Monitorização de Visita
+                      3. Registo da visita
                     </h4>
                   </div>
 
@@ -1186,7 +1299,7 @@ export function ModoTerrenoView({
                     onChange={(aba) => preencher({ abaMonitorizacao: aba })}
                     className="border-b-0"
                     tabs={[
-                      { id: 'formulario', label: 'Novo Registo' },
+                      { id: 'formulario', label: 'Novo registo' },
                       {
                         id: 'historico',
                         label: 'Histórico',
@@ -1226,16 +1339,16 @@ export function ModoTerrenoView({
               </div>
 
               {/* Step 4: Visit Completion */}
-              <div className="eds-card p-5 space-y-4">
+              <div id="etapa-concluir" className="eds-card p-5 space-y-4 scroll-mt-36">
                 <h4 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
-                  4. Concluir Visita{episodioAtivo.altaHoje ? ' (Dia de Alta)' : ''}
+                  4. Concluir visita{episodioAtivo.altaHoje ? ' (dia de alta)' : ''}
                 </h4>
 
                 {episodioAtivo.altaHoje && equipamentosDoDoente.length > 0 && (
                   <div className="space-y-3">
                     <EdsSystemNotification
                       severity="warning"
-                      title="Equipamento Hospitalar no Domicílio"
+                      title="Equipamento do hospital em casa"
                     >
                       <span className="text-xs">
                         Confirme o destino antes de concluir a alta:{' '}
@@ -1298,7 +1411,7 @@ export function ModoTerrenoView({
                 >
                   {bloqueioAltaEquipamento
                     ? 'Confirmar recolha de equipamento para concluir'
-                    : 'Concluir Visita'}
+                    : 'Concluir visita'}
                 </EdsButton>
               </div>
             </>

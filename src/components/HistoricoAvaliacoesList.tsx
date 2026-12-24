@@ -7,6 +7,7 @@ import {
   LABELS_TIPO_TRANSPORTE_UHD,
 } from '../engine/uhdAssessment';
 import { EdsBadge, EdsButton, EdsSystemNotification } from './eds/EdsPrimitives';
+import { contar } from '../../shared/texto';
 
 interface HistoricoAvaliacoesListProps {
   registos: RegistoAvaliacaoUHD[];
@@ -133,7 +134,7 @@ export function HistoricoAvaliacoesList({
                   <div>
                     <span className="text-[var(--eds-text-icon-label)]">Transferência prevista:</span>{' '}
                     <span className="font-mono-tabular font-semibold">
-                      {reg.dataTransferenciaPrevista || 'Hoje'}
+                      {reg.dataTransferenciaPrevista || 'por definir'}
                     </span>
                   </div>
                   <div>
@@ -154,7 +155,7 @@ export function HistoricoAvaliacoesList({
               ) : (
                 <EdsSystemNotification
                   severity="error"
-                  title={`Motivo(s) oficiais de incumprimento (${reg.motivosIncumprimento.length})`}
+                  title={`Motivos da não admissão (${reg.motivosIncumprimento.length})`}
                 >
                   <ul className="list-disc pl-4 space-y-0.5 text-xs">
                     {reg.motivosIncumprimento.map((m) => (
@@ -206,7 +207,7 @@ export function HistoricoAvaliacoesList({
                 </p>
               )}
 
-              <div className="text-[11px] text-[var(--eds-text-icon-label)] flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--eds-border-subtle-divider)]">
+              <div className="text-xs text-[var(--eds-text-icon-label)] flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--eds-border-subtle-divider)]">
                 <span>
                   {avaliadores.length > 0
                     ? avaliadores.join(' · ')

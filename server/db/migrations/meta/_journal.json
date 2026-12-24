@@ -162,6 +162,55 @@
       "when": 1798074299334,
       "tag": "0022_sessoes_bloqueio",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798075993980,
+      "tag": "0023_equipa_segura",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798076339979,
+      "tag": "0024_visitas_e_alta_por_confirmar",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798077258921,
+      "tag": "0025_telefone_coordenacao",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798077933766,
+      "tag": "0026_ficha_reuniao",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798078865848,
+      "tag": "0027_news2",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798079105595,
+      "tag": "0028_seguimento",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798079498376,
+      "tag": "0029_ambiente",
+      "breakpoints": true
     }
   ]
 }

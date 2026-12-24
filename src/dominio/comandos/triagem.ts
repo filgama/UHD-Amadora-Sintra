@@ -6,12 +6,15 @@ import {
 } from '../../../shared/estado';
 import { dataLisboa } from '../../../shared/datas';
 import { gerarCandidatoHL7 } from '../../engine/clinicalOps';
+import { comSituacaoClinica } from '../../engine/situacaoClinica';
 import { avaliarCandidatoDGS, comSinaisDoEpisodio, episodioAtivoDe } from '../../engine/dgsRules';
 import {
   comporTextoMorada,
+  corrigirMorada,
   construirRegistoAvaliacaoUHD,
   formatarResumoCuidador,
   LABELS_TIPO_AVALIACAO_UHD,
+  lerLocalidade,
   validarRascunhoAvaliacaoUHD,
 } from '../../engine/uhdAssessment';
 import type {
@@ -19,6 +22,7 @@ import type {
   Coordenadas,
   EpisodioUHD,
   MoradaClinica,
+  PerfilUtilizador,
   RascunhoAvaliacaoUHD,
   RegistoRecusa,
   ValidacaoHumana,
@@ -26,21 +30,24 @@ import type {
 import { dataOuVazio, esquemaDadosAvaliacao } from '../../../shared/esquemaFormularios';
 import { permitirClinico, permitirDemo } from './permissoes';
 import { CAPACIDADE_MAX_CAMAS } from '../../../shared/constantes';
-import { horaHHMM } from './tempo';
+import { diaHora, horaHHMM } from './tempo';
 import { novoId } from '../id';
 import { criarNota } from '../notas';
+import { contar } from '../../../shared/texto';
 
 
 /**
  * Edição do candidato pela UI (sincronização da avaliação e confirmação rápida do pin): só os campos de
- * validação humana e o texto/pin da morada de internamento. Identidade do doente, dados HL7 e estado de
+ * validação humana e o texto, localidade e pin da morada de internamento. Identidade do doente, dados HL7 e estado de
  * triagem vêm sempre do estado guardado; outras chaves enviadas são descartadas.
  */
 export interface EntradaAtualizarCandidato {
   id: string;
   versao: number;
   validacao?: Partial<ValidacaoHumana>;
-  moradaInternamento?: Partial<Pick<MoradaClinica, 'texto' | 'pinConfirmadoManualmente'>>;
+  moradaInternamento?: Partial<
+    Pick<MoradaClinica, 'texto' | 'freguesia' | 'concelho' | 'codigoPostal' | 'pinConfirmadoManualmente'>
+  >;
 }
 
 const atualizarCandidatoSchema: z.ZodType<EntradaAtualizarCandidato> = z.object({
@@ -59,7 +66,13 @@ const atualizarCandidatoSchema: z.ZodType<EntradaAtualizarCandidato> = z.object(
     .partial()
     .optional(),
   moradaInternamento: z
-    .object({ texto: z.string().max(500), pinConfirmadoManualmente: z.boolean() })
+    .object({
+      texto: z.string().max(500),
+      freguesia: z.string().max(200),
+      concelho: z.enum(['Amadora', 'Sintra', 'Outro']),
+      codigoPostal: z.string().max(20),
+      pinConfirmadoManualmente: z.boolean(),
+    })
     .partial()
     .optional(),
 });
@@ -130,6 +143,17 @@ export const simularRegressoSU: DefinicaoComando<Record<string, never>> = {
 };
 
 // --- atualizarCandidato ---
+/** Confirmar o pin vale para a morada que fica: uma morada mudada no mesmo pedido volta a pedir confirmação. */
+function moradaCorrigida(
+  atual: CandidatoSU['moradaInternamento'],
+  alteracoes: EntradaAtualizarCandidato['moradaInternamento'],
+) {
+  if (!alteracoes) return atual;
+  const { pinConfirmadoManualmente, ...campos } = alteracoes;
+  const depois = corrigirMorada(atual, campos);
+  return pinConfirmadoManualmente === undefined || depois.texto !== atual.texto ? depois : { ...depois, pinConfirmadoManualmente };
+}
+
 export const atualizarCandidato: DefinicaoComando<EntradaAtualizarCandidato> = {
   nome: 'atualizarCandidato',
   entrada: atualizarCandidatoSchema,
@@ -148,7 +172,7 @@ export const atualizarCandidato: DefinicaoComando<EntradaAtualizarCandidato> = {
             ? {
                 ...c,
                 validacao: { ...c.validacao, ...validacao },
-                moradaInternamento: { ...c.moradaInternamento, ...moradaInternamento },
+                moradaInternamento: moradaCorrigida(c.moradaInternamento, moradaInternamento),
               }
             : c,
         ),
@@ -164,6 +188,12 @@ export interface EntradaSubmeterAvaliacao {
   equipaRecomendadaId?: string;
 }
 
+/** Quem tem a sessão é o avaliador da sua profissão; o cliente só indica o da outra. */
+function comAvaliadorDaSessao(r: RascunhoAvaliacaoUHD, perfil: PerfilUtilizador): RascunhoAvaliacaoUHD {
+  const eu = { nome: perfil.nome, numeroMecanografico: perfil.numeroMecanografico };
+  return perfil.role === 'enfermeiro_uhd' ? { ...r, avaliadorEnfermeiro: eu } : { ...r, avaliadorMedico: eu };
+}
+
 export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { episodioId?: string }> = {
   nome: 'submeterAvaliacaoUHD',
   entrada: z.object({
@@ -173,10 +203,21 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
   }) as unknown as z.ZodType<EntradaSubmeterAvaliacao>,
   tipo: 'intencao',
   permitido: (perfil) => permitirClinico(perfil),
-  executar(estado, { candidatoId, rascunho, equipaRecomendadaId }, ctx) {
-    const candidato = estado.candidatos.find((c) => c.id === candidatoId);
-    if (!candidato) throw new ErroComando('nao_encontrado', `Candidato ${candidatoId} não encontrado.`);
+  executar(estado, entrada, ctx) {
+    const { candidatoId, equipaRecomendadaId } = entrada;
+    const guardado = estado.candidatos.find((c) => c.id === candidatoId);
+    if (!guardado) throw new ErroComando('nao_encontrado', `Candidato ${candidatoId} não encontrado.`);
     const perfilAtivo = ctx.perfil;
+    const rascunho = comAvaliadorDaSessao(entrada.rascunho, perfilAtivo);
+    // Os critérios avaliam-se com a morada que a pessoa escreveu, não com a que veio do hospital.
+    const localidade = lerLocalidade(rascunho.freguesiaLocalidadeCP, guardado.moradaInternamento);
+    const candidato: CandidatoSU = {
+      ...guardado,
+      moradaInternamento: corrigirMorada(guardado.moradaInternamento, {
+        texto: comporTextoMorada(rascunho.ruaAvTravessa, rascunho.numeroAndar),
+        ...localidade,
+      }),
+    };
     const episodioExistente = episodioAtivoDe(estado.episodios, candidato.id);
     // Sem isto o doente ficava «recusado» na triagem e internado ao mesmo tempo.
     if (episodioExistente && rascunho.admissaoUHD === 'nao') {
@@ -203,15 +244,21 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
       throw new ErroComando('invalido', primeira);
     }
 
-    const hora = horaHHMM(ctx.agora);
     const uuid = novoId();
-    const textoMoradaAtualizado =
-      comporTextoMorada(rascunho.ruaAvTravessa, rascunho.numeroAndar) || candidato.moradaInternamento.texto;
-    const moradaAtualizada = { ...candidato.moradaInternamento, texto: textoMoradaAtualizado };
+    const moradaAtualizada = candidato.moradaInternamento;
     const cuidadorResumo = formatarResumoCuidador(rascunho);
     const pontoRefLimpo = rascunho.pontoReferencia.trim() || undefined;
 
     if (rascunho.admissaoUHD === 'sim') {
+      if (equipaRecomendadaId && !estado.equipas.some((e) => e.id === equipaRecomendadaId && e.ativa)) {
+        throw new ErroComando(
+          'conflito',
+          'A equipa sugerida deixou de estar disponível. Volte a simular o impacto na rota e submeta de novo.',
+        );
+      }
+      if (!localidade.concelho) {
+        throw new ErroComando('invalido', 'Indique a freguesia, o concelho e o código postal, separados por vírgulas.');
+      }
       const equipaDestino =
         equipaRecomendadaId ??
         episodioExistente?.equipaId ??
@@ -225,7 +272,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
         decisaoDGS,
         perfilAtivo,
         episodioId,
-        registadoEm: `Hoje ${hora}`,
+        registadoEm: diaHora(ctx.agora),
         id: `aval-${uuid}`,
       });
       const notasExcecao = registoAvaliacao.excecaoAdmissao
@@ -258,7 +305,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
               ...episodioExistente.notasEvolucao,
             ],
           }
-        : {
+        : comSituacaoClinica({
             id: episodioId,
             candidatoOrigemId: candidato.id,
             processo: candidato.processo.replace('HFF', 'UHD'),
@@ -267,7 +314,8 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
             sexo: candidato.sexo,
             diagnostico: candidato.diagnostico,
             diaInternamento: 1,
-            previsaoAltaDias: 4,
+            // Sem data: a previsão de alta fica por confirmar até alguém a definir.
+            previsaoAltaDias: null,
             altaHoje: false,
             estado: 'ativo',
             riscoPrioridade: 3,
@@ -276,11 +324,9 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
             fichaSobrevivencia: {
               codigoPredio: 'Confirmar na 1ª visita',
               andarElevador: rascunho.numeroAndar.trim() || 'Confirmar acesso',
-              estacionamento: 'Moderado',
-              notaEstacionamento: pontoRefLimpo
-                ? `Referência: ${pontoRefLimpo}`
-                : 'Validado na avaliação de admissão UHD.',
-              campainha: 'Funcional',
+              estacionamento: 'PorConfirmar',
+              notaEstacionamento: pontoRefLimpo ? `Referência: ${pontoRefLimpo}` : 'Confirmar na 1ª visita',
+              campainha: 'Confirmar na 1ª visita',
               animais: 'Sem registo',
               cuidadorSecundario: cuidadorResumo,
               cuidadorPrincipalResumo: cuidadorResumo,
@@ -295,7 +341,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
               janelaInicio: candidato.janelaHorariaSugerida.inicio,
               janelaFim: candidato.janelaHorariaSugerida.fim,
               atualizadoPor: perfilAtivo.nome,
-              atualizadoEm: `Hoje ${hora}`,
+              atualizadoEm: diaHora(ctx.agora),
             },
             competenciaNecessaria: candidato.competenciaNecessaria,
             duracaoVisitaMin: candidato.duracaoVisitaMin,
@@ -312,7 +358,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
               ...notasExcecao,
               criarNota(`Admitido em UHD (${rotuloTipo} · ${candidato.moradaInternamento.freguesia}).`, ctx),
             ],
-          };
+          });
 
       const novo: EstadoDominio = {
         ...estado,
@@ -344,7 +390,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
       rascunho,
       decisaoDGS,
       perfilAtivo,
-      registadoEm: `Hoje ${hora}`,
+      registadoEm: diaHora(ctx.agora),
       id: `aval-${uuid}`,
     });
     const motivosSelecionados = registoAvaliacao.motivosIncumprimento;
@@ -359,7 +405,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
       motivo: motivoPrincipal,
       motivos: motivosSelecionados,
       outroMotivoTexto: registoAvaliacao.outrosMotivosTexto || undefined,
-      data: `Hoje ${hora}`,
+      data: diaHora(ctx.agora),
     };
     return {
       estado: {
@@ -372,7 +418,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
         recusas: [registoRecusa, ...estado.recusas],
         avaliacoesUHD: [registoAvaliacao, ...estado.avaliacoesUHD],
       },
-      mensagem: `${LABELS_TIPO_AVALIACAO_UHD[registoAvaliacao.tipoAvaliacao]} de não admissão registada para ${candidato.nome} (${motivosSelecionados.length} motivo(s) oficiais HFF).`,
+      mensagem: `${LABELS_TIPO_AVALIACAO_UHD[registoAvaliacao.tipoAvaliacao]} de não admissão registada para ${candidato.nome} (${contar(motivosSelecionados.length, 'motivo', 'motivos')}).`,
       dados: {},
     };
   },

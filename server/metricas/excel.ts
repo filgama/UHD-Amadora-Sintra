@@ -1,6 +1,6 @@
 import writeXlsxFile from 'write-excel-file/node';
 import type { Cell, Row } from 'write-excel-file/node';
-import { MESES_PT, NOTA_MONITORIZACAO, NOTA_PRODUCAO, type ContagemFormulario, type LinhaIndicador, type ResultadoMetricas } from '../../shared/metricas';
+import { MESES_PT, NOTA_MONITORIZACAO, NOTA_PRODUCAO, SEM_DADOS, type ContagemFormulario, type LinhaIndicador, type ResultadoMetricas } from '../../shared/metricas';
 
 export function nomeFicheiroMetricas(ano: number, mes: number): string {
   return `UHD – Métricas – ${MESES_PT[mes - 1]} ${ano}.xlsx`;
@@ -21,10 +21,10 @@ const NEGRITO = { fontWeight: 'bold' as const };
 const cab = (value: string): Cell => ({ value, fontWeight: 'bold', backgroundColor: '#e5e7eb' });
 const negrito = (value: string): Cell => ({ value, ...NEGRITO });
 
-const FORMATO: Record<LinhaIndicador['unidade'], string | undefined> = { n: '0', '%': '0.0"%"', dias: '0.0', km: '0.0' };
+const FORMATO: Record<LinhaIndicador['unidade'], string | undefined> = { n: '0', media: '0.0', '%': '0.0"%"', dias: '0.0', km: '0.0' };
 
-function valor(l: LinhaIndicador, v: number | null): Cell {
-  if (v === null) return null;
+function valor(l: LinhaIndicador, v: number | null, vazio: Cell = null): Cell {
+  if (v === null) return vazio;
   // Dias de internamento é uma contagem de dias inteiros; a demora média mantém uma casa decimal.
   const format = l.chave === 'dias_internamento' ? '0' : FORMATO[l.unidade];
   return { value: v, type: Number, format, align: 'right' };
@@ -48,8 +48,9 @@ function folhaMes(r: ResultadoMetricas, extraidoPor: string): { sheet: string; d
   for (const s of r.seccoes) {
     if (s.chave === 'producao') notas.add(NOTA_PRODUCAO);
     data.push([], [{ value: s.titulo, fontWeight: 'bold', fontSize: 12 }], [cab('Indicador'), cab('Mês'), cab('Acumulado')]);
+    const vazio = s.chave === 'norma' ? SEM_DADOS : null;
     for (const l of s.linhas) {
-      data.push([rotulo(l), valor(l, l.valor.mes), valor(l, l.valor.acumulado)]);
+      data.push([rotulo(l), valor(l, l.valor.mes, vazio), valor(l, l.valor.acumulado, vazio)]);
       if (l.nota) notas.add(l.nota);
     }
   }

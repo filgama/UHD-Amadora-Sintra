@@ -7,6 +7,7 @@ import type { Config } from './config';
 import type { Db } from './db/cliente';
 import { rotasComandos } from './http/comandos';
 import { rotasEstado } from './http/estado';
+import { rotasFicha } from './http/ficha';
 import { rotasMetricas } from './http/metricas';
 import { rotasSessao } from './http/sessao';
 import { rotasSinaisVitais } from './http/sinaisVitais';
@@ -24,6 +25,10 @@ export function criarApp({ db, pool, config, agora = () => new Date(), registo =
   const app = express();
   app.disable('x-powered-by');
   if (config.trustProxy !== false) app.set('trust proxy', config.trustProxy);
+  app.use((_req, res, next) => {
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'strict-origin-when-cross-origin' });
+    next();
+  });
   app.use(express.json({ limit: '1mb' }));
   // Sonda de saúde (Docker/monitorização): pública e sem sessão, por isso fica antes do middleware de sessão.
   app.get('/api/saude', async (_req, res) => {
@@ -34,6 +39,10 @@ export function criarApp({ db, pool, config, agora = () => new Date(), registo =
       res.status(503).json({ ok: false });
     }
   });
+  // Pública: a página de entrada precisa de saber se é o ambiente de treino.
+  app.get('/api/ambiente', (_req, res) => {
+    res.json({ treino: config.modoDemo });
+  });
   app.use('/api', criarMiddlewareSessao(pool, config));
   const api = express.Router();
   api.use(rotasSessao(db, criarAutenticador(config, db), agora, registo, config.modoDemo));
@@ -43,6 +52,7 @@ export function criarApp({ db, pool, config, agora = () => new Date(), registo =
   api.use(rotasComandos(db, agora, config.modoDemo, registo));
   api.use(rotasMetricas(db, agora));
   api.use(rotasSinaisVitais(db));
+  api.use(rotasFicha(db));
   api.use((_req, res) => {
     res.status(404).json({ erro: 'nao_encontrado' });
   });
@@ -50,9 +60,16 @@ export function criarApp({ db, pool, config, agora = () => new Date(), registo =
 
   if (config.nodeEnv === 'production') {
     const dist = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(dist));
+    app.use(
+      express.static(dist, {
+        // A página e o ficheiro que a abre sem rede têm de ser sempre os da versão atual.
+        setHeaders: (res, ficheiro) => {
+          if (/(index\.html|sw\.js)$/.test(ficheiro)) res.setHeader('Cache-Control', 'no-cache');
+        },
+      }),
+    );
     app.get(/^\/(?!api(\/|$)).*/, (_req, res) => {
-      res.sendFile(path.join(dist, 'index.html'));
+      res.sendFile(path.join(dist, 'index.html'), { headers: { 'Cache-Control': 'no-cache' } });
     });
   }
 

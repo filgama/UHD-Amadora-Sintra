@@ -3,6 +3,7 @@ import type { Db } from '../db/cliente';
 import { carregarEstado, comTransacao } from '../estado/repositorio';
 import { eAtualizacaoAutomatica } from '../auth/sessao';
 import { registarAcesso } from './auditoria';
+import { estadoParaPerfil } from './estadoParaPerfil';
 
 export function rotasEstado(db: Db, agora: () => Date): Router {
   const r = Router();
@@ -14,7 +15,7 @@ export function rotasEstado(db: Db, agora: () => Date): Router {
         await registarAcesso(tx, { utilizadorId: req.perfil!.id, acao, ip: req.ip });
         return e;
       });
-      res.json(estado);
+      res.json(estadoParaPerfil(estado, req.perfil!));
     } catch (e) {
       next(e);
     }

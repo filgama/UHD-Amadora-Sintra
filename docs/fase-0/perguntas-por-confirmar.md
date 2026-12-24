@@ -22,6 +22,9 @@ Antes de decidir, ler `enquadramento-e-boas-praticas.md`.
 | 8 | Indicadores e extrações oficiais | Direção, gestão da ULS | Métricas |
 | 9 | Notas e hábitos de registo | Médicos e enfermeiros | Notas com autor (Fase 1) |
 | 10 | Limites dos sinais vitais e análises em falta | Coordenação médica | Alertas no Modo Terreno e em Internados |
+| 11 | Ficha, plano se piorar e reunião | Coordenação médica | Uso real da ficha e da reunião |
+| 12 | NEWS2 | Coordenação médica, direção clínica | Alertas e ordenação pelo NEWS2 |
+| 13 | Indicadores da norma, satisfação e nutrição | Direção clínica, qualidade | Uso oficial dos números |
 
 ---
 
@@ -255,7 +258,11 @@ Valores que se registam sem perguntas (indicados pelo responsável do projeto, e
 
 Análise em falta na admissão: o critério fica «por validar» e um enfermeiro pode admitir. É o comportamento atual e o responsável do projeto quis mantê-lo.
 
+Prioridade na lista (1 é a mais alta), até ser confirmada: 1 com alerta clínico, a caminho do hospital ou com pedido de visita por resolver, 2 com reavaliação pedida, 3 nos restantes. Desce quando os sinais voltam ao normal ou quando o pedido de visita se resolve. Só serve para ordenar.
+
 **Perguntas.**
+- Dentro da mesma prioridade, as listas mostram primeiro quem já está em alerta e só depois a ordem alfabética. Está bem assim?
+- Estes níveis de prioridade estão certos? Que outras situações deviam subir um doente na lista?
 - Estes limites servem para os doentes desta unidade?
 - O NEWS2 dá a pontuação máxima a SpO2 de 91% ou menos; a aplicação só alerta abaixo de 90. Deve subir? E nos doentes com DPOC, com alvo de 88 a 92%?
 - A FC normal até 120 deixa sem reavaliação os valores de 106 a 120, que antes a pediam; o NEWS2 já pontua a partir de 91. Está bem assim?
@@ -264,6 +271,60 @@ Análise em falta na admissão: o critério fica «por validar» e um enfermeiro
 - A coordenação médica concorda que um enfermeiro admita com uma análise por medir?
 
 **Quem responde.** Coordenação médica, com a enfermagem.
+
+---
+
+## 11. Ficha, plano se piorar e reunião da manhã
+
+**Porque importa.** São regras que já estão na aplicação, para se poder experimentar, mas nenhuma foi aprovada por um médico.
+
+**O que a aplicação faz, até ser confirmado.**
+- Só um médico, ou a direção clínica, altera os limites ao tratamento. A direção clínica conta como médico.
+- Tirar da visita do dia um doente em alerta só pode ser feito por um médico ou pela direção clínica, com motivo.
+- Sem decisão na reunião, o doente fica na rota.
+- Quando não há limites escritos, a ficha diz «por definir». Não diz o que fazer.
+- Um doente registado como tendo ido para o hospital sai da rota até alguém registar que voltou a casa.
+
+**Perguntas.**
+- Estas regras estão certas?
+- A ficha deve dizer «Sem decisão registada: tratar sem restrições e contactar o médico»? A frase não foi posta, por precisar da aprovação de um médico.
+- Ao fim de quantos dias se deve rever o plano se piorar? Hoje mostra-se só a data.
+
+**Quem responde.** Coordenação médica.
+
+---
+
+## 12. NEWS2
+
+**Porque importa.** É uma pontuação calculada a partir dos sinais vitais. Mostrá-la pode bastar para a aplicação ser considerada dispositivo médico, mesmo sem criar alertas (ver ponto 2.1 do [plano geral](../superpowers/plans/2026-12-24-plano-geral-aplicacao.md)).
+
+**O que a aplicação faz, até ser confirmado.** Mostra a pontuação e o nível, segundo a tabela do Royal College of Physicians (2017). Sem todas as medições diz «incompleto» e não dá total. **Não cria alertas nem muda a ordem dos doentes.** Só um médico, ou a direção clínica, põe um doente no alvo de oxigénio 88 a 92%, com motivo.
+
+**Perguntas.**
+- A unidade usa ou quer usar o NEWS2 em casa?
+- O que faz a equipa em cada nível? A aplicação não o diz.
+- Deve criar alertas ou ordenar doentes?
+- Se a resposta sobre dispositivo médico demorar, a pontuação deve ficar escondida nos doentes reais?
+
+**Quem responde.** Coordenação médica e direção clínica; a parte do dispositivo médico, o hospital com apoio jurídico.
+
+---
+
+## 13. Indicadores da norma, satisfação e nutrição
+
+**Porque importa.** Os números só se comparam com os de outras unidades se forem contados da mesma maneira.
+
+**O que a aplicação faz, até ser confirmado.** A fórmula de cada indicador está escrita por baixo da tabela, em Métricas. O reinternamento conta só regressos à UHD, porque a app não conhece os outros. A mortalidade não inclui quem morreu depois de voltar ao hospital. A satisfação é uma nota de 1 a 5, anónima, e a média só aparece com 5 respostas ou mais.
+
+**Perguntas.**
+- Que doente conta como «elegível»? Esse indicador não foi feito por falta desta definição.
+- O reinternamento deve contar qualquer regresso ao hospital? De onde vem essa informação?
+- As 72 horas contam da hora de admissão ou das 0h desse dia?
+- Que questionário de satisfação usa o hospital? Quem o entrega e quem o passa para a app?
+- 5 respostas chegam para proteger quem respondeu?
+- Que instrumento se usa no rastreio nutricional? A app guarda só «com risco» ou «sem risco».
+
+**Quem responde.** Direção clínica e gabinete da qualidade.
 
 ---
 

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { DESTINOS_ALTA, TIPOS_FECHO, podeAnularAlta, type DestinoAlta, type RegistoAlta, type TipoFecho } from '../../../shared/alta';
 import { dataLisboa, somarDias } from '../../../shared/datas';
 import { ErroComando, type DefinicaoComando, type EstadoDominio } from '../../../shared/estado';
+import { comSituacaoClinica } from '../../engine/situacaoClinica';
 import type { EpisodioUHD } from '../../types/uhd';
 import { permitirClinico } from './permissoes';
 
@@ -91,9 +92,11 @@ export const anularAlta: DefinicaoComando<{ episodioId: string }> = {
     if (estado.episodios.some((e) => e.id !== ep.id && e.processo === ep.processo && e.estado !== 'alta_concluida')) {
       throw new ErroComando('conflito', 'O doente já tem outro internamento ativo.');
     }
-    const { alta: _alta, alertaSuDetalhe: _alertaSu, reavaliacaoAte: _reavaliacao, ...resto } = ep;
+    const { alta: _alta, alertaSuDetalhe, reavaliacaoAte: _reavaliacao, ...resto } = ep;
+    // Se foi para o hospital e ainda não voltou, reabre como estava.
+    const noHospital = ep.idaSu !== undefined && !ep.idaSu.voltouEm;
     return {
-      estado: { ...estado, episodios: substituir(estado, { ...resto, estado: 'ativo' }) },
+      estado: { ...estado, episodios: substituir(estado, comSituacaoClinica({ ...resto, ...(noHospital ? { estado: 'alerta_su', alertaSuDetalhe } : { estado: 'ativo' }) })) },
       mensagem: `Alta de ${ep.nome} anulada.`,
     };
   },

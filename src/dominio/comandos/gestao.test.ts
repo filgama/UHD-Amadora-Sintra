@@ -168,7 +168,7 @@ test('alterarPrescricaoServidor: sobe a versão do domínio e atualiza descriç�
   assert.equal(novo.prescricao.versao, alvo.prescricao.versao + 1);
   assert.equal(novo.prescricao.descricao, `${alvo.prescricao.descricao} (dose ajustada)`);
   assert.equal(novo.prescricao.atualizadoPor, clinico.perfil.nome);
-  assert.equal(novo.prescricao.atualizadoEm, `Hoje ${HORA}`);
+  assert.equal(novo.prescricao.atualizadoEm, `11/12 ${HORA}`);
   assert.deepEqual(r.estado.episodios.filter((e) => e.id !== alvo.id), s.episodios.filter((e) => e.id !== alvo.id));
   assert.equal(r.mensagem, 'Prescrição atualizada. A equipa será alertada se houver divergência.');
 });
@@ -221,4 +221,26 @@ test('reporDadosPiloto: só informatica_it com modo demo', () => {
   assert.equal(reporDadosPiloto.permitido(semDemo.perfil, semDemo), false);
   assert.equal(reporDadosPiloto.permitido(clinico.perfil, clinico), false);
   assert.equal(reporDadosPiloto.permitido(dir.perfil, dir), false);
+});
+
+test('publicarPolitica: recusa «entre» sem máximo e todos os critérios inativos', () => {
+  const s = construirEstadoSeed();
+  const publicar = (criterios: PoliticaElegibilidade['criterios']) =>
+    codigo(() =>
+      publicarPolitica.executar(
+        s,
+        { rascunho: { ...politicaBase(s), criterios }, resumoAlteracao: 'Ajuste do limiar', policyIdBase: s.politicaElegibilidade.policyId },
+        dir,
+      ),
+    );
+  const { criterios } = s.politicaElegibilidade;
+  const entre = criterios.find((c) => c.operador === 'entre')!;
+  assert.equal(publicar(criterios.map((c) => (c.id === entre.id ? { ...c, valorMax: undefined } : c))), 'invalido');
+  assert.equal(publicar(criterios.map((c) => ({ ...c, ativo: false }))), 'invalido');
+});
+
+test('alterarPrescricaoServidor: só existe na demonstração', () => {
+  const real = ctxTeste('medico_uhd', { modoDemo: false });
+  assert.equal(alterarPrescricaoServidor.permitido(real.perfil, real), false);
+  assert.equal(alterarPrescricaoServidor.permitido(clinico.perfil, clinico), true);
 });

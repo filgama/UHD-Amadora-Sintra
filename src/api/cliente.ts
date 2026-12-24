@@ -25,6 +25,12 @@ export const ESTADOS_GATEWAY = new Set([502, 503, 504]);
 /** Cabeçalho das leituras automáticas (polling): não contam como atividade do utilizador no servidor. */
 export const CABECALHO_ATUALIZACAO = 'X-UHD-Atualizacao';
 
+/**
+ * Com rede fraca um pedido pode nunca acabar. Passado este tempo conta como falta de ligação: o registo vai para a
+ * fila e, se afinal tinha chegado, o `idComando` impede que fique em duplicado.
+ */
+export const PRAZO_PEDIDO_MS = 15_000;
+
 let aoBloquear: (() => void) | null = null;
 
 /** Quem quer saber que o servidor respondeu «sessão bloqueada» a um pedido (o ecrã tem de bloquear). */
@@ -39,7 +45,13 @@ export async function pedido<T>(
   cabecalhosExtra: Record<string, string> = {},
   sinal?: AbortSignal,
 ): Promise<T> {
+  const prazo = new AbortController();
+  const cancelar = () => prazo.abort();
+  sinal?.addEventListener('abort', cancelar);
+  if (sinal?.aborted) cancelar();
+  const relogio = setTimeout(cancelar, PRAZO_PEDIDO_MS);
   let resposta: Response;
+  let json: unknown;
   try {
     resposta = await fetch(`/api${caminho}`, {
       method: metodo,
@@ -50,18 +62,21 @@ export async function pedido<T>(
         ...cabecalhosExtra,
       },
       body: corpo === undefined ? undefined : JSON.stringify(corpo),
-      ...(sinal && { signal: sinal }),
+      signal: prazo.signal,
     });
+    const texto = await resposta.text();
+    try {
+      json = JSON.parse(texto);
+    } catch {
+      json = undefined;
+    }
   } catch {
     throw new ErroApi(0, 'rede', 'Sem ligação ao servidor.');
+  } finally {
+    clearTimeout(relogio);
+    sinal?.removeEventListener('abort', cancelar);
   }
   if (resposta.status === 204) return undefined as T;
-  let json: unknown;
-  try {
-    json = await resposta.json();
-  } catch {
-    json = undefined;
-  }
   if (resposta.ok) {
     if (json === undefined) throw new ErroApi(resposta.status, 'erro_http', 'Resposta inválida do servidor.');
     return json as T;
@@ -117,9 +132,18 @@ export function descreverErroAutenticacao(e: unknown): string {
     if (e.codigo === 'rede') return 'Sem ligação ao servidor. Verifique a rede e tente novamente.';
     if (e.estado === 401) return 'Credenciais inválidas ou sem autorização.';
     if (e.codigo === 'sessao_de_outro_profissional') return 'Esta sessão pertence a outro profissional. Use "Terminar Sessão".';
+    if (e.codigo === 'demasiadas_tentativas') {
+      const minutos = (e.detalhes as { minutosEspera?: number } | undefined)?.minutosEspera ?? 15;
+      return `Demasiadas tentativas. Tente de novo daqui a ${minutos} ${minutos === 1 ? 'minuto' : 'minutos'}.`;
+    }
     if (e.estado === 400) return 'Introduza o utilizador e a palavra-passe.';
   }
   return 'Não foi possível iniciar sessão. Tente novamente.';
+}
+
+/** Se este servidor é o de treino. Público: a página de entrada precisa de o saber. */
+export async function obterTreino(): Promise<boolean> {
+  return (await pedido<{ treino: boolean }>('GET', '/ambiente')).treino;
 }
 
 /** Sessão atual, ou `null` se não há sessão válida (401). */

@@ -6,6 +6,14 @@ import type { SinaisVitais } from '../../../src/types/uhd';
 type LinhaSinais = typeof sinaisVitais.$inferSelect;
 type Dono = { candidatoId: string } | { episodioId: string };
 
+/** Campos do NEWS2 que foram registados. */
+export const news2DeLinha = (s: Pick<LinhaSinais, 'fr' | 'oxigenio' | 'consciencia' | 'escalaSpo2'>) => ({
+  ...(s.fr !== null && { fr: s.fr }),
+  ...(s.oxigenio !== null && { oxigenio: s.oxigenio }),
+  ...(s.consciencia !== null && { consciencia: s.consciencia }),
+  ...(s.escalaSpo2 !== null && { escalaSpo2: 2 as const }),
+});
+
 export function sinaisDeLinha(s: LinhaSinais): SinaisVitais {
   return {
     pas: s.pas,
@@ -15,6 +23,7 @@ export function sinaisDeLinha(s: LinhaSinais): SinaisVitais {
     temp: s.temp,
     ...(s.lactato !== null && { lactato: s.lactato }),
     ...(s.pcr !== null && { pcr: s.pcr }),
+    ...news2DeLinha(s),
     registadoEm: s.registadoEmRotulo,
     ...(s.medidoEm !== null && { medidoEm: s.medidoEm.toISOString() }),
   };
@@ -25,6 +34,7 @@ export function sinaisDiferem(a: SinaisVitais, b: SinaisVitais): boolean {
   return (
     a.pas !== b.pas || a.pad !== b.pad || a.fc !== b.fc || a.spo2 !== b.spo2 || a.temp !== b.temp ||
     (a.lactato ?? null) !== (b.lactato ?? null) || (a.pcr ?? null) !== (b.pcr ?? null) ||
+    a.fr !== b.fr || a.oxigenio !== b.oxigenio || a.consciencia !== b.consciencia || a.escalaSpo2 !== b.escalaSpo2 ||
     a.registadoEm !== b.registadoEm || (a.medidoEm ?? null) !== (b.medidoEm ?? null)
   );
 }
@@ -40,6 +50,10 @@ export async function inserirSinais(tx: Tx, doenteId: string, dono: Dono, s: Sin
     temp: s.temp,
     lactato: s.lactato ?? null,
     pcr: s.pcr ?? null,
+    fr: s.fr ?? null,
+    oxigenio: s.oxigenio ?? null,
+    consciencia: s.consciencia ?? null,
+    escalaSpo2: s.escalaSpo2 ?? null,
     registadoEmRotulo: s.registadoEm,
     registadoEm: agora,
     medidoEm: s.medidoEm ? new Date(s.medidoEm) : null,

@@ -35,6 +35,17 @@ describe('GET /api/estado', () => {
     assert.ok(linhas[0]!.ip);
   });
 
+  it('a Informática não recebe dados de doentes', async () => {
+    await s.pedir('/api/sessao', { method: 'POST', json: { identificador: '50211', palavraPasse: 'abcd' } });
+    const texto = await (await s.pedir('/api/estado')).text();
+    const estado = JSON.parse(texto);
+    assert.ok(estado.equipas.length > 0 && estado.configuracaoIT);
+    for (const [chave, valor] of Object.entries(estado)) {
+      if (Array.isArray(valor) && !['equipas', 'auditoriaPolitica'].includes(chave)) assert.equal(valor.length, 0, chave);
+    }
+    for (const e of estadoSeedDemo().episodios) assert.ok(!texto.includes(e.nome), e.nome);
+  });
+
   it('depois de DELETE /api/sessao o estado volta a dar 401', async () => {
     assert.equal((await s.pedir('/api/sessao', { method: 'DELETE' })).status, 204);
     assert.equal((await s.pedir('/api/estado')).status, 401);

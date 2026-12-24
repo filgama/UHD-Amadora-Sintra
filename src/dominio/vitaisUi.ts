@@ -1,4 +1,5 @@
-import { CAMPOS_VITAIS, LIMITES_VITAIS, type CampoVital } from '../../shared/limitesVitais';
+import { CAMPOS_VITAIS, FR_MAX, FR_MIN, LIMITES_VITAIS, type CampoVital } from '../../shared/limitesVitais';
+import type { RascunhoVisita } from './visitaAtiva';
 import type { SinaisVitais } from '../types/uhd';
 
 export type CamposVitais = Record<CampoVital, string | number>;
@@ -27,6 +28,26 @@ export function lerVitais(campos: CamposVitais): LeituraVitais {
     ...(errados.length > 0 ? [`Valor não aceite: ${errados.join(', ')}.`] : []),
   ];
   return { valores: null, erro: partes.join(' ') };
+}
+
+/** Os três campos do NEWS2 são opcionais: vazio fica por registar; um valor impossível impede de gravar. */
+export function lerNews2(c: Pick<RascunhoVisita, 'fr' | 'oxigenio' | 'consciencia'>): {
+  valores: Pick<SinaisVitais, 'fr' | 'oxigenio' | 'consciencia'>;
+  erro: string | null;
+} {
+  const fr = Number(c.fr);
+  const erro =
+    c.fr.trim() !== '' && (!Number.isInteger(fr) || fr < FR_MIN || fr > FR_MAX)
+      ? `Valor não aceite: frequência respiratória (${FR_MIN} a ${FR_MAX}, sem casas decimais).`
+      : null;
+  return {
+    valores: {
+      ...(c.fr.trim() !== '' && !erro && { fr }),
+      ...(c.oxigenio !== '' && { oxigenio: c.oxigenio === 'sim' }),
+      ...(c.consciencia !== '' && { consciencia: c.consciencia }),
+    },
+    erro,
+  };
 }
 
 /** Quando foi feita a medição: dia e hora de Lisboa, ou o texto original se a leitura não tem hora própria. */

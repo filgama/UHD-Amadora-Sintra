@@ -10,7 +10,7 @@ import {
 import type { ConfiguracaoIntegracaoIT, PoliticaElegibilidade } from '../../types/uhd';
 import { construirEstadoSeed } from '../estadoInicial';
 import { permitirClinico } from './permissoes';
-import { horaHHMM } from './tempo';
+import { diaHora } from './tempo';
 import { novoId } from '../id';
 
 const id100 = z.string().min(1).max(100);
@@ -129,6 +129,7 @@ const configSchema = z.object({
   raioGeofenceHospitalMetros: z.number(),
   intervaloCheckRedeSegundos: z.number(),
   sincronizacaoAutomaticaRedeHFF: z.boolean(),
+  telefoneCoordenacao: z.string().max(20).regex(/^[0-9+ ]*$/, 'Telefone da Coordenação: só algarismos, espaços e +.').default(''),
   // O servidor atribui autor e hora; os valores do cliente são ignorados.
   atualizadoPor: texto(200).optional(),
   atualizadoEm: texto(100).optional(),
@@ -172,7 +173,8 @@ export const alterarPrescricaoServidor: DefinicaoComando<{ episodioId: string }>
   nome: 'alterarPrescricaoServidor',
   entrada: z.object({ episodioId: id100 }),
   tipo: 'intencao',
-  permitido: (perfil) => permitirClinico(perfil),
+  // Só na demonstração: a medicação terá um formulário próprio, com a dose e quem a prescreve.
+  permitido: (perfil, ctx) => ctx.modoDemo && permitirClinico(perfil),
   executar(estado, { episodioId }, ctx) {
     const ep = estado.episodios.find((e) => e.id === episodioId);
     if (!ep) throw new ErroComando('nao_encontrado', `Episódio ${episodioId.slice(0, 100)} não encontrado.`);
@@ -180,7 +182,6 @@ export const alterarPrescricaoServidor: DefinicaoComando<{ episodioId: string }>
     if (descricao.length > MAX_DESCRICAO_PRESCRICAO_CHARS) {
       throw new ErroComando('invalido', `A descrição da prescrição não pode exceder ${MAX_DESCRICAO_PRESCRICAO_CHARS} caracteres.`);
     }
-    const hora = horaHHMM(ctx.agora);
     return {
       estado: {
         ...estado,
@@ -193,7 +194,7 @@ export const alterarPrescricaoServidor: DefinicaoComando<{ episodioId: string }>
                   versao: e.prescricao.versao + 1,
                   descricao,
                   atualizadoPor: ctx.perfil.nome,
-                  atualizadoEm: `Hoje ${hora}`,
+                  atualizadoEm: diaHora(ctx.agora),
                 },
               }
             : e,

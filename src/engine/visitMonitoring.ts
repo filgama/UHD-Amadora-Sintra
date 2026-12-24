@@ -14,6 +14,7 @@ import type {
   TipoEquipaAvaliacao,
   TipoVisitaPresencial,
 } from '../types/uhd';
+import { dataLisboa, horaLisboa } from '../../shared/datas';
 import {
   estimarTempoConducaoHFF,
   estimarTempoViagemEntrePontosMin,
@@ -266,14 +267,11 @@ export function preencherEquipaAutomatica(
 }
 
 export function dataHojeISO(refDate: Date = new Date()): string {
-  const y = refDate.getFullYear();
-  const m = String(refDate.getMonth() + 1).padStart(2, '0');
-  const d = String(refDate.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return dataLisboa(refDate);
 }
 
 export function horaFormatadaHHMM(refDate: Date = new Date()): string {
-  return `${String(refDate.getHours()).padStart(2, '0')}:${String(refDate.getMinutes()).padStart(2, '0')}`;
+  return horaLisboa(refDate);
 }
 
 export function gerarRascunhoMonitorizacao(params: {
@@ -298,10 +296,8 @@ export function gerarRascunhoMonitorizacao(params: {
   const hoje = dataHojeISO(agora);
   const horaAgora = horaFormatadaHHMM(agora);
 
-  const chegadaRefDate = new Date(
-    agora.getTime() - Math.max(15, episodio.duracaoVisitaMin) * 60000
-  );
-  const chegadaHora = episodio.checkInAt || horaFormatadaHHMM(chegadaRefDate);
+  // Só horas registadas: sem check-in ou check-out ficam vazias, para quem fez a visita as escrever.
+  const chegadaHora = episodio.checkInAt ?? '';
 
   const tempoConducaoMin = estimarTempoConducaoHFF(
     episodio.moradaInternamento.coords,
@@ -321,7 +317,7 @@ export function gerarRascunhoMonitorizacao(params: {
       chegadaData: hoje,
       chegadaHora,
       saidaData: hoje,
-      saidaHora: episodio.checkOutAt || horaAgora,
+      saidaHora: episodio.checkOutAt ?? '',
       duracaoDeslocacao: escalaoSugerido,
       tipoEquipa: inferirTipoEquipaAvaliacao(slotsPresencial),
       equipa: slotsPresencial,
@@ -338,7 +334,7 @@ export function gerarRascunhoMonitorizacao(params: {
     origemAutopreenchimento: {
       chegada: episodio.checkInAt
         ? `Pré-preenchido via Check-in ${episodio.checkInModo === 'gps_geofence' ? 'GPS' : 'Manual'}`
-        : 'Estimado pela duração da visita',
+        : 'Sem chegada registada: escreva a hora',
       deslocacao: `Sugerido pela rota (~${tempoConducaoMin} min)`,
       equipaPresencial: equipaTurno
         ? `Pré-preenchido via ${equipaTurno.nome.split('·')[0].trim()} e AD`
@@ -352,6 +348,17 @@ export interface ResultadoValidacaoMonitorizacao {
   valido: boolean;
   erros: string[];
   errosPorCampo: Record<string, string>;
+}
+
+/** A mesma validação do formulário, sobre os dados que chegam ao comando. */
+export function validarDadosMonitorizacao(
+  dados: Pick<RegistoMonitorizacaoVisita, 'observacoes'> & { presencial?: unknown; telefonica?: unknown }
+): ResultadoValidacaoMonitorizacao {
+  return validarRascunhoMonitorizacao({
+    ...(dados as unknown as RascunhoMonitorizacaoVisita),
+    incluiPresencial: dados.presencial !== undefined,
+    incluiTelefonica: dados.telefonica !== undefined,
+  });
 }
 
 export function validarRascunhoMonitorizacao(

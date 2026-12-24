@@ -1,4 +1,6 @@
 import test from 'node:test';
+import type { RascunhoAvaliacaoUHD } from '../types/uhd';
+import { corrigirMorada, lerLocalidade, localizacaoFiavel } from './uhdAssessment';
 import assert from 'node:assert/strict';
 import { avaliarCandidatoDGS, DGS_POLICY_JSON, POLITICA_DGS_BASE } from './dgsRules';
 import {
@@ -785,7 +787,10 @@ test('Avaliação UHD pre-fills decomposed address, DGS clinical stability, AD e
   });
   assert.equal(rascunho1.tipoAvaliacao, 'primeira_avaliacao');
   assert.equal(rascunho1.admissaoUHD, 'sim');
-  assert.equal(rascunho1.estabilidadeClinica, 'sim');
+  // Nada do que é decisão de quem avalia vem respondido.
+  assert.equal(rascunho1.estabilidadeClinica, '');
+  assert.equal(rascunho1.dataConsentimentoInformado, '');
+  assert.equal(rascunho1.terapeuticaDisponivel, '');
   assert.equal(rascunho1.avaliadorEnfermeiro.nome, enfermeira.nome);
   assert.equal(rascunho1.avaliadorEnfermeiro.numeroMecanografico, enfermeira.numeroMecanografico);
   assert.equal(rascunho1.avaliadorMedico.nome, '');
@@ -815,7 +820,8 @@ test('Avaliação UHD pre-fills decomposed address, DGS clinical stability, AD e
   assert.equal(reav.pontoReferencia, 'Frente à Farmácia do Cacém');
   assert.equal(reav.cuidadorNome, 'Ana Ribeiro');
   assert.equal(reav.avaliadorMedico.nome, medico.nome);
-  assert.equal(reav.avaliadorEnfermeiro.nome, enfermeira.nome);
+  // A outra profissão escreve-se à mão: ninguém fica indicado sem se confirmar.
+  assert.equal(reav.avaliadorEnfermeiro.nome, '');
 });
 
 test('Avaliação UHD enforces exact HFF conditional rules: 9 starred fields required on Sim, optional on Não with 11 official reasons', () => {
@@ -936,13 +942,15 @@ test('11 official HFF refusal reasons support legacy migration, multi-reason KPI
 function rascunhoElegivel(perfilAtivo = PERFIS_PILOTO[0]) {
   const candidato = SEED_CANDIDATOS_SU.find((c) => c.id === 'cand-1')!;
   const decisaoDGS = avaliarCandidatoDGS(candidato);
-  const rascunho = gerarRascunhoAvaliacaoUHD({
-    candidato,
-    decisaoDGS,
-    perfilAtivo,
-    vagasDisponiveis: 3,
-    hojeISO: '2026-12-11',
-  });
+  const rascunho = {
+    ...gerarRascunhoAvaliacaoUHD({ candidato, decisaoDGS, perfilAtivo, vagasDisponiveis: 3, hojeISO: '2026-12-11' }),
+    dataConsentimentoInformado: '2026-12-11',
+    terapeuticaDisponivel: 'sim' as const,
+    mcdtsProgramados: 'sim' as const,
+    articulacaoOutrasEspecialidades: 'sim' as const,
+    dispositivosMedicosDisponiveis: 'sim' as const,
+    estabilidadeClinica: 'sim',
+  } satisfies RascunhoAvaliacaoUHD as RascunhoAvaliacaoUHD;
   return { candidato, decisaoDGS, rascunho };
 }
 
@@ -1082,10 +1090,24 @@ test('Sinais vitais em falta ficam por validar e a estabilidade não é pré-pre
 
 
 test('calcularMetricasGestao: dias de cama só somam episódios ativos (alta_concluida não altera)', () => {
-  const base = calcularMetricasGestao(SEED_EPISODIOS_UHD, SEED_CANDIDATOS_SU, SEED_RECUSAS, 14.6).diasCamaLibertadosMes;
+  const base = calcularMetricasGestao(SEED_EPISODIOS_UHD, SEED_CANDIDATOS_SU, SEED_RECUSAS, 14.6).diasEmCasa;
   const modelo = SEED_EPISODIOS_UHD[0]!;
   const comAlta = [...SEED_EPISODIOS_UHD, { ...modelo, id: 'ep-alta-teste', estado: 'alta_concluida' as const, diaInternamento: 200 }];
-  assert.equal(calcularMetricasGestao(comAlta, SEED_CANDIDATOS_SU, SEED_RECUSAS, 14.6).diasCamaLibertadosMes, base);
+  assert.equal(calcularMetricasGestao(comAlta, SEED_CANDIDATOS_SU, SEED_RECUSAS, 14.6).diasEmCasa, base);
   const comAtivo = [...SEED_EPISODIOS_UHD, { ...modelo, id: 'ep-ativo-teste', estado: 'ativo' as const, diaInternamento: 7 }];
-  assert.equal(calcularMetricasGestao(comAtivo, SEED_CANDIDATOS_SU, SEED_RECUSAS, 14.6).diasCamaLibertadosMes, base + 7);
+  assert.equal(calcularMetricasGestao(comAtivo, SEED_CANDIDATOS_SU, SEED_RECUSAS, 14.6).diasEmCasa, base + 7);
+});
+
+test('lerLocalidade: nunca supõe o concelho antigo quando a freguesia muda', () => {
+  const atual = SEED_CANDIDATOS_SU.find((c) => c.id === 'cand-1')!.moradaInternamento;
+  assert.equal(lerLocalidade('Queluz, Sintra, 2745-001', atual).concelho, 'Sintra');
+  assert.equal(lerLocalidade('Benfica, Lisboa', atual).concelho, 'Outro');
+  assert.equal(lerLocalidade('Outra Freguesia', atual).concelho, undefined);
+  assert.equal(lerLocalidade(atual.freguesia, atual).concelho, atual.concelho);
+});
+
+test('corrigirMorada: outra rua deixa a localização por confirmar; o mesmo texto não', () => {
+  const atual = { ...SEED_CANDIDATOS_SU.find((c) => c.id === 'cand-1')!.moradaInternamento, pinConfirmadoManualmente: true };
+  assert.equal(localizacaoFiavel(corrigirMorada(atual, { texto: atual.texto })), true);
+  assert.equal(localizacaoFiavel(corrigirMorada(atual, { texto: 'Rua Completamente Diferente, 9' })), false);
 });

@@ -139,7 +139,7 @@ export const SEED_CANDIDATOS_SU: CandidatoSU[] = [
       consentimentoInformado: false,
       contactoValidado: true,
       telefoneContacto: '965 110 832',
-      observacoes: 'Abreviatura da rua com baixa confiança no Photon; confirmar pin antes da rota.',
+      observacoes: 'Rua escrita com abreviatura; confirmar a casa no mapa antes da rota.',
     },
   },
   {
@@ -185,7 +185,7 @@ export const SEED_CANDIDATOS_SU: CandidatoSU[] = [
       consentimentoInformado: false,
       contactoValidado: true,
       telefoneContacto: '913 778 220',
-      observacoes: 'Zona periférica (Colares): usar simulador What-If para avaliar impacto na Equipa B.',
+      observacoes: 'Zona periférica (Colares): simular o impacto na rota da Equipa B.',
     },
   },
   {

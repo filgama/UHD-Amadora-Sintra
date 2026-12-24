@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { MESES_PT, NOTA_MONITORIZACAO, NOTA_PRODUCAO } from '../../shared/metricas';
+import { MESES_PT, NOTA_MONITORIZACAO, NOTA_PRODUCAO, SEM_DADOS } from '../../shared/metricas';
 import type { FormularioMetricas, LinhaIndicador, ResultadoMetricas, SeccaoMetricas } from '../../shared/metricas';
 import { ErroApi } from '../api/cliente';
 import { descarregarExcelMetricas, obterMetricas } from '../api/metricas';
@@ -13,7 +13,13 @@ import {
   type EscolhaMetricas,
 } from '../dominio/metricasUi';
 
+import { prefixoRascunhos } from './useRascunhoGuardado';
+import { EdsButton } from './eds/EdsPrimitives';
+import { Campo, CAMPO, FormFicha, type EnviarFicha } from './ficha/FormFicha';
+
 interface MetricasViewProps {
+  enviar: EnviarFicha;
+  perfilId: string;
   /** Um 401 segue o fluxo de sessão expirada da aplicação. */
   onSessaoExpirada: () => void;
   /** Muda para falso quando a sessão é reautenticada: recarrega os dados. */
@@ -31,6 +37,7 @@ const TITULOS_SECCAO: Record<SeccaoMetricas['chave'], string> = {
   referenciacao: 'Referenciação',
   producao: 'Produção',
   visitas: 'Visitas e monitorização',
+  norma: 'Indicadores da Norma DGS 020/2018',
 };
 
 function escolhaInicial(): EscolhaMetricas {
@@ -46,7 +53,7 @@ function capitalizar(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-export function MetricasView({ onSessaoExpirada, sessaoExpirada }: MetricasViewProps) {
+export function MetricasView({ enviar, perfilId, onSessaoExpirada, sessaoExpirada }: MetricasViewProps) {
   const atual = useMemo(() => mesAtualLisboa(), []);
   const [escolha, setEscolha] = useState<EscolhaMetricas>(escolhaInicial);
   const [dados, setDados] = useState<ResultadoMetricas | null>(null);
@@ -172,7 +179,7 @@ export function MetricasView({ onSessaoExpirada, sessaoExpirada }: MetricasViewP
             type="button"
             onClick={() => void exportar()}
             disabled={aExportar}
-            className="rounded-md border border-[var(--eds-border-subtle-divider)] px-3 py-1.5 text-sm font-semibold text-[var(--eds-text-icon-default)] hover:bg-black/5 disabled:opacity-60 cursor-pointer"
+            className="eds-btn eds-btn-neutral"
           >
             {aExportar ? 'A exportar…' : 'Exportar Excel'}
           </button>
@@ -181,7 +188,7 @@ export function MetricasView({ onSessaoExpirada, sessaoExpirada }: MetricasViewP
 
       {erroExcel && (
         <div role="alert" className="eds-card p-4 text-sm text-[var(--eds-text-icon-default)]">
-          Não foi possível exportar o Excel. Tenta novamente.
+          Não foi possível exportar o Excel. Tente novamente.
         </div>
       )}
 
@@ -193,11 +200,11 @@ export function MetricasView({ onSessaoExpirada, sessaoExpirada }: MetricasViewP
 
       {!aCarregar && erro && (
         <div role="alert" className="eds-card p-5 flex flex-wrap items-center gap-3 text-sm text-[var(--eds-text-icon-default)]">
-          <span>Não foi possível carregar as métricas. Tenta novamente.</span>
+          <span>Não foi possível carregar as métricas. Tente novamente.</span>
           <button
             type="button"
             onClick={() => setTentativa((t) => t + 1)}
-            className="rounded-md border border-[var(--eds-border-subtle-divider)] px-3 py-1.5 font-semibold hover:bg-black/5 cursor-pointer"
+            className="eds-btn eds-btn-neutral"
           >
             Tentar novamente
           </button>
@@ -206,7 +213,7 @@ export function MetricasView({ onSessaoExpirada, sessaoExpirada }: MetricasViewP
 
       {!aCarregar && !erro && dados && (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             {CARTOES.map(({ chave, titulo }) => {
               const l = linhas.get(chave);
               return (
@@ -227,6 +234,8 @@ export function MetricasView({ onSessaoExpirada, sessaoExpirada }: MetricasViewP
             <TabelaSeccao key={s.chave} seccao={s} />
           ))}
 
+          <Satisfacao perfilId={perfilId} enviar={enviar} onRegistada={() => setTentativa((t) => t + 1)} />
+
           {dados.formularios.length > 0 && (
             <details className="eds-card p-5">
               <summary className="eds-h3 font-bold text-[var(--eds-text-icon-default)] cursor-pointer">
@@ -245,14 +254,74 @@ export function MetricasView({ onSessaoExpirada, sessaoExpirada }: MetricasViewP
   );
 }
 
+const NOTAS_SATISFACAO = ['Muito insatisfeito', 'Insatisfeito', 'Nem uma coisa nem outra', 'Satisfeito', 'Muito satisfeito'];
+
+/** Longe da ficha do doente de propósito: a resposta não se liga a ninguém. */
+function Satisfacao({ perfilId, enviar, onRegistada }: { perfilId: string; enviar: EnviarFicha; onRegistada: () => void }) {
+  const [aberto, setAberto] = useState(false);
+  return (
+    <section className="eds-card p-5 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="eds-h3 font-bold text-[var(--eds-text-icon-default)]">Questionário de satisfação</h3>
+        {!aberto && (
+          <EdsButton variant="neutral" size="touch" onClick={() => setAberto(true)}>
+            Registar resposta
+          </EdsButton>
+        )}
+      </div>
+      <p className="text-xs text-[var(--eds-text-icon-label)]">
+        Anónimo: guarda-se o mês, quem respondeu (doente ou cuidador) e a nota. Não escreva nomes em lado nenhum.
+      </p>
+      {aberto && (
+        <FormFicha<{ respondente: string; nota: string }>
+          rascunhoId={`${prefixoRascunhos(perfilId)}satisfacao`}
+          titulo="Resposta ao questionário"
+          inicial={{ respondente: '', nota: '' }}
+          textoGravar="Registar"
+          onGravar={async (v) => {
+            const motivo = await enviar('registarSatisfacao', { respondente: v.respondente, nota: Number(v.nota) });
+            if (motivo === null) onRegistada();
+            return motivo;
+          }}
+          onFechar={() => setAberto(false)}
+        >
+          {(v, mudar) => (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Campo rotulo="Quem respondeu">
+                <select className={CAMPO} required value={v.respondente} onChange={(e) => mudar({ respondente: e.target.value })}>
+                  <option value="">Escolha</option>
+                  <option value="doente">Doente</option>
+                  <option value="cuidador">Cuidador</option>
+                </select>
+              </Campo>
+              <Campo rotulo="Satisfação com a hospitalização em casa">
+                <select className={CAMPO} required value={v.nota} onChange={(e) => mudar({ nota: e.target.value })}>
+                  <option value="">Escolha</option>
+                  {NOTAS_SATISFACAO.map((t, i) => (
+                    <option key={t} value={i + 1}>
+                      {i + 1} – {t}
+                    </option>
+                  ))}
+                </select>
+              </Campo>
+            </div>
+          )}
+        </FormFicha>
+      )}
+    </section>
+  );
+}
+
 const TH = 'text-left text-xs font-semibold text-[var(--eds-text-icon-label)] px-3 py-2';
 const THN = 'text-right text-xs font-semibold text-[var(--eds-text-icon-label)] px-3 py-2';
 const TD = 'px-3 py-2 text-sm text-[var(--eds-text-icon-default)]';
-const TDN = `${TD} text-right font-mono-tabular`;
+const TDN = `${TD} text-right font-mono-tabular whitespace-nowrap`;
 const LINHA = 'border-t border-[var(--eds-border-subtle-divider)]';
 
 function TabelaSeccao({ seccao }: { seccao: SeccaoMetricas }) {
   const titulo = TITULOS_SECCAO[seccao.chave] ?? seccao.titulo;
+  const mostrar = (l: LinhaIndicador, v: number | null) =>
+    v === null && seccao.chave === 'norma' ? SEM_DADOS : formatarValor(v, l.unidade);
   return (
     <section className="eds-card p-5">
       <h3 className="eds-h3 font-bold text-[var(--eds-text-icon-default)] mb-3">{titulo}</h3>
@@ -271,8 +340,8 @@ function TabelaSeccao({ seccao }: { seccao: SeccaoMetricas }) {
                 <th scope="row" className={`${TD} font-normal text-left ${l.nivel === 1 ? 'pl-8' : ''}`}>
                   {l.rotulo}
                 </th>
-                <td className={TDN}>{formatarValor(l.valor.mes, l.unidade)}</td>
-                <td className={TDN}>{formatarValor(l.valor.acumulado, l.unidade)}</td>
+                <td className={TDN}>{mostrar(l, l.valor.mes)}</td>
+                <td className={TDN}>{mostrar(l, l.valor.acumulado)}</td>
               </tr>
             ))}
           </tbody>

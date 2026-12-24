@@ -16,6 +16,7 @@ import type {
 } from '../types/uhd';
 import {
   calcularEstabilidadeAmostra,
+  chaveItemMala,
   gerarMalaEquipa,
 } from '../engine/clinicalOps';
 import { EdsBadge, EdsButton, type EdsSeverity } from './eds/EdsPrimitives';
@@ -70,7 +71,7 @@ export function MalaLogisticaView({
   );
 
   const preparadosCount = itensMala.filter(
-    (item) => malaCheckedIds[`${equipaEfetivaId}::${item.nome}`]
+    (item) => malaCheckedIds[chaveItemMala(equipaEfetivaId, item)]
   ).length;
 
   const amostrasPendentes = amostras.filter((a) => a.estado !== 'entregue_laboratorio');
@@ -82,7 +83,7 @@ export function MalaLogisticaView({
       <div className="eds-card p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="eds-h3 font-bold text-[var(--eds-text-icon-default)]">
-            Mala de Visita &amp; Logística
+            Mala, amostras e equipamento
           </h2>
           <p className="text-xs text-[var(--eds-text-icon-label)] mt-1">
             Material necessário para as visitas do turno, amostras biológicas e equipamentos.
@@ -111,7 +112,7 @@ export function MalaLogisticaView({
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* Left: Smart Bag Picking List */}
         <section
-          aria-label="Preparar Mala da Rota"
+          aria-label="Preparar a mala da rota"
           className="xl:col-span-6 eds-card overflow-hidden"
         >
           <div className="p-5 border-b border-[var(--eds-border-subtle-divider)] flex items-center justify-between gap-3 bg-[var(--eds-background-fill-03)]">
@@ -122,10 +123,10 @@ export function MalaLogisticaView({
               />
               <div>
                 <h3 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
-                  Preparar Mala da Rota
+                  Preparar a mala da rota
                 </h3>
                 <p className="text-xs text-[var(--eds-text-icon-label)]">
-                  Checklist de saída antes de abandonar o HFF
+                  Confirmar antes de sair do HFF
                 </p>
               </div>
             </div>
@@ -134,7 +135,7 @@ export function MalaLogisticaView({
               <div className="text-sm font-bold text-[var(--eds-text-icon-default)]">
                 {preparadosCount}/{itensMala.length}
               </div>
-              <div className="text-[11px] text-[var(--eds-text-icon-label)]">itens prontos</div>
+              <div className="text-xs text-[var(--eds-text-icon-label)]">itens prontos</div>
             </div>
           </div>
 
@@ -145,7 +146,7 @@ export function MalaLogisticaView({
           ) : (
             <ul className="divide-y divide-[var(--eds-border-subtle-divider)]">
               {itensMala.map((item) => {
-                const key = `${equipaEfetivaId}::${item.nome}`;
+                const key = chaveItemMala(equipaEfetivaId, item);
                 const checked = Boolean(malaCheckedIds[key]);
                 return (
                   <li key={key}>
@@ -262,11 +263,11 @@ export function MalaLogisticaView({
                     </div>
 
                     <EdsButton
-                      variant="primary"
+                      variant="neutral"
                       size="sm"
                       onClick={() => onEntregarAmostraLab(amo.id)}
                     >
-                      Confirmar Entrega Lab
+                      Entregue no laboratório
                     </EdsButton>
                   </div>
                 );
@@ -336,7 +337,7 @@ export function MalaLogisticaView({
                       </div>
                       <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--eds-text-icon-label)]">
                         <span>
-                          {eqp.nomeDoente ? `Associado a: ${eqp.nomeDoente}` : 'Stock Central UHD'}
+                          {eqp.nomeDoente ? `Associado a: ${eqp.nomeDoente}` : 'No armazém da UHD'}
                         </span>
                         <EdsBadge severity={stateSev}>{ESTADO_EQUIP_LABELS[eqp.estado]}</EdsBadge>
                       </div>

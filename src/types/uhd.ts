@@ -1,4 +1,5 @@
 import type { RegistoAlta } from '../../shared/alta';
+import type { AlergiasDoente, DecisaoReuniao, IdaSU, PlanoCuidados, PlanoEscalada, RastreioNutricional } from '../../shared/ficha';
 
 export type SemaforoDGS = 'verde' | 'amarelo' | 'vermelho';
 
@@ -53,6 +54,8 @@ export interface MoradaClinica {
   pinConfirmadoManualmente: boolean;
 }
 
+export type Consciencia = 'alerta' | 'confusao' | 'voz' | 'dor' | 'sem_resposta';
+
 export interface SinaisVitais {
   pas: number; // Pressão arterial sistólica (mmHg)
   pad: number; // Pressão arterial diastólica (mmHg)
@@ -61,6 +64,13 @@ export interface SinaisVitais {
   temp: number; // Temperatura (°C)
   lactato?: number; // mmol/L
   pcr?: number; // mg/dL
+  /** Frequência respiratória (ciclos/min). Os três seguintes só servem o NEWS2: ausentes = não registados. */
+  fr?: number;
+  /** A receber oxigénio no momento da medição. */
+  oxigenio?: boolean;
+  consciencia?: Consciencia;
+  /** Escala de SpO₂ do NEWS2 em vigor na medição: 2 = alvo de 88 a 92%. Posta pelo comando, nunca pelo cliente. */
+  escalaSpo2?: 2;
   registadoEm: string;
   /** Instante ISO da medição; só existe nas leituras registadas na app com hora própria. */
   medidoEm?: string;
@@ -150,6 +160,8 @@ export interface ConfiguracaoIntegracaoIT {
   raioGeofenceHospitalMetros: number;
   intervaloCheckRedeSegundos: number;
   sincronizacaoAutomaticaRedeHFF: boolean;
+  /** Para onde a equipa liga a qualquer hora. Vazio = por definir. */
+  telefoneCoordenacao: string;
   atualizadoPor: string;
   atualizadoEm: string;
 }
@@ -259,7 +271,7 @@ export interface PoliticaElegibilidade {
 export interface FichaSobrevivencia {
   codigoPredio: string;
   andarElevador: string;
-  estacionamento: 'Facil' | 'Moderado' | 'Critico';
+  estacionamento: 'Facil' | 'Moderado' | 'Critico' | 'PorConfirmar';
   notaEstacionamento: string;
   campainha: string;
   animais: string;
@@ -336,7 +348,12 @@ export interface EpisodioUHD {
   sexo: 'M' | 'F';
   diagnostico: string;
   diaInternamento: number;
-  previsaoAltaDias: number;
+  /** `null`: ninguém definiu ainda a data (por confirmar). */
+  previsaoAltaDias: number | null;
+  /** Alguém reviu a data. Sem isto é uma suposição antiga da aplicação e mostra-se «por confirmar». */
+  previsaoAltaConfirmada?: boolean;
+  /** Um médico pôs o alvo de oxigénio deste doente em 88 a 92% (escala 2 do NEWS2). */
+  escalaSpo2?: 2;
   altaHoje: boolean;
   estado: EstadoEpisodio;
   riscoPrioridade: 1 | 2 | 3 | 4; // 1 = mais urgente
@@ -357,6 +374,8 @@ export interface EpisodioUHD {
   duracaoVisitaMin: number;
   equipaId: string;
   ordemNaRota: number;
+  /** Número da visita de hoje (2, 3… quando se marca outra depois de uma já feita). */
+  numeroVisitaHoje?: number;
   visitaConcluidaHoje: boolean;
   visitaNaoProgramadaPendente?: boolean;
   ultimoNivelPrevencao?: NivelPrevencaoHFF;
@@ -366,11 +385,25 @@ export interface EpisodioUHD {
   tempoPrevistoMin: number;
   atrasoAcumuladoMin: number;
   loneWorkerOverdue?: boolean;
+  /** Instante ISO em que se confirmou, por contacto, que a equipa em casa do doente está bem. */
+  equipaSeguraEm?: string;
   reavaliacaoAte?: string;
   alertaSuDetalhe?: string;
   /** Registo do fim do internamento; ausente nas altas anteriores a este registo. */
   alta?: RegistoAlta;
   notasEvolucao: NotaEvolucao[];
+  /** Ausente = por confirmar. */
+  alergias?: AlergiasDoente;
+  /** Ausente = por definir. */
+  planoCuidados?: PlanoCuidados;
+  /** Plano se piorar. Ausente = por definir, o que não é o mesmo que «sem limites». */
+  planoEscalada?: PlanoEscalada;
+  /** Última decisão da reunião de hoje. Ausente = sem decisão: o doente fica na rota. */
+  decisaoHoje?: DecisaoReuniao;
+  /** Última ida à urgência deste internamento; sem `voltouEm`, o doente ainda está no hospital. */
+  idaSu?: IdaSU;
+  /** Último rastreio. Ausente = por avaliar. */
+  rastreioNutricional?: RastreioNutricional;
   candidatoOrigemId?: string;
   dataTransferenciaPrevista?: string;
   tipoTransporteAdmissao?: TipoTransporteUHD;

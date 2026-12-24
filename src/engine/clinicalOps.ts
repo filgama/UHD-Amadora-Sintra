@@ -97,6 +97,11 @@ export function gerarMalaEquipa(
   );
 }
 
+/** PAD (mmHg): limites por confirmar por um clínico (docs/fase-0/perguntas-por-confirmar.md, ponto 10). */
+const PAD_CRITICA_BAIXA = 50;
+const PAD_ELEVADA = 100;
+const PAD_CRITICA_ALTA = 110;
+
 // Erasmus 2026 protocol: 60-min reassessment rule for mild deviations to reduce alert fatigue
 export function classificarSinaisVitais(sv: SinaisVitais): {
   nivel: 'normal' | 'desvio_ligeiro' | 'critico';
@@ -107,10 +112,13 @@ export function classificarSinaisVitais(sv: SinaisVitais): {
   const ligeiros: string[] = [];
 
   if (sv.pas < 90 || sv.pas > 180) criticos.push(`PAS ${sv.pas} mmHg`);
-  else if (sv.pas < 100 || sv.pas > 155) ligeiros.push(`PAS ${sv.pas} mmHg`);
+  else if (sv.pas < 100 || sv.pas > 150) ligeiros.push(`PAS ${sv.pas} mmHg`);
+
+  if (sv.pad < PAD_CRITICA_BAIXA || sv.pad >= PAD_CRITICA_ALTA) criticos.push(`PAD ${sv.pad} mmHg`);
+  else if (sv.pad >= PAD_ELEVADA) ligeiros.push(`PAD ${sv.pad} mmHg`);
 
   if (sv.fc < 50 || sv.fc > 125) criticos.push(`FC ${sv.fc} bpm`);
-  else if (sv.fc < 55 || sv.fc > 105) ligeiros.push(`FC ${sv.fc} bpm`);
+  else if (sv.fc < 60 || sv.fc > 120) ligeiros.push(`FC ${sv.fc} bpm`);
 
   if (sv.spo2 < 90) criticos.push(`SpO2 ${sv.spo2}%`);
   else if (sv.spo2 < 94) ligeiros.push(`SpO2 ${sv.spo2}%`);

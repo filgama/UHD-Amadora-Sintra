@@ -44,15 +44,15 @@ export interface RascunhoVisita {
   abaMonitorizacao: 'formulario' | 'historico';
 }
 
+/** Os sinais começam vazios: a última leitura mostra-se à parte, para não ser gravada como se fosse nova. */
 export function rascunhoVisita(ep: EpisodioUHD | null): RascunhoVisita {
-  const sv = ep?.sinaisVitaisAtuais;
   return {
     episodioId: ep?.id ?? '',
-    pas: String(sv?.pas ?? ''),
-    pad: String(sv?.pad ?? ''),
-    fc: String(sv?.fc ?? ''),
-    spo2: String(sv?.spo2 ?? ''),
-    temp: String(sv?.temp ?? ''),
+    pas: '',
+    pad: '',
+    fc: '',
+    spo2: '',
+    temp: '',
     notaEvolucao: '',
     decisaoEquipAlta: '',
     feedback: null,

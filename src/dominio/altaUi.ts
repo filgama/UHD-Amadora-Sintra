@@ -49,15 +49,15 @@ export type CampoSinal = 'pas' | 'pad' | 'fc' | 'spo2' | 'temp' | 'lactato' | 'p
 /** Valores dentro do normal, para isolar um campo na classificação do protocolo. */
 const SINAIS_NORMAIS = { pas: 120, pad: 75, fc: 75, spo2: 98, temp: 36.5, registadoEm: '' };
 const LACTATO_MAXIMO = POLITICA_DGS_BASE.criterios.find((c) => c.id === 'dgs-lactato')!.valorMin as number;
-// Sem limiar no projeto: PAD (mmHg) e PCR (mg/dL, a unidade de `SinaisVitais`).
+/** Entre este valor e o limite crítico, a PAD baixa só é assinalada no histórico; não gera alerta. */
 const PAD_MINIMA = 60;
-const PAD_MAXIMA = 100;
+// Sem limiar no projeto: PCR (mg/dL, a unidade de `SinaisVitais`).
 const PCR_MAXIMA = 0.5;
 
 export function foraDoNormal(campo: CampoSinal, valor: number): boolean {
   switch (campo) {
     case 'pad':
-      return valor < PAD_MINIMA || valor > PAD_MAXIMA;
+      return valor < PAD_MINIMA || classificarSinaisVitais({ ...SINAIS_NORMAIS, pad: valor }).nivel !== 'normal';
     case 'lactato':
       return valor > LACTATO_MAXIMO;
     case 'pcr':

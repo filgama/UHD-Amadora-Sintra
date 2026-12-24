@@ -326,6 +326,8 @@ export interface EpisodioUHD {
   moradaInternamento: MoradaClinica;
   fichaSobrevivencia: FichaSobrevivencia;
   sinaisVitaisAtuais: SinaisVitais;
+  /** Leituras mais antigas do que a atual, a gravar só no histórico. Não voltam do servidor. */
+  leiturasTardias?: SinaisVitais[];
   procedimentos: TipoProcedimento[];
   prescricao: PrescricaoAtiva;
   competenciaNecessaria: CompetenciaClinica;

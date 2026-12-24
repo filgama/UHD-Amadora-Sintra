@@ -67,6 +67,54 @@ test('registarSinaisVitais: medidoEm é o instante da medição (não o do envio
   assert.equal(ep(r.estado, 'ep-3').sinaisVitaisAtuais.medidoEm, '2026-12-11T00:00:00.000Z');
 });
 
+const SINAIS_BONS = { pas: 125, pad: 75, fc: 80, spo2: 97, temp: 36.8, registadoEm: 'x' };
+const gravarSinais = (s: EstadoDominio, vitais: object, registadoEm: string) =>
+  registarSinaisVitais.executar(s, parse(registarSinaisVitais, { ...base, registadoEm, episodioId: 'ep-3', vitais: { ...SINAIS_BONS, ...vitais } }), ctx).estado;
+
+test('registarSinaisVitais: uma leitura mais antiga que chega tarde não apaga o alerta mais recente', () => {
+  const critico = gravarSinais(construirEstadoSeed(), { spo2: 86 }, '2026-12-11T08:30:00Z');
+  const depois = gravarSinais(critico, {}, '2026-12-11T07:30:00Z');
+  const e = ep(depois, 'ep-3');
+  assert.equal(e.estado, 'alerta_clinico');
+  assert.equal(e.sinaisVitaisAtuais.spo2, 86);
+  assert.deepEqual(e.leiturasTardias?.map((x) => x.medidoEm), ['2026-12-11T07:30:00.000Z']);
+  assert.equal(depois.eventosLog.length, critico.eventosLog.length + 1);
+  // Uma leitura posterior normal continua a fechar o alerta.
+  assert.equal(ep(gravarSinais(critico, {}, '2026-12-11T08:45:00Z'), 'ep-3').estado, 'ativo');
+});
+
+test('registarSinaisVitais: não apaga o aviso de que o doente vai a caminho do hospital', () => {
+  const s = construirEstadoSeed();
+  s.episodios = s.episodios.map((e) => (e.id === 'ep-3' ? { ...e, estado: 'alerta_su' as const } : e));
+  for (const vitais of [{}, { spo2: 92 }, { spo2: 80 }]) {
+    const e = ep(gravarSinais(s, vitais, REG), 'ep-3');
+    assert.equal(e.estado, 'alerta_su');
+    assert.equal(e.reavaliacaoAte, undefined);
+    assert.equal(e.sinaisVitaisAtuais.medidoEm, '2026-12-11T08:30:00.000Z');
+  }
+});
+
+test('registarSinaisVitais: um valor fora dos limites habituais só grava confirmado, e dá sempre alerta', () => {
+  const s = construirEstadoSeed();
+  const entrada = (v: object, valoresConfirmados?: boolean) =>
+    registarSinaisVitais.entrada.safeParse({ ...base, episodioId: 'ep-3', vitais: { ...SINAIS_BONS, ...v }, valoresConfirmados });
+  const gravar = (v: object, confirmado?: boolean) => registarSinaisVitais.executar(s, entrada(v, confirmado).data!, ctx).estado;
+
+  for (const v of [{ pas: 230 }, { pad: 25 }, { fc: 210 }, { fc: 25 }, { temp: 42.5 }, { temp: 29 }]) {
+    assert.throws(() => gravar(v), (e) => e instanceof ErroComando && /Confirme a medição/.test(e.message), JSON.stringify(v));
+    const r = gravar(v, true);
+    assert.equal(ep(r, 'ep-3').estado, 'alerta_clinico', JSON.stringify(v));
+    assert.match(r.eventosLog[0].resumo, /confirmado por quem mediu/);
+  }
+  for (const v of [{ pas: 220 }, { pad: 30 }, { fc: 200 }, { spo2: 48 }, { temp: 42 }]) {
+    assert.doesNotMatch(gravar(v).eventosLog[0].resumo, /confirmado/);
+  }
+  // Impossíveis de medir: nem confirmados.
+  for (const v of [{ spo2: 0 }, { spo2: 101 }, { fc: 19 }, { fc: 301 }, { fc: 80.5 }, { temp: 24 }, { pas: 1200 }, { pad: 9 }]) {
+    assert.ok(!entrada(v, true).success, JSON.stringify(v));
+  }
+});
+
 test('comandos de terreno recusam um episódio com alta concluída', () => {
   const s = construirEstadoSeed();
   s.episodios = s.episodios.map((e) => (e.id === 'ep-3' ? { ...e, estado: 'alta_concluida' as const } : e));

@@ -175,6 +175,30 @@ test('Erasmus 60-minute vital sign rule distinguishes normal, mild deviation, an
   assert.equal(critico.nivel, 'critico');
 });
 
+test('classificarSinaisVitais: a PAD sozinha também gera alerta', () => {
+  const nivel = (pad: number) =>
+    classificarSinaisVitais({ pas: 150, pad, fc: 80, spo2: 97, temp: 36.8, registadoEm: '09:00' }).nivel;
+  assert.deepEqual([49, 110, 130].map(nivel), ['critico', 'critico', 'critico']);
+  assert.deepEqual([100, 109].map(nivel), ['desvio_ligeiro', 'desvio_ligeiro']);
+  assert.deepEqual([50, 75, 99].map(nivel), ['normal', 'normal', 'normal']);
+});
+
+test('classificarSinaisVitais: 120/60 é normal e uma PAS acima de 150 pede reavaliação', () => {
+  const nivel = (pas: number, pad = 60) =>
+    classificarSinaisVitais({ pas, pad, fc: 80, spo2: 97, temp: 36.5, registadoEm: '09:00' }).nivel;
+  assert.deepEqual([120, 150].map((v) => nivel(v)), ['normal', 'normal']);
+  assert.deepEqual([151, 180].map((v) => nivel(v)), ['desvio_ligeiro', 'desvio_ligeiro']);
+  assert.deepEqual([nivel(181), nivel(120, 49)], ['critico', 'critico']);
+});
+
+test('classificarSinaisVitais: a FC é normal entre 60 e 120', () => {
+  const nivel = (fc: number) =>
+    classificarSinaisVitais({ pas: 125, pad: 75, fc, spo2: 97, temp: 36.5, registadoEm: '09:00' }).nivel;
+  assert.deepEqual([60, 120].map(nivel), ['normal', 'normal']);
+  assert.deepEqual([50, 59, 121, 125].map(nivel), Array(4).fill('desvio_ligeiro'));
+  assert.deepEqual([49, 126].map(nivel), ['critico', 'critico']);
+});
+
 test('Smart Bag aggregates consumables per team and Reverse Logistics advances states accurately', () => {
   const malaA = gerarMalaEquipa('eq-a', SEED_EPISODIOS_UHD);
   assert.ok(malaA.length >= 5);

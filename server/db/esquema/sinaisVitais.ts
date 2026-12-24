@@ -1,15 +1,19 @@
 import { bigint, check, doublePrecision, index, integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
+import { LIMITES_VITAIS, type CampoVital } from '../../../shared/limitesVitais';
 import { chavePrimaria } from './comum';
 import { candidatosSu } from './candidatos';
 import { doentes } from './doentes';
 import { episodiosUhd } from './episodios';
 
+const entre = (campo: CampoVital) =>
+  sql.raw(`${LIMITES_VITAIS[campo].minAbs} and ${LIMITES_VITAIS[campo].maxAbs}`);
+
 /**
  * Histórico (só acrescenta). `registado_em_rotulo` é o texto do domínio (ex. "08:12", "Hoje 09:30");
  * `registado_em` é o instante de gravação e `medido_em` o da medição, quando é conhecido (o histórico
- * mostra `coalesce(medido_em, registado_em)`). Os sinais atuais são a última linha gravada (por
- * `registado_em`, `ordem_insercao`) do candidato ou do episódio.
+ * mostra `coalesce(medido_em, registado_em)`). Os sinais atuais de um candidato são a última linha gravada;
+ * os de um episódio são os medidos há menos tempo, porque uma leitura feita sem rede pode chegar tarde.
  */
 export const sinaisVitais = pgTable(
   'sinais_vitais',
@@ -33,11 +37,11 @@ export const sinaisVitais = pgTable(
     medidoEm: timestamp('medido_em', { withTimezone: true }),
   },
   (t) => [
-    check('sinais_vitais_pas', sql`${t.pas} between 40 and 300`),
-    check('sinais_vitais_pad', sql`${t.pad} between 20 and 200`),
-    check('sinais_vitais_fc', sql`${t.fc} between 20 and 250`),
-    check('sinais_vitais_spo2', sql`${t.spo2} between 50 and 100`),
-    check('sinais_vitais_temp', sql`${t.temp} between 30 and 45`),
+    check('sinais_vitais_pas', sql`${t.pas} between ${entre('pas')}`),
+    check('sinais_vitais_pad', sql`${t.pad} between ${entre('pad')}`),
+    check('sinais_vitais_fc', sql`${t.fc} between ${entre('fc')}`),
+    check('sinais_vitais_spo2', sql`${t.spo2} between ${entre('spo2')}`),
+    check('sinais_vitais_temp', sql`${t.temp} between ${entre('temp')}`),
     index('sinais_vitais_doente').on(t.doenteId, t.registadoEm),
     index('sinais_vitais_candidato').on(t.candidatoId, t.registadoEm),
     index('sinais_vitais_episodio').on(t.episodioId, t.registadoEm),

@@ -17,6 +17,7 @@ import type {
   ResultadoDecisaoDGS,
   TipoAvaliacaoUHD,
   TipoTransporteUHD,
+  SinaisVitais,
 } from '../types/uhd';
 import {
   comporTextoMorada,
@@ -35,12 +36,15 @@ import {
   podeAutorizarExcecaoAdmissao,
   validarRascunhoAvaliacaoUHD,
 } from '../engine/uhdAssessment';
+import { rotuloMedicao } from '../dominio/vitaisUi';
 import { LABELS_PROCEDIMENTO } from '../engine/clinicalOps';
 import { EdsBadge, EdsButton, EdsSystemNotification } from './eds/EdsPrimitives';
 
 interface AvaliacaoUHDFormProps {
   candidato: CandidatoSU;
   decisaoDGS: ResultadoDecisaoDGS;
+  /** Últimos sinais medidos no episódio; ausente se o doente ainda não está internado na UHD. */
+  sinaisEpisodio?: SinaisVitais;
   perfilAtivo: PerfilUtilizador;
   avaliacaoAnterior?: RegistoAvaliacaoUHD;
   criteriosPersonalizados: CriterioElegibilidade[];
@@ -63,6 +67,9 @@ interface SyncCandidatoPendente {
   validacao: Partial<CandidatoSU['validacao']>;
   moradaTexto?: string;
 }
+
+const resumoSinais = (sv: SinaisVitais) =>
+  `PA ${sv.pas}/${sv.pad} · FC ${sv.fc} · SpO2 ${sv.spo2}% (${rotuloMedicao(sv)}).`;
 
 interface SimNaoRowProps {
   id: string;
@@ -178,6 +185,7 @@ function SimNaoRow({
 export function AvaliacaoUHDForm({
   candidato,
   decisaoDGS,
+  sinaisEpisodio,
   perfilAtivo,
   avaliacaoAnterior,
   criteriosPersonalizados,
@@ -961,8 +969,12 @@ export function AvaliacaoUHDForm({
                 )
                   ? 'Sinalizado com critérios de instabilidade ou exclusão clínica.'
                   : decisaoDGS.pendingRules.some((r) => r.categoria === 'estabilidade' && r.semDados)
-                    ? 'Faltam sinais vitais ou análises do SU. Confirme-os antes de responder.'
-                    : `Sinais vitais do SU: PA ${candidato.sinaisVitais.pas}/${candidato.sinaisVitais.pad} · SpO2 ${candidato.sinaisVitais.spo2}%.`
+                    ? sinaisEpisodio
+                      ? `Últimos sinais em casa: ${resumoSinais(sinaisEpisodio)} Há análises por repetir: confirme-as antes de responder.`
+                      : 'Faltam sinais vitais ou análises do SU. Confirme-os antes de responder.'
+                    : sinaisEpisodio
+                      ? `Últimos sinais em casa: ${resumoSinais(sinaisEpisodio)}`
+                      : `Sinais vitais do SU: ${resumoSinais(candidato.sinaisVitais)}`
               }
               obrigatorio={criteriosAdmissaoObrigatorios}
               valor={rascunho.estabilidadeClinica}
@@ -1038,6 +1050,16 @@ export function AvaliacaoUHDForm({
             <p role="alert" className="text-xs font-semibold text-[var(--eds-input-error-text)]">
               {erros.admissaoUHD}
             </p>
+          )}
+
+          {sinaisEpisodio && rascunho.admissaoUHD === 'nao' && (
+            <EdsSystemNotification severity="warning">
+              <span className="text-xs">
+                Este doente já está internado na UHD, por isso não pode ficar como «Não Admitido». Se o internamento
+                deve terminar, registe a alta em Internados UHD. Se deve continuar apesar dos critérios, um médico
+                escolhe «Sim» e justifica.
+              </span>
+            </EdsSystemNotification>
           )}
 
           {/* Branch A: Admissão = Sim -> Data de Transferência & Tipo de Transporte */}

@@ -1,15 +1,7 @@
+import { CAMPOS_VITAIS, LIMITES_VITAIS, type CampoVital } from '../../shared/limitesVitais';
 import type { SinaisVitais } from '../types/uhd';
 
-export type CamposVitais = Record<'pas' | 'pad' | 'fc' | 'spo2' | 'temp', string | number>;
-
-/** Limites aceites pelo servidor (comando `registarSinaisVitais`), sem o zero. */
-const CAMPOS = [
-  { campo: 'pas', nome: 'PAS', min: 1, max: 300 },
-  { campo: 'pad', nome: 'PAD', min: 1, max: 300 },
-  { campo: 'fc', nome: 'FC', min: 1, max: 300 },
-  { campo: 'spo2', nome: 'SpO2', min: 1, max: 100 },
-  { campo: 'temp', nome: 'Temp', min: 25, max: 45 },
-] as const;
+export type CamposVitais = Record<CampoVital, string | number>;
 
 export type LeituraVitais =
   | { valores: Omit<SinaisVitais, 'registadoEm'>; erro: null }
@@ -18,14 +10,33 @@ export type LeituraVitais =
 /** Lê os campos do formulário. Um campo vazio ou impossível nunca é substituído por um valor suposto. */
 export function lerVitais(campos: CamposVitais): LeituraVitais {
   const valores = { pas: 0, pad: 0, fc: 0, spo2: 0, temp: 0 };
+  const vazios: string[] = [];
   const errados: string[] = [];
-  for (const { campo, nome, min, max } of CAMPOS) {
+  for (const campo of CAMPOS_VITAIS) {
+    const { nome, minAbs: min, maxAbs: max, inteiro } = LIMITES_VITAIS[campo];
     const texto = String(campos[campo]).trim();
     const valor = Number(texto);
-    if (texto === '' || !Number.isFinite(valor) || valor < min || valor > max) errados.push(nome);
-    else valores[campo] = valor;
+    if (texto === '') vazios.push(nome);
+    else if (!Number.isFinite(valor) || valor < min || valor > max || (inteiro && !Number.isInteger(valor))) {
+      errados.push(`${nome} (${min} a ${max}${inteiro ? ', sem casas decimais' : ''})`);
+    } else valores[campo] = valor;
   }
-  return errados.length > 0
-    ? { valores: null, erro: `Preencha com um valor válido: ${errados.join(', ')}.` }
-    : { valores, erro: null };
+  if (vazios.length + errados.length === 0) return { valores, erro: null };
+  const partes = [
+    ...(vazios.length > 0 ? [`Falta medir: ${vazios.join(', ')}.`] : []),
+    ...(errados.length > 0 ? [`Valor não aceite: ${errados.join(', ')}.`] : []),
+  ];
+  return { valores: null, erro: partes.join(' ') };
+}
+
+/** Quando foi feita a medição: dia e hora de Lisboa, ou o texto original se a leitura não tem hora própria. */
+export function rotuloMedicao(sv: Pick<SinaisVitais, 'registadoEm' | 'medidoEm'>): string {
+  if (!sv.medidoEm) return sv.registadoEm;
+  return new Date(sv.medidoEm).toLocaleString('pt-PT', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Europe/Lisbon',
+  });
 }

@@ -195,15 +195,27 @@ Combinado com o responsável do projeto em 24/12/2026.
 - As chamadas do doente ou da família, no registo dos pedidos de visita não programada, que já existe. Uma chamada pode acabar sem visita.
 - O resultado de cada avaliação, com o motivo quando não foi admitido e a justificação quando houve exceção médica.
 - Os internamentos anteriores em casa, a um toque na ficha.
-- **Imprimir o percurso** (decidido em 24/12/2026, sem esperar pela proteção de dados). Um botão na ficha dá uma folha com:
-  - quem é o doente e de onde veio;
-  - a faixa do percurso, com dias e horas;
-  - as três avaliações e a decisão da equipa;
-  - chegada a casa, visitas, chamadas e idas ao hospital, por ordem;
-  - alta, destino e aviso ao centro de saúde.
-- A folha só tem o que está na ficha. O que falta sai como «por confirmar».
-- Em cada página: nome e processo do doente, quem imprimiu, quando, e «não substitui o processo clínico». Fica registado quem imprimiu.
-- Só imprime quem pode ver a ficha.
+
+#### Imprimir o percurso
+
+Decidido em 24/12/2026, sem esperar pela proteção de dados. O responsável do projeto considera-a **muito importante** e quer a organização da folha dos Formulários Clínicos. Há um [exemplo em PDF](2026-12-24-percurso-exemplo.pdf), com dados fictícios.
+
+Um botão «Imprimir / PDF» na ficha abre a impressão do browser, que também guarda como PDF. Serve durante o internamento e depois da alta.
+
+| O que vem dos Formulários | O que muda para o percurso |
+|---|---|
+| Cabeçalho com o símbolo da ULS, título e código QR que abre o registo (pede sempre a entrada na aplicação) | O QR abre a ficha do doente e não leva dados do doente |
+| Caixa com a identificação do doente | Junta data de nascimento, de onde veio, dia de internamento e alergias |
+| Secções numeradas, com pergunta à esquerda e resposta à direita | As visitas, chamadas e idas ao hospital vão numa tabela, por ordem de data |
+| Obrigatório por preencher aparece com um traço | Diz «por confirmar», «por definir», «por medir» ou «por fazer» |
+| Rodapé com quem imprimiu, quando, e «Página 1 de 2» | Em todas as páginas, com o nome e o processo do doente em cima, para uma folha solta não se perder |
+
+- **Ordem da folha:** identificação e alergias, faixa do percurso, de onde veio, avaliações e decisão, ida para casa, durante o internamento, plano se piorar, preparar a alta, alta.
+- Só tem o que está na ficha e diz «não substitui o processo clínico».
+- Só imprime quem pode ver a ficha. O servidor regista quem pediu e quando, antes de abrir a impressão. Se não conseguir registar, não imprime e diz porquê.
+- Sem rede não se imprime, para não sair uma folha desatualizada.
+- O PDF guardado fica no computador de quem o guardou, fora do controlo da aplicação. O ecrã lembra-o antes de imprimir.
+- **Pronto quando:** a folha de um internamento comprido sai sem cortar linhas nem textos, a preto e branco, e o que falta está à vista.
 
 ### H. Fechar o ciclo
 Como é hoje, segundo o responsável do projeto (24/12/2026): a alta da UHD é como uma alta de internamento. A nota de alta faz-se no SClínico e fica no Registo de Saúde Eletrónico, que os centros de saúde podem consultar. Ninguém avisa o centro de saúde.

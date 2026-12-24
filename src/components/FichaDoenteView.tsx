@@ -14,6 +14,7 @@ import type {
   RegistoMonitorizacaoVisita,
   ResultadoEnvio,
 } from '../types/uhd';
+import { News2 } from './News2';
 import { HistoricoAvaliacoesList } from './HistoricoAvaliacoesList';
 import { HistoricoMonitorizacaoList } from './HistoricoMonitorizacaoList';
 import { HistoricoSinaisVitais } from './HistoricoSinaisVitais';
@@ -21,6 +22,7 @@ import { MonitorizacaoVisitaForm } from './MonitorizacaoVisitaForm';
 import { Linha, Seccao, type EnviarFicha } from './ficha/FormFicha';
 import { LinhaDoTempo } from './ficha/LinhaDoTempo';
 import {
+  AlvoOxigenio,
   AvisoAlergias,
   SeccaoAlergias,
   SeccaoEscalada,
@@ -92,12 +94,15 @@ export function SituacaoDoente({ episodio: e }: { episodio: EpisodioUHD }) {
 export function UltimosSinais({ episodio }: { episodio: EpisodioUHD }) {
   const s = episodio.sinaisVitaisAtuais;
   return (
+    <div className="space-y-1">
     <p className="text-sm">
       <strong className="tabular-nums">
         PA {s.pas}/{s.pad} · FC {s.fc} · SpO₂ {s.spo2}% · {s.temp.toFixed(1)} °C
       </strong>{' '}
       <span className="text-xs text-[var(--eds-text-icon-label)]">{rotuloMedicao(s)}</span>
     </p>
+    <News2 sinais={s} idade={episodio.idade} />
+    </div>
   );
 }
 
@@ -220,11 +225,13 @@ export function FichaDoenteView({
                     <HistoricoSinaisVitais
                       episodioId={e.id}
                       versaoSinais={JSON.stringify(e.sinaisVitaisAtuais)}
+                      idade={e.idade}
                       onSessaoExpirada={onSessaoExpirada}
                       sessaoExpirada={sessaoExpirada}
                     />
                   </div>
                 </details>
+                <AlvoOxigenio {...props} />
               </Seccao>
               <SeccaoAlergias {...props} />
               <SeccaoPlano {...props} />

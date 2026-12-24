@@ -21,3 +21,7 @@ export function vitaisAConfirmar(valores: Record<CampoVital, number>): string[] 
     (c) => `${LIMITES_VITAIS[c].nome} ${valores[c]}, habitual de ${LIMITES_VITAIS[c].min} a ${LIMITES_VITAIS[c].max}`,
   );
 }
+
+/** Frequência respiratória que se consegue contar num doente vivo; não são limites de alerta. */
+export const FR_MIN = 1;
+export const FR_MAX = 80;

@@ -59,6 +59,8 @@ export const episodiosUhd = pgTable(
     dataAltaPrevista: date('data_alta_prevista'),
     /** Falso nas datas que a aplicação supunha na admissão e ninguém reviu. */
     previsaoAltaConfirmada: boolean('previsao_alta_confirmada').notNull().default(false),
+    /** Alvo de oxigénio de 88 a 92% (escala 2 do NEWS2), posto por um médico. */
+    alvoOxigenioBaixo: boolean('alvo_oxigenio_baixo').notNull().default(false),
     /**
      * Dia (Lisboa) do fim do internamento: o indicado no registo da alta, ou, sem registo, o dia em que o estado
      * passou a `alta_concluida`. Nulo noutros estados.

@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import type { RegistoSinais } from '../../shared/sinaisVitais';
 import { ErroApi } from '../api/cliente';
 import { obterSinaisVitais } from '../api/sinaisVitais';
+import { calcularNews2 } from '../engine/news2';
 import { foraDoNormal, type CampoSinal } from '../dominio/altaUi';
 import { EdsButton } from './eds/EdsPrimitives';
 
 interface HistoricoSinaisVitaisProps {
   episodioId: string;
+  idade: number;
   /** Muda quando há uma leitura nova no episódio: só então se volta a ler o histórico. */
   versaoSinais: string;
   /** Um 401 segue o fluxo de sessão expirada da aplicação. */
@@ -30,9 +32,15 @@ function Valor({ campo, valor, texto = String(valor) }: { campo: CampoSinal; val
   );
 }
 
+const textoNews2 = (r: RegistoSinais, idade: number) => {
+  const n = calcularNews2(r, idade);
+  return n.estado === 'completo' ? n.total : n.estado === 'incompleto' ? 'incompleto' : '—';
+};
+
 /** Deve ser montado com `key={episodioId}`, para não mostrar leituras de outro doente. */
 export function HistoricoSinaisVitais({
   episodioId,
+  idade,
   versaoSinais,
   onSessaoExpirada,
   sessaoExpirada,
@@ -101,6 +109,8 @@ export function HistoricoSinaisVitais({
               <th>T (°C)</th>
               <th>Lactato (mmol/L)</th>
               <th>PCR (mg/dL)</th>
+              <th>Resp./min</th>
+              <th>NEWS2</th>
             </tr>
           </thead>
           <tbody>
@@ -125,6 +135,8 @@ export function HistoricoSinaisVitais({
                 <td>
                   <Valor campo="pcr" valor={r.pcr} />
                 </td>
+                <td>{r.fr ?? '—'}</td>
+                <td>{textoNews2(r, idade)}</td>
               </tr>
             ))}
           </tbody>

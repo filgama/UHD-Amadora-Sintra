@@ -186,3 +186,32 @@ test('transporte: avança um passo de cada vez e dois cliques não avançam dois
   assert.throws(() => passo(x, 'cancelado', 'pedido'), /não pode passar/);
   assert.equal(x.transportes[0].passos.length, 3);
 });
+
+test('NEWS2: os campos novos são opcionais e a escala vem do episódio, nunca do cliente', () => {
+  const { s, id } = seed();
+  const base = { registadoEm: '2026-12-11T09:00:00Z', estadoRede: '4g_rua', modoAviao: false, episodioId: id };
+  const vitais = { pas: 120, pad: 70, fc: 80, spo2: 90, temp: 36.5, registadoEm: 'x' };
+  // Registo feito sem rede com a versão anterior da aplicação.
+  const antigo = ep(correr(s, 'registarSinaisVitais', { ...base, vitais: { ...vitais, escalaSpo2: 2 } }), id).sinaisVitaisAtuais;
+  assert.deepEqual([antigo.fr, antigo.escalaSpo2], [undefined, undefined]);
+  assert.throws(() => correr(s, 'registarSinaisVitais', { ...base, vitais: { ...vitais, fr: 0 } }));
+  const enf = ctxTeste('enfermeiro_uhd');
+  assert.equal(COMANDOS.definirAlvoOxigenio.permitido(enf.perfil, enf), false);
+  const alvo = correr(s, 'definirAlvoOxigenio', { episodioId: id, baixo: true, motivo: 'DPOC com hipercapnia' }, 'medico_uhd');
+  assert.match(ep(alvo, id).notasEvolucao[0].texto, /88 a 92%.*DPOC/);
+  assert.throws(() => correr(alvo, 'definirAlvoOxigenio', { episodioId: id, baixo: true, motivo: 'x' }, 'medico_uhd'), /já estava/);
+  const novo = ep(correr(alvo, 'registarSinaisVitais', { ...base, vitais: { ...vitais, fr: 16, oxigenio: true, consciencia: 'alerta' } }), id);
+  assert.deepEqual([novo.sinaisVitaisAtuais.fr, novo.sinaisVitaisAtuais.oxigenio, novo.sinaisVitaisAtuais.escalaSpo2], [16, true, 2]);
+});
+
+test('NEWS2 alto não cria alerta nem muda a prioridade: só se mostra', () => {
+  const { s, id } = seed();
+  const r = ep(
+    correr(s, 'registarSinaisVitais', {
+      registadoEm: '2026-12-11T09:00:00Z', estadoRede: '4g_rua', modoAviao: false, episodioId: id,
+      vitais: { pas: 120, pad: 70, fc: 80, spo2: 97, temp: 36.5, registadoEm: 'x', fr: 30, oxigenio: true, consciencia: 'confusao' },
+    }),
+    id,
+  );
+  assert.deepEqual([r.estado, r.riscoPrioridade], ['ativo', 3]);
+});

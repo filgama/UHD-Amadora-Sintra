@@ -27,6 +27,7 @@ function linhaEpisodio(e: EpisodioUHD) {
   return {
     candidatoOrigemId: e.candidatoOrigemId ?? null,
     previsaoAltaConfirmada: e.previsaoAltaConfirmada ?? false,
+    alvoOxigenioBaixo: e.escalaSpo2 === 2,
     equipaId: e.equipaId,
     diagnostico: e.diagnostico,
     estado: e.estado,
@@ -184,6 +185,7 @@ export async function carregarEpisodios(tx: Tx, agora: Date): Promise<EpisodioUH
       diaInternamento: diasEntre(e.dataAdmissao, hoje) + 1,
       previsaoAltaDias,
       ...(e.previsaoAltaConfirmada && { previsaoAltaConfirmada: true }),
+      ...(e.alvoOxigenioBaixo && { escalaSpo2: 2 as const }),
       altaHoje: previsaoAltaDias === 0,
       estado: e.estado,
       riscoPrioridade: e.riscoPrioridade as EpisodioUHD['riscoPrioridade'],

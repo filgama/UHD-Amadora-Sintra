@@ -3,7 +3,7 @@
  * utilizador escolhe outro, para o que escreveu não passar de um doente para outro.
  */
 import { naRota } from '../engine/rota';
-import type { EpisodioUHD } from '../types/uhd';
+import type { Consciencia, EpisodioUHD } from '../types/uhd';
 
 /** Paragens da rota de uma equipa, por ordem. */
 export function visitasDaEquipa(episodios: EpisodioUHD[], equipaId: string): EpisodioUHD[] {
@@ -39,11 +39,16 @@ export interface RascunhoVisita {
   fc: string;
   spo2: string;
   temp: string;
+  fr: string;
+  oxigenio: '' | 'sim' | 'nao';
+  consciencia: '' | Consciencia;
   notaEvolucao: string;
   decisaoEquipAlta: '' | 'recolhido_viatura' | 'recolha_posterior';
   feedback: string | null;
   abaMonitorizacao: 'formulario' | 'historico';
 }
+
+export const SEM_NEWS2 = { fr: '', oxigenio: '', consciencia: '' } as const;
 
 /** Os sinais começam vazios: a última leitura mostra-se à parte, para não ser gravada como se fosse nova. */
 export function rascunhoVisita(ep: EpisodioUHD | null): RascunhoVisita {
@@ -54,6 +59,7 @@ export function rascunhoVisita(ep: EpisodioUHD | null): RascunhoVisita {
     fc: '',
     spo2: '',
     temp: '',
+    ...SEM_NEWS2,
     notaEvolucao: '',
     decisaoEquipAlta: '',
     feedback: null,

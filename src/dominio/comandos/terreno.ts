@@ -6,7 +6,7 @@ import {
   type EstadoDominio,
 } from '../../../shared/estado';
 import { esquemaDadosMonitorizacao } from '../../../shared/esquemaFormularios';
-import { LIMITES_VITAIS, vitaisAConfirmar, type CampoVital } from '../../../shared/limitesVitais';
+import { FR_MAX, FR_MIN, LIMITES_VITAIS, vitaisAConfirmar, type CampoVital } from '../../../shared/limitesVitais';
 import { classificarSinaisVitais, sincronizarEventosOffline } from '../../engine/clinicalOps';
 import { comPrioridade, comSituacaoClinica } from '../../engine/situacaoClinica';
 import { avaliarEscalonamentoP2P4, MAX_OBSERVACOES_MONITORIZACAO, validarDadosMonitorizacao } from '../../engine/visitMonitoring';
@@ -223,6 +223,9 @@ const vitaisSchema = z.object({
   temp: vital('temp'),
   lactato: z.number().min(0).max(30).optional(),
   pcr: z.number().min(0).max(1000).optional(),
+  fr: z.number().int().min(FR_MIN).max(FR_MAX).optional(),
+  oxigenio: z.boolean().optional(),
+  consciencia: z.enum(['alerta', 'confusao', 'voz', 'dor', 'sem_resposta']).optional(),
   registadoEm: z.string().max(50),
 });
 export interface EntradaSinaisVitais extends BaseTerreno {
@@ -240,7 +243,11 @@ export const registarSinaisVitais: DefinicaoComando<EntradaSinaisVitais> = {
     const d = instante(entrada, ctx);
     const ep = episodioDe(estado, entrada.episodioId);
     // A hora da medição é a do clique, mesmo que o registo só chegue mais tarde (fila offline).
-    const vitais = { ...entrada.vitais, medidoEm: d.toISOString() };
+    const vitais: SinaisVitais = {
+      ...entrada.vitais,
+      ...(ep.escalaSpo2 && { escalaSpo2: ep.escalaSpo2 }),
+      medidoEm: d.toISOString(),
+    };
     const aConfirmar = vitaisAConfirmar(vitais);
     if (aConfirmar.length > 0 && !entrada.valoresConfirmados) {
       throw new ErroComando('invalido', `Confirme a medição antes de gravar: ${aConfirmar.join('; ')}.`);

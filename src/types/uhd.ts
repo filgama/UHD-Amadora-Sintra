@@ -54,6 +54,8 @@ export interface MoradaClinica {
   pinConfirmadoManualmente: boolean;
 }
 
+export type Consciencia = 'alerta' | 'confusao' | 'voz' | 'dor' | 'sem_resposta';
+
 export interface SinaisVitais {
   pas: number; // Pressão arterial sistólica (mmHg)
   pad: number; // Pressão arterial diastólica (mmHg)
@@ -62,6 +64,13 @@ export interface SinaisVitais {
   temp: number; // Temperatura (°C)
   lactato?: number; // mmol/L
   pcr?: number; // mg/dL
+  /** Frequência respiratória (ciclos/min). Os três seguintes só servem o NEWS2: ausentes = não registados. */
+  fr?: number;
+  /** A receber oxigénio no momento da medição. */
+  oxigenio?: boolean;
+  consciencia?: Consciencia;
+  /** Escala de SpO₂ do NEWS2 em vigor na medição: 2 = alvo de 88 a 92%. Posta pelo comando, nunca pelo cliente. */
+  escalaSpo2?: 2;
   registadoEm: string;
   /** Instante ISO da medição; só existe nas leituras registadas na app com hora própria. */
   medidoEm?: string;
@@ -343,6 +352,8 @@ export interface EpisodioUHD {
   previsaoAltaDias: number | null;
   /** Alguém reviu a data. Sem isto é uma suposição antiga da aplicação e mostra-se «por confirmar». */
   previsaoAltaConfirmada?: boolean;
+  /** Um médico pôs o alvo de oxigénio deste doente em 88 a 92% (escala 2 do NEWS2). */
+  escalaSpo2?: 2;
   altaHoje: boolean;
   estado: EstadoEpisodio;
   riscoPrioridade: 1 | 2 | 3 | 4; // 1 = mais urgente

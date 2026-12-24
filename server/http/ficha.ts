@@ -1,3 +1,4 @@
+import { LABELS_CONSCIENCIA } from '../../src/engine/news2';
 import { and, asc, eq, or } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -123,6 +124,9 @@ async function linhaDoTempo(tx: Tx, ep: typeof episodiosUhd.$inferSelect): Promi
         `${s.temp.toFixed(1)} °C`,
         s.lactato !== null && `lactato ${s.lactato}`,
         s.pcr !== null && `PCR ${s.pcr}`,
+        s.fr !== null && `FR ${s.fr}`,
+        s.oxigenio !== null && (s.oxigenio ? 'com oxigénio' : 'sem oxigénio'),
+        s.consciencia !== null && `consciência: ${LABELS_CONSCIENCIA[s.consciencia].toLowerCase()}`,
       ),
     });
   }

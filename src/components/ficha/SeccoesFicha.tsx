@@ -118,6 +118,37 @@ export function SeccaoAlergias(p: PropsSeccao) {
   );
 }
 
+// ------------------------------------------------------------------ alvo de oxigénio (NEWS2)
+
+export function AlvoOxigenio(p: PropsSeccao) {
+  const [editar, setEditar] = useState(false);
+  const baixo = p.episodio.escalaSpo2 === 2;
+  if (editar) {
+    return (
+      <FormFicha<{ motivo: string }>
+        rascunhoId={rascunhoDe(p, 'alvo-oxigenio')}
+        titulo="Alvo de oxigénio"
+        inicial={{ motivo: '' }}
+        textoGravar={baixo ? 'Voltar ao alvo habitual' : 'Usar o alvo de 88 a 92%'}
+        onGravar={(v) => p.enviar('definirAlvoOxigenio', { episodioId: p.episodio.id, baixo: !baixo, motivo: v.motivo })}
+        onFechar={() => setEditar(false)}
+      >
+        {(v, mudar) => (
+          <Campo rotulo="Motivo" ajuda="O alvo de 88 a 92% é para insuficiência respiratória hipercápnica. Só muda a conta do NEWS2, a partir da próxima medição.">
+            <input className={CAMPO} required maxLength={500} value={v.motivo} onChange={(e) => mudar({ motivo: e.target.value })} />
+          </Campo>
+        )}
+      </FormFicha>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <span>Alvo de oxigénio no NEWS2: {baixo ? '88 a 92%, definido por um médico' : 'habitual'}</span>
+      {eMedico(p.perfil) && !p.soLeitura && <BotaoEditar onClick={() => setEditar(true)}>Mudar alvo</BotaoEditar>}
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ plano de cuidados
 
 function LerPlano({ plano, episodio }: { plano?: PlanoCuidados; episodio?: EpisodioUHD }) {

@@ -190,6 +190,13 @@
       "when": 1798077933766,
       "tag": "0026_ficha_reuniao",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798078865848,
+      "tag": "0027_news2",
+      "breakpoints": true
     }
   ]
 }

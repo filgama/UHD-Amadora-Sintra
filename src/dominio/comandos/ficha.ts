@@ -198,4 +198,22 @@ export const atualizarPlanoEscalada: DefinicaoComando<EntradaPlanoEscalada> = {
   },
 };
 
-export const comandosFicha = [escreverNota, registarAlergias, atualizarPlanoCuidados, atualizarPlanoEscalada] as const;
+// --- definirAlvoOxigenio ---
+/** Alvo de 88 a 92% (escala 2 do NEWS2), para insuficiência respiratória hipercápnica. Só vale para as medições seguintes. */
+export const definirAlvoOxigenio: DefinicaoComando<{ episodioId: string; baixo: boolean; motivo: string }> = {
+  nome: 'definirAlvoOxigenio',
+  entrada: z.object({ episodioId: id100, baixo: z.boolean(), motivo: z.string().trim().min(1, 'Escreva o motivo.').max(500) }),
+  tipo: 'intencao',
+  permitido: (perfil) => eMedico(perfil),
+  executar(estado, { episodioId, baixo, motivo }, ctx) {
+    const ep = internado(estado, episodioId);
+    if ((ep.escalaSpo2 === 2) === baixo) throw new ErroComando('conflito', 'O alvo de oxigénio já estava assim. Os dados foram atualizados.');
+    const nota = criarNota(`Alvo de oxigénio ${baixo ? '88 a 92%' : 'habitual'} (NEWS2). Motivo: ${motivo}`, ctx);
+    return {
+      estado: comEpisodio(estado, { ...ep, escalaSpo2: baixo ? 2 : undefined, notasEvolucao: [nota, ...ep.notasEvolucao] }),
+      mensagem: 'Alvo de oxigénio alterado. Vale a partir da próxima medição.',
+    };
+  },
+};
+
+export const comandosFicha = [definirAlvoOxigenio, escreverNota, registarAlergias, atualizarPlanoCuidados, atualizarPlanoEscalada] as const;

@@ -83,6 +83,20 @@ describe('ficha do doente e reunião', () => {
     assert.equal((await s.base.db.select().from(auditoriaAcessos).where(eq(auditoriaAcessos.acao, 'leitura_ficha'))).length, 1);
   });
 
+  it('os campos do NEWS2 e o alvo de oxigénio ficam gravados', async () => {
+    await entrar('30914');
+    await ok('definirAlvoOxigenio', { episodioId: id, baixo: true, motivo: 'DPOC' });
+    await ok('registarSinaisVitais', {
+      registadoEm: agora.toISOString(), estadoRede: '4g_rua', modoAviao: false, episodioId: id,
+      vitais: { pas: 120, pad: 70, fc: 80, spo2: 90, temp: 36.5, registadoEm: 'x', fr: 18, oxigenio: false, consciencia: 'alerta' },
+    });
+    const e = ep((await (await s.pedir('/api/estado')).json()) as EstadoDominio);
+    const v = e.sinaisVitaisAtuais;
+    assert.deepEqual([e.escalaSpo2, v.fr, v.oxigenio, v.consciencia, v.escalaSpo2], [2, 18, false, 'alerta', 2]);
+    const h = (await (await s.pedir(`/api/episodios/${id}/sinais-vitais`)).json()) as { registos: { fr?: number }[] };
+    assert.equal(h.registos.at(-1)!.fr, 18);
+  });
+
   it('a decisão de um dia não passa para o dia seguinte', async () => {
     const amanha = await iniciarNoDiaSeguinte();
     assert.equal(ep(amanha).decisaoHoje, undefined);

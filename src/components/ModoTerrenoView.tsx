@@ -51,13 +51,16 @@ import {
   escolhaInicial,
   rascunhoVisita,
   visitaAtiva,
+  SEM_NEWS2,
   visitasDaEquipa,
   type RascunhoVisita,
 } from '../dominio/visitaAtiva';
 import { vitaisAConfirmar } from '../../shared/limitesVitais';
-import { lerVitais, rotuloMedicao } from '../dominio/vitaisUi';
+import { lerNews2, lerVitais, rotuloMedicao } from '../dominio/vitaisUi';
 import { MonitorizacaoVisitaForm } from './MonitorizacaoVisitaForm';
 import { HistoricoMonitorizacaoList } from './HistoricoMonitorizacaoList';
+import { LABELS_CONSCIENCIA } from '../engine/news2';
+import { News2 } from './News2';
 import { semPlanoSePiorar } from '../dominio/fichaUi';
 import { AvisoAlergias, LerEscalada, SeccaoNotas } from './ficha/SeccoesFicha';
 import {
@@ -217,11 +220,11 @@ export function ModoTerrenoView({
   const [rascunho, setRascunho] = useState<RascunhoVisita>(() => comecarRascunho(episodioAtivo));
   // Outro doente no ecrã: nada do que foi preenchido passa para ele (ajuste durante o render).
   if (rascunho.episodioId !== (episodioAtivo?.id ?? '')) setRascunho(comecarRascunho(episodioAtivo));
-  const { pas, pad, fc, spo2, temp, notaEvolucao, decisaoEquipAlta, feedback, abaMonitorizacao } = rascunho;
+  const { pas, pad, fc, spo2, temp, fr, oxigenio, consciencia, notaEvolucao, decisaoEquipAlta, feedback, abaMonitorizacao } = rascunho;
   useRascunhoGuardado(
     idRascunho(rascunho.episodioId),
-    [pas, pad, fc, spo2, temp, notaEvolucao, decisaoEquipAlta].some((v) => v !== '')
-      ? { pas, pad, fc, spo2, temp, notaEvolucao, decisaoEquipAlta }
+    [pas, pad, fc, spo2, temp, fr, oxigenio, consciencia, notaEvolucao, decisaoEquipAlta].some((v) => v !== '')
+      ? { pas, pad, fc, spo2, temp, fr, oxigenio, consciencia, notaEvolucao, decisaoEquipAlta }
       : undefined
   );
   /** Só altera o rascunho se o doente `id` ainda é o do ecrã (as respostas do servidor chegam mais tarde). */
@@ -350,6 +353,7 @@ export function ModoTerrenoView({
   };
 
   const leituraVitais = useMemo(() => lerVitais({ pas, pad, fc, spo2, temp }), [pas, pad, fc, spo2, temp]);
+  const leituraNews2 = lerNews2({ fr, oxigenio, consciencia });
   /** `null` enquanto faltar um valor: sem todos os valores não há avaliação. */
   const avaliacaoVitaisAtual = useMemo(
     () =>
@@ -366,13 +370,14 @@ export function ModoTerrenoView({
   const pedirConfirmacao = aConfirmar.length > 0 && vitaisPorConfirmar === chaveVitais;
 
   const handleGravarVitais = async (confirmado = false) => {
-    if (!episodioAtivo || !leituraVitais.valores || !avaliacaoVitaisAtual) return;
+    if (!episodioAtivo || !leituraVitais.valores || !avaliacaoVitaisAtual || leituraNews2.erro) return;
     if (aConfirmar.length > 0 && !confirmado) {
       setVitaisPorConfirmar(chaveVitais);
       return;
     }
     const sv: SinaisVitais = {
       ...leituraVitais.valores,
+      ...leituraNews2.valores,
       registadoEm: horaLisboa(new Date()),
     };
     const critico = avaliacaoVitaisAtual.nivel === 'critico';
@@ -390,7 +395,7 @@ export function ModoTerrenoView({
     // Campos limpos depois de guardar: um segundo toque não grava a mesma medição outra vez.
     if (resultado !== 'falhou') {
       setVitaisPorConfirmar(null);
-      alterarRascunho(episodioAtivo.id, () => ({ pas: '', pad: '', fc: '', spo2: '', temp: '' }));
+      alterarRascunho(episodioAtivo.id, () => ({ pas: '', pad: '', fc: '', spo2: '', temp: '', ...SEM_NEWS2 }));
     }
   };
 
@@ -1057,6 +1062,58 @@ export function ModoTerrenoView({
                   ))}
                 </div>
 
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <label className="space-y-1 block">
+                    <span className="text-xs font-semibold text-[var(--eds-text-icon-label)]">Respirações por minuto</span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      value={fr}
+                      onChange={(e) => preencher({ fr: e.target.value })}
+                      className="eds-input w-full min-h-[48px] px-3 text-lg font-bold font-mono-tabular"
+                    />
+                  </label>
+                  <label className="space-y-1 block">
+                    <span className="text-xs font-semibold text-[var(--eds-text-icon-label)]">A receber oxigénio?</span>
+                    <select
+                      value={oxigenio}
+                      onChange={(e) => preencher({ oxigenio: e.target.value as typeof oxigenio })}
+                      className="eds-input w-full min-h-[48px] px-3 text-sm"
+                    >
+                      <option value="">Por registar</option>
+                      <option value="nao">Não, ar ambiente</option>
+                      <option value="sim">Sim</option>
+                    </select>
+                  </label>
+                  <label className="space-y-1 block">
+                    <span className="text-xs font-semibold text-[var(--eds-text-icon-label)]">Consciência</span>
+                    <select
+                      value={consciencia}
+                      onChange={(e) => preencher({ consciencia: e.target.value as typeof consciencia })}
+                      className="eds-input w-full min-h-[48px] px-3 text-sm"
+                    >
+                      <option value="">Por registar</option>
+                      {Object.entries(LABELS_CONSCIENCIA).map(([valor, texto]) => (
+                        <option key={valor} value={valor}>
+                          {texto}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                {leituraNews2.erro ? (
+                  <p role="alert" className="text-xs font-semibold text-[var(--eds-text-icon-red)]">
+                    {leituraNews2.erro}
+                  </p>
+                ) : (
+                  leituraVitais.valores && (
+                    <News2
+                      idade={episodioAtivo.idade}
+                      sinais={{ ...leituraVitais.valores, ...leituraNews2.valores, escalaSpo2: episodioAtivo.escalaSpo2, registadoEm: '' }}
+                    />
+                  )
+                )}
+
                 {/* Live Erasmus 60-min Evaluation Preview */}
                 <EdsSystemNotification
                   severity={
@@ -1118,7 +1175,7 @@ export function ModoTerrenoView({
                     variant="primary"
                     size="touch"
                     onClick={() => void handleGravarVitais()}
-                    disabled={aEnviar || teveAlta || !leituraVitais.valores || pedirConfirmacao}
+                    disabled={aEnviar || teveAlta || !leituraVitais.valores || Boolean(leituraNews2.erro) || pedirConfirmacao}
                   >
                     Gravar Sinais Vitais
                   </EdsButton>

@@ -5,6 +5,7 @@ import type { RegistoSinais } from '../../shared/sinaisVitais';
 import { permitirClinico } from '../../src/dominio/comandos/permissoes';
 import type { Db } from '../db/cliente';
 import { episodiosUhd, sinaisVitais } from '../db/esquema';
+import { news2DeLinha } from '../estado/mapeadores/sinaisVitais';
 import { comTransacao } from '../estado/repositorio';
 import { registarAcesso } from './auditoria';
 
@@ -46,6 +47,7 @@ export function rotasSinaisVitais(db: Db): Router {
                 temp: l.temp,
                 ...(l.lactato !== null && { lactato: l.lactato }),
                 ...(l.pcr !== null && { pcr: l.pcr }),
+                ...news2DeLinha(l),
               })
             );
           })

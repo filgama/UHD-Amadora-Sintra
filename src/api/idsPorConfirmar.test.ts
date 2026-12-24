@@ -55,6 +55,16 @@ describe('idsPorConfirmar', () => {
     assert.equal(ids.idPara('submeterAvaliacaoUHD', { candidatoId: 'c1' }), 's');
   });
 
+  it('mudar de ideias e voltar atrás (A, B, A) é uma ação nova; outro doente não interfere', () => {
+    const ids = novo();
+    const pin = (candidatoId: string, lat: number) => ({ candidatoId, coords: { lat, lng: -9 } });
+    ids.semResposta('confirmarPinCandidato', pin('c1', 1), 'a');
+    ids.semResposta('confirmarPinCandidato', pin('c2', 1), 'outro');
+    ids.idPara('confirmarPinCandidato', pin('c1', 2));
+    assert.notEqual(ids.idPara('confirmarPinCandidato', pin('c1', 1)), 'a');
+    assert.equal(ids.idPara('confirmarPinCandidato', pin('c2', 1)), 'outro');
+  });
+
   it('só é desconhecido o resultado sem resposta legível', () => {
     assert.equal(resultadoDesconhecido(new ErroApi(0, 'rede')), true);
     assert.equal(resultadoDesconhecido(new ErroApi(503, 'rede')), true);

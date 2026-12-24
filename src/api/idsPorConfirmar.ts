@@ -30,6 +30,12 @@ function chaveAcao(nome: string, entrada: unknown): string {
   });
 }
 
+/** O registo a que a ação diz respeito ('' nas que são gerais). */
+function alvoDe(entrada: unknown): string {
+  const e = (entrada ?? {}) as Record<string, unknown>;
+  return String(e.candidatoId ?? e.episodioId ?? e.pedidoId ?? e.id ?? '');
+}
+
 /** Sem resposta legível não se sabe se o servidor gravou. Um 4xx ou 5xx com resposta é definitivo. */
 export function resultadoDesconhecido(erro: ErroApi): boolean {
   return erro.codigo === 'rede' || (erro.codigo === 'erro_http' && erro.estado >= 200 && erro.estado < 300);
@@ -40,18 +46,27 @@ export function resultadoDesconhecido(erro: ErroApi): boolean {
  * vezes. Só em memória: a entrada tem dados de doentes.
  */
 export function criarIdsPorConfirmar(gerar: () => string) {
-  const porChave = new Map<string, { idComando: string; nome: string }>();
+  const porChave = new Map<string, { idComando: string; nome: string; alvo: string }>();
 
   return {
-    /** O `idComando` a enviar: o da tentativa sem resposta, se houver, senão um novo. */
-    idPara: (nome: string, entrada: unknown): string => porChave.get(chaveAcao(nome, entrada))?.idComando ?? gerar(),
+    /**
+     * O `idComando` a enviar: o da tentativa sem resposta, se houver, senão um novo. Uma ação diferente sobre o
+     * mesmo registo substitui a que ficou sem resposta: voltar depois à primeira (A, B, A) já é uma ação nova.
+     */
+    idPara(nome: string, entrada: unknown): string {
+      const anterior = porChave.get(chaveAcao(nome, entrada));
+      if (anterior) return anterior.idComando;
+      const alvo = alvoDe(entrada);
+      for (const [chave, v] of porChave) if (v.nome === nome && v.alvo === alvo) porChave.delete(chave);
+      return gerar();
+    },
 
     /** Este pedido já foi enviado antes e ficou sem resposta. */
     porResponder: (idComando: string): boolean => [...porChave.values()].some((v) => v.idComando === idComando),
 
     /** A resposta não chegou. */
     semResposta(nome: string, entrada: unknown, idComando: string): void {
-      porChave.set(chaveAcao(nome, entrada), { idComando, nome });
+      porChave.set(chaveAcao(nome, entrada), { idComando, nome, alvo: alvoDe(entrada) });
     },
 
     /** O servidor respondeu, ou a ação passou para a fila offline. */

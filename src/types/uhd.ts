@@ -1,5 +1,5 @@
 import type { RegistoAlta } from '../../shared/alta';
-import type { AlergiasDoente, DecisaoReuniao, PlanoCuidados, PlanoEscalada } from '../../shared/ficha';
+import type { AlergiasDoente, DecisaoReuniao, IdaSU, PlanoCuidados, PlanoEscalada, RastreioNutricional } from '../../shared/ficha';
 
 export type SemaforoDGS = 'verde' | 'amarelo' | 'vermelho';
 
@@ -400,6 +400,10 @@ export interface EpisodioUHD {
   planoEscalada?: PlanoEscalada;
   /** Última decisão da reunião de hoje. Ausente = sem decisão: o doente fica na rota. */
   decisaoHoje?: DecisaoReuniao;
+  /** Última ida à urgência deste internamento; sem `voltouEm`, o doente ainda está no hospital. */
+  idaSu?: IdaSU;
+  /** Último rastreio. Ausente = por avaliar. */
+  rastreioNutricional?: RastreioNutricional;
   candidatoOrigemId?: string;
   dataTransferenciaPrevista?: string;
   tipoTransporteAdmissao?: TipoTransporteUHD;

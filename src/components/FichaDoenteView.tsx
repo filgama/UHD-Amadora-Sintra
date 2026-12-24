@@ -21,6 +21,7 @@ import { HistoricoSinaisVitais } from './HistoricoSinaisVitais';
 import { MonitorizacaoVisitaForm } from './MonitorizacaoVisitaForm';
 import { Linha, Seccao, type EnviarFicha } from './ficha/FormFicha';
 import { LinhaDoTempo } from './ficha/LinhaDoTempo';
+import { SeccaoHospital, SeccaoNutricao } from './ficha/SeccaoHospital';
 import {
   AlvoOxigenio,
   AvisoAlergias,
@@ -61,6 +62,8 @@ export const versaoFicha = (e: EpisodioUHD, tarefas: Tarefa[], transportes: Pedi
   JSON.stringify([
     e.versao,
     e.alergias?.versao,
+    e.idaSu,
+    e.rastreioNutricional?.id,
     tarefas.filter((t) => t.episodioId === e.id).map((t) => t.versao),
     transportes.filter((t) => t.episodioId === e.id).map((t) => t.versao),
   ]);
@@ -236,9 +239,11 @@ export function FichaDoenteView({
               <SeccaoAlergias {...props} />
               <SeccaoPlano {...props} />
               <SeccaoEscalada {...props} telefone={telefone} />
+              <SeccaoHospital {...props} />
               <SeccaoTarefas {...props} tarefas={tarefas} />
               <SeccaoNotas {...props} onEscreverNota={onEscreverNota} />
               <SeccaoTransporte {...props} transportes={transportes} telefone={telefone} />
+              <SeccaoNutricao {...props} />
               <Seccao titulo="Em casa">
                 <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <Linha

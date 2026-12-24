@@ -279,14 +279,19 @@ export function CamasCapacidadeView({
               severity="error"
               title="Doente a caminho do hospital"
               action={
-                <EdsButton
-                  variant="danger"
-                  size="sm"
-                  className="max-sm:!min-h-[44px]"
-                  onClick={() => setAltaPedida({ episodioId: ep.id, tipo: 'transferencia_hospitalar' })}
-                >
-                  Transferido para o hospital
-                </EdsButton>
+                <div className="flex flex-wrap gap-2">
+                  <EdsButton variant="neutral" size="sm" className="max-sm:!min-h-[44px]" onClick={() => void onEnviarFicha('registarVoltaCasa', { episodioId: ep.id })}>
+                    Voltou a casa
+                  </EdsButton>
+                  <EdsButton
+                    variant="danger"
+                    size="sm"
+                    className="max-sm:!min-h-[44px]"
+                    onClick={() => setAltaPedida({ episodioId: ep.id, tipo: 'transferencia_hospitalar' })}
+                  >
+                    Transferido para o hospital
+                  </EdsButton>
+                </div>
               }
             >
               <span className="text-xs">

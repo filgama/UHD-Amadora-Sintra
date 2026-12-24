@@ -18,7 +18,12 @@ export function semVisitaHoje(e: EpisodioUHD): boolean {
   return d.emAlerta && !alertaNovo;
 }
 
-/** Doentes que contam para rotas, mala e Modo Terreno. */
+/**
+ * Doentes que contam para rotas, mala e Modo Terreno. Quem foi para o hospital sai da rota, menos enquanto a equipa
+ * estiver lá em casa: tem de poder registar a saída.
+ */
 export function naRota(e: EpisodioUHD): boolean {
-  return e.estado !== 'alta_concluida' && e.estado !== 'alerta_su' && !semVisitaHoje(e);
+  if (e.estado === 'alta_concluida') return false;
+  if (e.estado === 'alerta_su') return Boolean(e.checkInAt) && !e.checkOutAt && !e.visitaConcluidaHoje;
+  return !semVisitaHoje(e);
 }

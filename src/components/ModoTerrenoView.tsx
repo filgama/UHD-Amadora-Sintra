@@ -62,6 +62,8 @@ import { HistoricoMonitorizacaoList } from './HistoricoMonitorizacaoList';
 import { LABELS_CONSCIENCIA } from '../engine/news2';
 import { News2 } from './News2';
 import { semPlanoSePiorar } from '../dominio/fichaUi';
+import type { EnviarFicha } from './ficha/FormFicha';
+import { SeccaoHospital } from './ficha/SeccaoHospital';
 import { AvisoAlergias, LerEscalada, SeccaoNotas } from './ficha/SeccoesFicha';
 import {
   EdsBadge,
@@ -125,6 +127,7 @@ interface ModoTerrenoViewProps {
   ) => Promise<ResultadoEnvio>;
   onRegistarAtrasoCascata: (episodioId: string, minutos: 15 | 30 | 60) => Promise<ResultadoEnvio>;
   onEscreverNota: (ep: EpisodioUHD, texto: string) => Promise<string | null>;
+  onEnviarFicha: EnviarFicha;
   onRegistarMonitorizacaoVisita: (registo: RegistoMonitorizacaoVisita) => Promise<ResultadoEnvio>;
   onRegistarCheckOut: (
     episodioId: string,
@@ -194,6 +197,7 @@ export function ModoTerrenoView({
   onRegistarColheitaSangue,
   onRegistarAtrasoCascata,
   onEscreverNota,
+  onEnviarFicha,
   onRegistarMonitorizacaoVisita,
   onRegistarCheckOut,
 }: ModoTerrenoViewProps) {
@@ -873,6 +877,7 @@ export function ModoTerrenoView({
                   soLeitura={teveAlta}
                   onEscreverNota={(texto) => onEscreverNota(episodioAtivo, texto)}
                 />
+                <SeccaoHospital key={`su-${episodioAtivo.id}`} episodio={episodioAtivo} perfil={perfilAtivo} soLeitura={teveAlta} enviar={onEnviarFicha} />
               </div>
 
               {/* Home Access Card */}

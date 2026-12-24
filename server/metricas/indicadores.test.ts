@@ -8,6 +8,9 @@ import {
   candidatosSu,
   doentes,
   episodiosUhd,
+  idasSu,
+  rastreiosNutricionais,
+  respostasSatisfacao,
   equipas,
   indicadoresDiarios,
   monitorizacoesVisita,
@@ -252,8 +255,9 @@ test('mês sem dados: contagens 0 e taxas null', async () => {
     assert.equal(linha(s, 'demora_media').valor.mes, null);
     assert.equal(linha(s, 'taxa_admissao').valor.serie.every((v) => v === null), true);
     assert.equal(linha(s, 'taxa_ocupacao').valor.mes, 0);
-    assert.deepEqual(s.map((x) => x.chave), ['referenciacao', 'producao', 'visitas']);
-    assert.deepEqual(s.map((x) => x.titulo), ['Referenciação', 'Produção', 'Visitas e monitorização']);
+    assert.deepEqual(s.map((x) => x.chave), ['referenciacao', 'producao', 'visitas', 'norma']);
+    assert.deepEqual(s.map((x) => x.titulo), ['Referenciação', 'Produção', 'Visitas e monitorização', 'Indicadores da Norma DGS 020/2018']);
+    assert.equal(linha(s, 'norma:reinternamento_30').valor.mes, null);
   } finally {
     await bd.terminar();
   }
@@ -549,6 +553,55 @@ test('a série jan–dez soma o acumulado de dezembro (altas, referenciados, vis
     assert.equal(linha(s, 'altas').valor.acumulado, 3);
     assert.equal(linha(s, 'referenciados').valor.acumulado, 4);
     assert.equal(linha(s, 'visitas_realizadas').valor.acumulado, 7);
+  } finally {
+    await bd.terminar();
+  }
+});
+
+test('indicadores da norma: contas feitas à mão num mês fictício', async () => {
+  const bd = await baseVazia();
+  try {
+    const eq1 = await criarEquipa(bd);
+    // Quatro altas em abril: uma reinternada aos 10 dias, uma aos 60, uma sem regresso e um óbito.
+    const a = await criarEpisodio(bd, eq1, { admissao: '2026-04-01', alta: '2026-04-05', tipoFecho: 'alta_clinica', destino: 'csp' });
+    await criarEpisodio(bd, eq1, { admissao: '2026-04-15', alta: null, doenteId: a.doenteId });
+    const b = await criarEpisodio(bd, eq1, { admissao: '2026-04-02', alta: '2026-04-10', tipoFecho: 'alta_clinica', destino: 'csp' });
+    await criarEpisodio(bd, eq1, { admissao: '2026-06-09', alta: null, doenteId: b.doenteId });
+    const c = await criarEpisodio(bd, eq1, { admissao: '2026-04-03', alta: '2026-04-12', tipoFecho: 'transferencia_hospitalar' });
+    await criarEpisodio(bd, eq1, { admissao: '2026-04-04', alta: '2026-04-20', tipoFecho: 'obito' });
+    // Idas: 71 h depois das 0h de 3 de abril (Lisboa) e 73 h depois.
+    const ida = { episodioId: c.id, causa: 'x', autorNome: 'y' };
+    await bd.db.insert(idasSu).values([
+      { ...ida, saiuEm: new Date('2026-04-05T22:00:00Z'), criadoEm: AGORA },
+      { ...ida, saiuEm: new Date('2026-04-06T00:00:00Z'), criadoEm: AGORA },
+      { ...ida, saiuEm: new Date('2026-05-02T00:00:00Z'), criadoEm: AGORA },
+    ]);
+    // Rastreio: um a tempo, outro às 25 h. Cinco admissões em abril.
+    const r = { emRisco: false, autorNome: 'y' };
+    await bd.db.insert(rastreiosNutricionais).values([
+      { ...r, episodioId: a.id, criadoEm: new Date('2026-04-01T20:00:00Z') },
+      { ...r, episodioId: b.id, criadoEm: new Date('2026-04-03T00:00:00Z') },
+    ]);
+    await bd.db.insert(respostasSatisfacao).values([
+      ...[5, 4, 4, 5, 3].map((nota) => ({ mes: '2026-04-01', respondente: 'doente' as const, nota })),
+      ...[1, 1, 1, 1].map((nota) => ({ mes: '2026-04-01', respondente: 'cuidador' as const, nota })),
+    ]);
+    const s = await bd.db.transaction((tx) => calcularSeccoes(tx, 2026, 4, AGORA));
+    const v = (k: string) => linha(s, `norma:${k}`).valor.mes;
+    assert.deepEqual([v('reinternamento_30'), v('reinternamento_30_n')], [33.3, 3]);
+    assert.deepEqual([v('reinternamento_90'), v('reinternamento_180')], [66.7, 66.7]);
+    assert.deepEqual([v('idas_su'), v('idas_su_antes72'), v('idas_su_depois72')], [2, 1, 1]);
+    assert.deepEqual([v('obitos'), v('obitos_n')], [25, 4]);
+    assert.deepEqual([v('nutricao'), v('nutricao_n')], [20, 5]);
+    assert.deepEqual([v('satisfacao_doente'), v('satisfacao_doente_n')], [4.2, 5]);
+    // Com quatro respostas não se mostra a média.
+    assert.deepEqual([v('satisfacao_cuidador'), v('satisfacao_cuidador_n')], [null, 4]);
+    // Sem altas, «sem dados» e não 0%.
+    assert.equal(linha(s, 'norma:reinternamento_30').valor.serie[0], null);
+    assert.equal(linha(s, 'norma:obitos').valor.serie[0], null);
+    // A 20 de abril ainda não passaram 30 dias sobre nenhuma alta.
+    const cedo = await bd.db.transaction((tx) => calcularSeccoes(tx, 2026, 4, new Date('2026-04-20T12:00:00Z')));
+    assert.equal(linha(cedo, 'norma:reinternamento_30').valor.mes, null);
   } finally {
     await bd.terminar();
   }

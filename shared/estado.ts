@@ -16,7 +16,7 @@ import type {
   RegistoMonitorizacaoVisita,
   RegistoRecusa,
 } from '../src/types/uhd';
-import type { PedidoTransporte, Reuniao, Tarefa } from './ficha';
+import type { PedidoTransporte, RespostaSatisfacao, Reuniao, Tarefa } from './ficha';
 
 export interface EstadoDominio {
   candidatos: CandidatoSU[];
@@ -34,6 +34,8 @@ export interface EstadoDominio {
   reunioes: Reuniao[];
   tarefas: Tarefa[];
   transportes: PedidoTransporte[];
+  /** Só as respostas acabadas de registar: as guardadas leem-se nas métricas, já somadas. */
+  respostasSatisfacao: RespostaSatisfacao[];
   malaCheckedIds: Record<string, boolean>;
   kmPoupadosHoje: number;
   politicaElegibilidade: PoliticaElegibilidade;

@@ -4,7 +4,7 @@ import { after, before, describe, it } from 'node:test';
 import { eq } from 'drizzle-orm';
 import type { EstadoDominio } from '../../shared/estado';
 import type { Acontecimento } from '../../shared/ficha';
-import { auditoriaAcessos, planosCuidados } from '../db/esquema';
+import { auditoriaAcessos, planosCuidados, respostasSatisfacao } from '../db/esquema';
 import { iniciarServidorTeste, type ServidorTeste } from './testeApp';
 
 describe('ficha do doente e reunião', () => {
@@ -95,6 +95,22 @@ describe('ficha do doente e reunião', () => {
     assert.deepEqual([e.escalaSpo2, v.fr, v.oxigenio, v.consciencia, v.escalaSpo2], [2, 18, false, 'alerta', 2]);
     const h = (await (await s.pedir(`/api/episodios/${id}/sinais-vitais`)).json()) as { registos: { fr?: number }[] };
     assert.equal(h.registos.at(-1)!.fr, 18);
+  });
+
+  it('ida ao hospital, volta e rastreio ficam gravados; a satisfação não deixa rasto de quem respondeu', async () => {
+    await ok('registarRastreioNutricional', { episodioId: id, emRisco: true, rastreioAnteriorId: null });
+    const foi = ep(await ok('registarIdaSU', { episodioId: id, em: agora.toISOString(), causa: 'Queda' }));
+    assert.deepEqual([foi.estado, foi.idaSu?.causa, foi.rastreioNutricional?.emRisco], ['alerta_su', 'Queda', true]);
+    const voltou = ep(await ok('registarVoltaCasa', { episodioId: id }));
+    assert.ok(voltou.idaSu?.voltouEm);
+    const titulos = (await ficha()).corpo.acontecimentos.map((a) => a.titulo);
+    for (const x of ['Foi para o hospital', 'Voltou a casa', 'Rastreio nutricional']) assert.ok(titulos.includes(x), x);
+
+    const e = await ok('registarSatisfacao', { respondente: 'doente', nota: 5 });
+    assert.deepEqual(e.respostasSatisfacao, []);
+    const [r] = await s.base.db.select().from(respostasSatisfacao);
+    assert.equal(r.nota, 5);
+    assert.equal((await s.base.db.select().from(auditoriaAcessos).where(eq(auditoriaAcessos.entidadeId, r.id))).length, 0);
   });
 
   it('a decisão de um dia não passa para o dia seguinte', async () => {

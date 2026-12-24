@@ -159,3 +159,52 @@ export const pedidosTransporte = pgTable(
   },
   (t) => [index('pedidos_transporte_episodio').on(t.episodioId)]
 );
+
+/** Idas não programadas à urgência. Só acrescenta; a volta a casa preenche-se uma vez. */
+export const idasSu = pgTable(
+  'idas_su',
+  {
+    id: chavePrimaria(),
+    ordemInsercao: bigint('ordem_insercao', { mode: 'number' }).generatedAlwaysAsIdentity().notNull(),
+    episodioId: doEpisodio(),
+    /** Hora de saída de casa. */
+    saiuEm: timestamp('saiu_em', { withTimezone: true }).notNull(),
+    causa: text('causa').notNull(),
+    voltouEm: timestamp('voltou_em', { withTimezone: true }),
+    voltouPor: text('voltou_por'),
+    ...autoria(),
+  },
+  (t) => [
+    check('idas_su_volta', sql`(${t.voltouEm} is null) = (${t.voltouPor} is null)`),
+    index('idas_su_episodio').on(t.episodioId),
+  ]
+);
+
+/** Só acrescenta: vale o último. */
+export const rastreiosNutricionais = pgTable(
+  'rastreios_nutricionais',
+  {
+    id: chavePrimaria(),
+    ordemInsercao: bigint('ordem_insercao', { mode: 'number' }).generatedAlwaysAsIdentity().notNull(),
+    episodioId: doEpisodio(),
+    emRisco: boolean('em_risco').notNull(),
+    ...autoria(),
+  },
+  (t) => [index('rastreios_nutricionais_episodio').on(t.episodioId)]
+);
+
+/** Anónima de propósito: sem doente, sem autor e sem dia, só o mês. */
+export const respostasSatisfacao = pgTable(
+  'respostas_satisfacao',
+  {
+    id: chavePrimaria(),
+    mes: date('mes').notNull(),
+    respondente: text('respondente', { enum: ['doente', 'cuidador'] }).notNull(),
+    nota: integer('nota').notNull(),
+  },
+  (t) => [
+    check('respostas_satisfacao_mes', sql`extract(day from ${t.mes}) = 1`),
+    check('respostas_satisfacao_respondente', sql`${t.respondente} in ('doente', 'cuidador')`),
+    check('respostas_satisfacao_nota', sql`${t.nota} between 1 and 5`),
+  ]
+);

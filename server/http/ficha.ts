@@ -16,6 +16,8 @@ import {
   alergiasDoente,
   avaliacoesUhd,
   episodiosUhd,
+  idasSu,
+  rastreiosNutricionais,
   equipas,
   eventosClinicos,
   monitorizacoesVisita,
@@ -225,6 +227,19 @@ async function linhaDoTempo(tx: Tx, ep: typeof episodiosUhd.$inferSelect): Promi
         autor: p.por,
       });
     }
+  }
+  for (const i of await tx.select().from(idasSu).where(eq(idasSu.episodioId, ep.id))) {
+    r.push({ em: i.saiuEm.toISOString(), tipo: 'hospital', titulo: 'Foi para o hospital', detalhe: i.causa, autor: i.autorNome });
+    if (i.voltouEm) r.push({ em: i.voltouEm.toISOString(), tipo: 'hospital', titulo: 'Voltou a casa', autor: i.voltouPor ?? undefined });
+  }
+  for (const n of await tx.select().from(rastreiosNutricionais).where(eq(rastreiosNutricionais.episodioId, ep.id))) {
+    r.push({
+      em: n.criadoEm.toISOString(),
+      tipo: 'plano',
+      titulo: 'Rastreio nutricional',
+      detalhe: n.emRisco ? 'Com risco' : 'Sem risco',
+      autor: n.autorNome,
+    });
   }
   return r.sort((a, b) => b.em.localeCompare(a.em));
 }

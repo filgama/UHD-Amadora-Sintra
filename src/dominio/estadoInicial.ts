@@ -28,6 +28,7 @@ export function construirEstadoSeed(): EstadoDominio {
     reunioes: [],
     tarefas: [],
     transportes: [],
+    respostasSatisfacao: [],
     malaCheckedIds: {},
     kmPoupadosHoje: 14.6,
     politicaElegibilidade: POLITICA_DGS_BASE,

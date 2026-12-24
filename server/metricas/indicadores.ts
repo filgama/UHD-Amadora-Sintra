@@ -1,18 +1,30 @@
 import { sql } from 'drizzle-orm';
 import { DESTINOS_ALTA, LABELS_DESTINO_ALTA, LABELS_TIPO_FECHO, TIPOS_FECHO } from '../../shared/alta';
 import { CAPACIDADE_MAX_CAMAS } from '../../shared/constantes';
+import { MIN_RESPOSTAS_SATISFACAO } from '../../shared/metricas';
 import type { LinhaIndicador, SeccaoMetricas, Unidade } from '../../shared/metricas';
 import type { Tx } from '../db/cliente';
 import { diasEntre, somarDias } from '../estado/datas';
 import { hojeLisboa, limitesDoMes } from './periodo';
 
 const NOTA_MOTIVOS = 'Um registo pode ter vários motivos; a soma pode passar o total.';
+const NOTA_REINTERNAMENTO =
+  'Reinternamento: altas do período com nova admissão do mesmo doente na UHD dentro do prazo, a dividir pelas altas em que o prazo já passou. Não conta óbitos. A app não sabe de internamentos noutros serviços ou hospitais: o número real pode ser maior.';
+const NOTA_IDAS =
+  'Idas à urgência: as que a equipa registou na app, pela hora de saída. As 72 horas contam da admissão. Se alguma não foi registada, o número real é maior.';
+const NOTA_OBITOS =
+  'Mortalidade: altas por óbito a dividir por todas as altas do período. Não inclui óbitos depois do regresso ao hospital, que a app não conhece.';
+const NOTA_NUTRICAO =
+  'Rastreio nutricional: admissões com o primeiro rastreio até 24 horas, a dividir pelas admissões do período em que essas 24 horas já passaram ou que já têm rastreio. Um rastreio feito e não registado na app conta como em falta.';
+const NOTA_SATISFACAO = `Satisfação: média das respostas anónimas. Só aparece com ${MIN_RESPOSTAS_SATISFACAO} ou mais respostas.`;
 const CONCELHOS = ['Amadora', 'Sintra', 'Outro'] as const;
 const COMPETENCIAS: [string, string][] = [
   ['medico', 'Médico'],
   ['enfermeiro_especialista', 'Enfermeiro especialista'],
   ['assistente_social', 'Assistente social'],
 ];
+/** 30 dias, 3 meses e 6 meses. */
+const PRAZOS_REINTERNAMENTO = [30, 90, 180] as const;
 const NIVEIS_PREVENCAO = ['P1', 'P2', 'P3', 'P4'] as const;
 
 /** Valores brutos de um intervalo, por chave de linha; `null` = indefinido (divisão por zero). */
@@ -176,8 +188,77 @@ async function brutoVisitas(tx: Tx, i: string, f: string): Promise<Bruto> {
   return b;
 }
 
-async function brutoIntervalo(tx: Tx, i: string, f: string, motivos: string[]): Promise<Bruto> {
-  return { ...(await brutoReferenciacao(tx, i, f, motivos)), ...(await brutoProducao(tx, i, f)), ...(await brutoVisitas(tx, i, f)) };
+/**
+ * Indicadores da Norma DGS 020/2018 que os registos da app permitem. Sem doentes na conta o valor é `null` («sem dados»),
+ * nunca 0. A hora de admissão é a do registo na app, se foi nesse dia; senão conta-se das 0h do dia de admissão.
+ */
+async function brutoNorma(tx: Tx, i: string, f: string, hoje: string, agora: Date): Promise<Bruto> {
+  const b: Bruto = {};
+  const taxa = (n: unknown, total: unknown) => (Number(total) > 0 ? arredondar((Number(n) / Number(total)) * 100) : null);
+  const [c] = await linhas(
+    tx,
+    sql`with e as (
+        select id, doente_id, data_admissao, data_alta, tipo_fecho,
+          case when ${LISBOA('criado_em')} = data_admissao then criado_em
+               else data_admissao::timestamp at time zone 'Europe/Lisbon' end as admitido_em
+        from episodios_uhd),
+      ida as (select s.id, s.saiu_em < e.admitido_em + interval '72 hours' as cedo
+        from idas_su s join e on e.id = s.episodio_id where ${LISBOA('s.saiu_em')} between ${i}::date and ${f}::date),
+      nutri as (select e.id, e.admitido_em, min(r.criado_em) as primeiro
+        from e left join rastreios_nutricionais r on r.episodio_id = e.id
+        where e.data_admissao between ${i}::date and ${f}::date group by e.id, e.admitido_em)
+      select
+        (select count(*)::int from e where data_alta between ${i}::date and ${f}::date) as altas,
+        (select count(*)::int from e where data_alta between ${i}::date and ${f}::date and tipo_fecho = 'obito') as obitos,
+        (select count(*)::int from ida) as idas,
+        (select count(*)::int from ida where cedo) as idas_cedo,
+        (select count(*)::int from visitas where concluida and data between ${i}::date and ${f}::date) as visitas,
+        (select count(*)::int from nutri where primeiro <= admitido_em + interval '24 hours') as nutri_sim,
+        (select count(*)::int from nutri where primeiro <= admitido_em + interval '24 hours'
+           or admitido_em + interval '24 hours' < ${agora.toISOString()}::timestamptz) as nutri_total,
+        (select count(*)::int from nutri where primeiro is not null) as nutri_registos`
+  );
+  b['norma:obitos'] = taxa(c.obitos, c.altas);
+  b['norma:obitos_n'] = Number(c.altas);
+  b['norma:idas_su'] = Number(c.idas);
+  b['norma:idas_su_antes72'] = Number(c.idas_cedo);
+  b['norma:idas_su_depois72'] = Number(c.idas) - Number(c.idas_cedo);
+  b['norma:visitas_dia'] = arredondar(Number(c.visitas) / (diasEntre(i, f) + 1));
+  // Sem nenhum rastreio registado não se sabe se não foram feitos ou se não os passaram para a app.
+  b['norma:nutricao'] = Number(c.nutri_registos) > 0 ? taxa(c.nutri_sim, c.nutri_total) : null;
+  b['norma:nutricao_n'] = Number(c.nutri_total);
+  for (const dias of PRAZOS_REINTERNAMENTO) {
+    // Só conta uma alta depois de passado o prazo: antes disso ainda não se sabe.
+    const limite = somarDias(hoje, -dias);
+    const [r] = await linhas(
+      tx,
+      sql`select count(*)::int as total, count(*) filter (where exists (
+            select 1 from episodios_uhd d where d.doente_id = a.doente_id and d.id <> a.id
+              and d.data_admissao between a.data_alta and a.data_alta + ${dias}::int
+              and (d.data_admissao > a.data_admissao or d.criado_em > a.criado_em)))::int as n
+          from episodios_uhd a
+          where a.data_alta between ${i}::date and ${f}::date and a.data_alta < ${limite}::date
+            and a.tipo_fecho is distinct from 'obito'`
+    );
+    b[`norma:reinternamento_${dias}`] = taxa(r.n, r.total);
+    b[`norma:reinternamento_${dias}_n`] = Number(r.total);
+  }
+  const respostas = await linhas(
+    tx,
+    sql`select respondente as chave, count(*)::int as n, avg(nota)::float8 as media from respostas_satisfacao
+        where mes between ${i}::date and ${f}::date group by respondente`
+  );
+  for (const quem of ['doente', 'cuidador']) {
+    const r = respostas.find((x) => x.chave === quem);
+    const n = Number(r?.n ?? 0);
+    b[`norma:satisfacao_${quem}`] = n >= MIN_RESPOSTAS_SATISFACAO ? arredondar(Number(r!.media)) : null;
+    b[`norma:satisfacao_${quem}_n`] = n;
+  }
+  return b;
+}
+
+async function brutoIntervalo(tx: Tx, i: string, f: string, motivos: string[], hoje: string, agora: Date): Promise<Bruto> {
+  return { ...(await brutoNorma(tx, i, f, hoje, agora)), ...(await brutoReferenciacao(tx, i, f, motivos)), ...(await brutoProducao(tx, i, f)), ...(await brutoVisitas(tx, i, f)) };
 }
 
 interface Def {
@@ -202,12 +283,12 @@ export async function calcularSeccoes(tx: Tx, ano: number, mes: number, agora: D
   const limMes = limitesDoMes(ano, mes, hoje);
   const inicioAno = `${ano}-01-01`;
   const fimAcum = limMes ? limMes.fim : hoje;
-  const mesBruto = limMes ? await brutoIntervalo(tx, limMes.inicio, limMes.fim, motivos) : null;
-  const acumBruto = inicioAno <= fimAcum ? await brutoIntervalo(tx, inicioAno, fimAcum, motivos) : null;
+  const mesBruto = limMes ? await brutoIntervalo(tx, limMes.inicio, limMes.fim, motivos, hoje, agora) : null;
+  const acumBruto = inicioAno <= fimAcum ? await brutoIntervalo(tx, inicioAno, fimAcum, motivos, hoje, agora) : null;
   const serieBruta: (Bruto | null)[] = [];
   for (let m = 1; m <= 12; m++) {
     const l = limitesDoMes(ano, m, hoje);
-    serieBruta.push(l ? await brutoIntervalo(tx, l.inicio, l.fim, motivos) : null);
+    serieBruta.push(l ? await brutoIntervalo(tx, l.inicio, l.fim, motivos, hoje, agora) : null);
   }
 
   const construir = (d: Def): LinhaIndicador => ({
@@ -256,9 +337,29 @@ export async function calcularSeccoes(tx: Tx, ano: number, mes: number, agora: D
     def('km_poupados', 'Km poupados', 'km'),
   ];
 
+  const norma: Def[] = [
+    ...PRAZOS_REINTERNAMENTO.flatMap((d) => [
+      def(`norma:reinternamento_${d}`, `Reinternamento na UHD até ${d} dias depois da alta`, '%', { nota: NOTA_REINTERNAMENTO }),
+      sub(`norma:reinternamento_${d}_n`, 'Altas na conta'),
+    ]),
+    def('norma:idas_su', 'Idas não programadas à urgência', 'n', { nota: NOTA_IDAS }),
+    sub('norma:idas_su_antes72', 'Nas primeiras 72 horas'),
+    sub('norma:idas_su_depois72', 'Depois das 72 horas'),
+    def('norma:obitos', 'Mortalidade durante o internamento na UHD', '%', { nota: NOTA_OBITOS }),
+    sub('norma:obitos_n', 'Altas na conta'),
+    def('norma:visitas_dia', 'Visitas por dia', 'media', { nota: 'Visitas por dia: visitas concluídas a dividir por todos os dias do período, até hoje.' }),
+    def('norma:nutricao', 'Rastreio nutricional nas primeiras 24 horas', '%', { nota: NOTA_NUTRICAO }),
+    sub('norma:nutricao_n', 'Admissões na conta'),
+    def('norma:satisfacao_doente', 'Satisfação do doente (1 a 5)', 'media', { nota: NOTA_SATISFACAO }),
+    sub('norma:satisfacao_doente_n', 'Respostas'),
+    def('norma:satisfacao_cuidador', 'Satisfação do cuidador (1 a 5)', 'media', { nota: NOTA_SATISFACAO }),
+    sub('norma:satisfacao_cuidador_n', 'Respostas'),
+  ];
+
   return [
     { chave: 'referenciacao', titulo: 'Referenciação', linhas: referenciacao.map(construir) },
     { chave: 'producao', titulo: 'Produção', linhas: producao.map(construir) },
     { chave: 'visitas', titulo: 'Visitas e monitorização', linhas: visitas.map(construir) },
+    { chave: 'norma', titulo: 'Indicadores da Norma DGS 020/2018', linhas: norma.map(construir) },
   ];
 }

@@ -2004,6 +2004,7 @@ function AreaAutenticada({
               onRegistarColheitaSangue={handleRegistarColheitaSangue}
               onRegistarAtrasoCascata={handleRegistarAtrasoCascata}
               onEscreverNota={handleEscreverNota}
+              onEnviarFicha={comandoComRecusa}
               onRegistarMonitorizacaoVisita={handleRegistarMonitorizacaoVisita}
               onRegistarCheckOut={handleRegistarCheckOut}
             />
@@ -2032,7 +2033,9 @@ function AreaAutenticada({
           )}
 
           {activeTab === 'metricas' && podeVerMetricas && (
-            <MetricasView onSessaoExpirada={marcarSessaoExpirada} sessaoExpirada={sessaoExpirada || isSessaoBloqueada} />
+            <MetricasView
+              perfilId={perfilAtivo.id}
+              enviar={comandoComRecusa} onSessaoExpirada={marcarSessaoExpirada} sessaoExpirada={sessaoExpirada || isSessaoBloqueada} />
           )}
 
           {activeTab === 'backoffice' && (

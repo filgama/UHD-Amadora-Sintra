@@ -1,12 +1,26 @@
 import { and, asc, desc, eq, gte, inArray, isNull, notInArray, or, sql } from 'drizzle-orm';
-import type { AlergiasDoente, DecisaoReuniao, PedidoTransporte, PlanoCuidados, PlanoEscalada, Reuniao, Tarefa } from '../../../shared/ficha';
+import type {
+  AlergiasDoente,
+  DecisaoReuniao,
+  IdaSU,
+  PedidoTransporte,
+  PlanoCuidados,
+  PlanoEscalada,
+  RastreioNutricional,
+  RespostaSatisfacao,
+  Reuniao,
+  Tarefa,
+} from '../../../shared/ficha';
 import type { EpisodioUHD } from '../../../src/types/uhd';
 import type { Tx } from '../../db/cliente';
 import {
   alergiasDoente,
+  idasSu,
   pedidosTransporte,
   planosCuidados,
   planosEscalada,
+  rastreiosNutricionais,
+  respostasSatisfacao,
   reuniaoDecisoes,
   reunioes,
   tarefas,
@@ -71,7 +85,25 @@ export const decisaoDeLinha = (l: typeof reuniaoDecisoes.$inferSelect): DecisaoR
   ...autoria(l),
 });
 
-export type FichaDeEpisodio = Pick<EpisodioUHD, 'alergias' | 'planoCuidados' | 'planoEscalada' | 'decisaoHoje'>;
+const idaDeLinha = (l: typeof idasSu.$inferSelect): IdaSU => ({
+  ...autoria(l),
+  id: l.id,
+  em: l.saiuEm.toISOString(),
+  causa: l.causa,
+  registadaEm: l.criadoEm.toISOString(),
+  ...(l.voltouEm !== null && { voltouEm: l.voltouEm.toISOString() }),
+  ...(l.voltouPor !== null && { voltouPor: l.voltouPor }),
+});
+const rastreioDeLinha = (l: typeof rastreiosNutricionais.$inferSelect): RastreioNutricional => ({
+  id: l.id,
+  emRisco: l.emRisco,
+  ...autoria(l),
+});
+
+export type FichaDeEpisodio = Pick<
+  EpisodioUHD,
+  'alergias' | 'planoCuidados' | 'planoEscalada' | 'decisaoHoje' | 'idaSu' | 'rastreioNutricional'
+>;
 
 /** O que vale agora para cada episódio (o histórico só se lê na ficha). */
 export async function carregarFichas(tx: Tx, episodios: { id: string; doenteId: string }[], agora: Date): Promise<Map<string, FichaDeEpisodio>> {
@@ -96,8 +128,20 @@ export async function carregarFichas(tx: Tx, episodios: { id: string; doenteId: 
     .from(reuniaoDecisoes)
     .where(and(inArray(reuniaoDecisoes.episodioId, ids), eq(reuniaoDecisoes.data, dataLisboa(agora))))
     .orderBy(reuniaoDecisoes.episodioId, desc(reuniaoDecisoes.ordemInsercao));
+  const idas = await tx
+    .selectDistinctOn([idasSu.episodioId])
+    .from(idasSu)
+    .where(inArray(idasSu.episodioId, ids))
+    .orderBy(idasSu.episodioId, desc(idasSu.ordemInsercao));
+  const rastreios = await tx
+    .selectDistinctOn([rastreiosNutricionais.episodioId])
+    .from(rastreiosNutricionais)
+    .where(inArray(rastreiosNutricionais.episodioId, ids))
+    .orderBy(rastreiosNutricionais.episodioId, desc(rastreiosNutricionais.ordemInsercao));
   return new Map(
     episodios.map((e) => {
+      const i = idas.find((l) => l.episodioId === e.id);
+      const n = rastreios.find((l) => l.episodioId === e.id);
       const a = alergias.find((l) => l.doenteId === e.doenteId);
       const p = planos.find((l) => l.episodioId === e.id);
       const s = escaladas.find((l) => l.episodioId === e.id);
@@ -109,6 +153,8 @@ export async function carregarFichas(tx: Tx, episodios: { id: string; doenteId: 
           ...(p && { planoCuidados: planoDeLinha(p) }),
           ...(s && { planoEscalada: escaladaDeLinha(s) }),
           ...(d && { decisaoHoje: decisaoDeLinha(d) }),
+          ...(i && { idaSu: idaDeLinha(i) }),
+          ...(n && { rastreioNutricional: rastreioDeLinha(n) }),
         },
       ];
     })
@@ -158,6 +204,29 @@ export async function gravarFicha(tx: Tx, antes: FichaDeEpisodio | undefined, de
       ...linhaAutoria(depois.decisaoHoje),
     });
   }
+  const ida = depois.idaSu;
+  if (ida && ida.id !== antes?.idaSu?.id) {
+    await tx.insert(idasSu).values({
+      ...linhaAutoria({ ...ida, em: ida.registadaEm }),
+      id: ida.id,
+      episodioId,
+      saiuEm: new Date(ida.em),
+      causa: ida.causa,
+      voltouEm: ida.voltouEm ? new Date(ida.voltouEm) : null,
+      voltouPor: ida.voltouPor ?? null,
+    });
+  } else if (ida?.voltouEm && !antes?.idaSu?.voltouEm) {
+    await tx.update(idasSu).set({ voltouEm: new Date(ida.voltouEm), voltouPor: ida.voltouPor }).where(eq(idasSu.id, ida.id));
+  }
+  const r = depois.rastreioNutricional;
+  if (r && r.id !== antes?.rastreioNutricional?.id) {
+    await tx.insert(rastreiosNutricionais).values({ id: r.id, episodioId, emRisco: r.emRisco, ...linhaAutoria(r) });
+  }
+}
+
+export async function gravarRespostaSatisfacao(tx: Tx, _antes: RespostaSatisfacao | undefined, depois: RespostaSatisfacao | undefined): Promise<void> {
+  semApagar(depois, 'respostas_satisfacao');
+  await tx.insert(respostasSatisfacao).values(depois);
 }
 
 // ------------------------------------------------------------------ reuniões

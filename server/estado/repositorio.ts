@@ -29,6 +29,7 @@ import {
   carregarReunioes,
   carregarTarefas,
   carregarTransportes,
+  gravarRespostaSatisfacao,
   gravarReuniao,
   gravarTarefa,
   gravarTransporte,
@@ -54,6 +55,7 @@ export function estadoVazio(): EstadoDominio {
     reunioes: [],
     tarefas: [],
     transportes: [],
+    respostasSatisfacao: [],
     malaCheckedIds: {},
     kmPoupadosHoje: 0,
     politicaElegibilidade: POLITICA_DGS_BASE,
@@ -104,6 +106,7 @@ export async function carregarEstado(tx: Tx, agora: Date): Promise<EstadoDominio
     reunioes: await carregarReunioes(tx),
     tarefas: await carregarTarefas(tx, agora),
     transportes: await carregarTransportes(tx, agora),
+    respostasSatisfacao: [],
     malaCheckedIds: await carregarMala(tx, agora),
     kmPoupadosHoje: await carregarKmPoupados(tx, agora),
     politicaElegibilidade: politica ?? POLITICA_DGS_BASE,
@@ -134,6 +137,7 @@ const AGREGADOS = [
   agregado({ chave: 'episodios', id: (x) => x.id, gravar: gravarEpisodio }),
   agregado({ chave: 'tarefas', id: (x) => x.id, gravar: gravarTarefa }),
   agregado({ chave: 'transportes', id: (x) => x.id, gravar: gravarTransporte }),
+  agregado({ chave: 'respostasSatisfacao', id: (x) => x.id, gravar: gravarRespostaSatisfacao }),
   agregado({ chave: 'avaliacoesUHD', id: (x) => x.id, gravar: gravarAvaliacao }),
   agregado({ chave: 'recusas', id: (x) => x.id, gravar: gravarRecusa }),
   agregado({ chave: 'monitorizacoes', id: (x) => x.id, gravar: gravarMonitorizacao }),
@@ -188,7 +192,8 @@ async function persistir(tx: Tx, antes: EstadoDominio | null, depois: EstadoDomi
     const novos = (depois[a.chave] as { id: string }[]).filter((x) => !antigos.has(x.id));
     for (const novo of recentePrimeiro ? [...novos].reverse() : novos) {
       await g(tx, undefined, novo, ctx);
-      ids.push(novo.id);
+      // O registo de acessos junta ids a pessoas e horas: com este, a resposta deixava de ser anónima.
+      if (a.chave !== 'respostasSatisfacao') ids.push(novo.id);
     }
     for (const atual of depois[a.chave] as { id: string }[]) {
       const velho = antigos.get(atual.id);
@@ -287,7 +292,7 @@ export async function reporEstadoDemo(tx: Tx, agora: Date): Promise<void> {
     truncate table doentes, equipas, candidatos_su, episodios_uhd, avaliacoes_uhd, registos_recusa,
       monitorizacoes_visita, pedidos_visita_nao_programada, amostras_biologicas, equipamentos,
       eventos_clinicos, conflitos_sync, politicas_elegibilidade, auditoria_politica, configuracao_it,
-      mala_verificacoes, indicadores_diarios, mensagens_hl7, moradas_internamento, sinais_vitais, reunioes, tarefas
+      mala_verificacoes, indicadores_diarios, mensagens_hl7, moradas_internamento, sinais_vitais, reunioes, tarefas, respostas_satisfacao
     cascade`);
   await carregarSeed(tx, agora);
 }

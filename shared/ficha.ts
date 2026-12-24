@@ -122,7 +122,7 @@ export interface PedidoTransporte {
   passos: { estado: EstadoTransporte; por: string; em: string }[];
 }
 
-export const TIPOS_ACONTECIMENTO = ['internamento', 'visita', 'sinais', 'nota', 'monitorizacao', 'plano', 'reuniao', 'transporte'] as const;
+export const TIPOS_ACONTECIMENTO = ['internamento', 'visita', 'sinais', 'nota', 'monitorizacao', 'plano', 'reuniao', 'transporte', 'hospital'] as const;
 export type TipoAcontecimento = (typeof TIPOS_ACONTECIMENTO)[number];
 export const LABELS_ACONTECIMENTO: Record<TipoAcontecimento, string> = {
   internamento: 'Admissão e alta',
@@ -133,6 +133,7 @@ export const LABELS_ACONTECIMENTO: Record<TipoAcontecimento, string> = {
   plano: 'Planos e alergias',
   reuniao: 'Reunião e tarefas',
   transporte: 'Transporte',
+  hospital: 'Idas ao hospital',
 };
 export interface Acontecimento {
   em: string;
@@ -142,4 +143,28 @@ export interface Acontecimento {
   titulo: string;
   detalhe?: string;
   autor?: string;
+}
+
+/** Ida não programada à urgência. `em` é a hora de saída de casa. */
+export interface IdaSU extends Autoria {
+  id: string;
+  causa: string;
+  registadaEm: string;
+  voltouEm?: string;
+  voltouPor?: string;
+}
+
+export interface RastreioNutricional extends Autoria {
+  id: string;
+  emRisco: boolean;
+}
+
+/** Resposta anónima ao questionário: só o mês, sem doente nem autor. */
+export interface RespostaSatisfacao {
+  id: string;
+  /** Primeiro dia do mês (AAAA-MM-01). */
+  mes: string;
+  respondente: 'doente' | 'cuidador';
+  /** 1 (muito insatisfeito) a 5 (muito satisfeito). */
+  nota: number;
 }

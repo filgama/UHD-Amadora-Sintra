@@ -29,7 +29,7 @@ export interface PropsSeccao {
   enviar: EnviarFicha;
 }
 
-const rascunhoDe = (p: Omit<PropsSeccao, 'enviar'>, parte: string) => `${prefixoRascunhos(p.perfil.id)}ficha:${parte}:${p.episodio.id}`;
+export const rascunhoDe = (p: Omit<PropsSeccao, 'enviar'>, parte: string) => `${prefixoRascunhos(p.perfil.id)}ficha:${parte}:${p.episodio.id}`;
 
 // ------------------------------------------------------------------ alergias
 

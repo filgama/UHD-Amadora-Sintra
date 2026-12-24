@@ -35,14 +35,14 @@ describe('GET /api/metricas', () => {
   });
 
   for (const [papel, id] of [['enfermeiro', '41820'], ['médico', '30914'], ['direção', '21405']] as const) {
-    it(`${papel} recebe 200 com 3 secções e 2 formulários`, async () => {
+    it(`${papel} recebe 200 com 4 secções e 2 formulários`, async () => {
       const pedir = await cliente(s, id);
       const r = await pedir('/api/metricas?ano=2026&mes=4');
       assert.equal(r.status, 200);
       const m = (await r.json()) as ResultadoMetricas;
       assert.equal(m.ano, 2026);
       assert.equal(m.mes, 4);
-      assert.equal(m.seccoes.length, 3);
+      assert.equal(m.seccoes.length, 4);
       assert.equal(m.formularios.length, 2);
     });
   }

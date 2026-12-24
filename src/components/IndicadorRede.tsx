@@ -4,6 +4,7 @@ import { alertasPorEnviar, descreverRecusado } from '../api/aplicacaoLocal';
 import type { PedidoFila } from '../api/filaOffline';
 import type { EpisodioUHD } from '../types/uhd';
 import { EdsButton } from './eds/EdsPrimitives';
+import { contar } from '../../shared/texto';
 
 /** Um alerta clínico que ainda não chegou ao hospital: a equipa tem de ligar, ninguém mais o está a ver. */
 export function AlertaPorEnviar({ quantos, telefone }: { quantos: number; telefone: string }) {
@@ -53,12 +54,12 @@ export function IndicadorRede({ semRede, pedidos, episodios, cifrado, ilegiveis,
         aria-expanded={aberto}
         aria-label={`Ligação: ${rotulo}`}
         onClick={() => setAberto((v) => !v)}
-        className={`min-h-[32px] px-2 inline-flex items-center gap-1.5 rounded-[var(--eds-shape-small)] text-xs font-semibold cursor-pointer hover:bg-[var(--eds-state-hovered-alt-neutral)] ${
+        className={`min-h-[32px] max-lg:min-h-[44px] px-2 inline-flex items-center gap-1.5 rounded-[var(--eds-shape-small)] text-xs font-semibold cursor-pointer hover:bg-[var(--eds-state-hovered-alt-neutral)] ${
           problema ? 'text-[var(--eds-text-icon-orange)]' : 'text-[var(--eds-text-icon-label)]'
         }`}
       >
         {semRede ? <CloudOff className="w-4 h-4 max-[360px]:hidden" aria-hidden="true" /> : <Wifi className="w-4 h-4" aria-hidden="true" />}
-        <span className={problema ? 'flex flex-col sm:flex-row sm:gap-1 max-sm:text-[11px] leading-tight text-left whitespace-nowrap' : 'sr-only'}>
+        <span className={problema ? 'flex flex-col sm:flex-row sm:gap-1 max-sm:text-xs leading-tight text-left whitespace-nowrap' : 'sr-only'}>
           {semRede && <span>Sem rede</span>}
           {semRede && n > 0 && <span className="max-sm:hidden">·</span>}
           {n > 0 && <span>{n} por enviar</span>}
@@ -91,7 +92,7 @@ export function IndicadorRede({ semRede, pedidos, episodios, cifrado, ilegiveis,
           </ul>
           {(ilegiveis > 0 || cofreIndisponivel) && (
             <p role="alert" className="text-xs font-semibold text-[var(--eds-text-icon-red)]">
-              {ilegiveis > 0 ? `${ilegiveis} registo(s) guardado(s)` : 'Pode haver registos guardados'} neste dispositivo que
+              {ilegiveis > 0 ? `Há ${contar(ilegiveis, 'registo guardado', 'registos guardados')}` : 'Pode haver registos guardados'} neste dispositivo que
               não se conseguiram abrir. Não os apague: feche e volte a abrir a aplicação ou fale com a Informática.
             </p>
           )}

@@ -11,6 +11,7 @@ import { horaParaMinutos } from '../../engine/geoRouting';
 import type { EpisodioUHD, EquipaTurno } from '../../types/uhd';
 import { permitirClinico } from './permissoes';
 import { diaHora, horaHHMM } from './tempo';
+import { contar } from '../../../shared/texto';
 
 /** Fator de trânsito por omissão (valor inicial do App; o App deixa o utilizador alterá-lo, por isso é opcional na entrada). */
 const FATOR_TRANSITO = 1.1;
@@ -48,12 +49,12 @@ export const toggleEquipaAtiva: DefinicaoComando<{ equipaId: string; confirmarSe
     if (doentes.length > 0 && !confirmarSemEquipa) {
       throw new ErroComando(
         'conflito',
-        `${equipa.nome} tem ${doentes.length} doente(s) por visitar. Passe-os para outra equipa ou confirme que ficam sem equipa.`,
+        `${equipa.nome} tem ${contar(doentes.length, 'doente', 'doentes')} por visitar. Passe-os para outra equipa ou confirme que ficam sem equipa.`,
       );
     }
     return {
       ...(doentes.length > 0 && {
-        mensagem: `${equipa.nome} indisponível: ${doentes.length} doente(s) por visitar ficaram sem equipa. Reotimize as rotas ou transfira-os.`,
+        mensagem: `${equipa.nome} indisponível: sem equipa ${contar(doentes.length, 'doente', 'doentes')} por visitar. Reotimize as rotas ou transfira-os.`,
       }),
       estado: {
         ...estado,
@@ -83,7 +84,7 @@ export const otimizarRotas: DefinicaoComando<{ fatorTransito?: number }, ResumoO
       horaParaMinutos(horaHHMM(ctx.agora)),
     );
     const detalheJanelas =
-      res.violacoesResolvidas > 0 ? ` · ${res.violacoesResolvidas} conflito(s) de janela resolvido(s)` : '';
+      res.violacoesResolvidas > 0 ? ` · ${contar(res.violacoesResolvidas, 'conflito de horário resolvido', 'conflitos de horário resolvidos')}` : '';
     return {
       estado: {
         ...estado,

@@ -459,7 +459,7 @@ export function ListaTarefas({ tarefas, nomeDoente, enviar }: { tarefas: Tarefa[
             <EdsButton
               variant="neutral"
               size="sm"
-              className="max-sm:!min-h-[44px] shrink-0"
+              className=" shrink-0"
               disabled={aEnviar !== null}
               aria-label={`Concluir tarefa: ${t.texto}`}
               onClick={async () => {
@@ -543,13 +543,13 @@ function Transporte({ t, soLeitura, enviar }: { t: PedidoTransporte; soLeitura: 
       )}
       {seguinte && !soLeitura && (
         <div className="flex flex-wrap gap-2">
-          <EdsButton variant="neutral" size="sm" className="max-sm:!min-h-[44px]" disabled={aEnviar} onClick={() => void passar(seguinte)}>
+          <EdsButton variant="neutral" size="sm" className="" disabled={aEnviar} onClick={() => void passar(seguinte)}>
             Passar a «{LABELS_ESTADO_TRANSPORTE[seguinte]}»
           </EdsButton>
           <EdsButton
             variant="ghost"
             size="sm"
-            className="max-sm:!min-h-[44px]"
+            className=""
             disabled={aEnviar}
             onClick={() => window.confirm('Cancelar este pedido de transporte?') && void passar('cancelado')}
           >

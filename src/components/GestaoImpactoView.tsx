@@ -23,6 +23,7 @@ import {
   ORDEM_ESCALOES_DESLOCACAO,
 } from '../engine/visitMonitoring';
 import { EdsBadge } from './eds/EdsPrimitives';
+import { contar, numeroPt } from '../../shared/texto';
 
 interface GestaoImpactoViewProps {
   episodios: EpisodioUHD[];
@@ -84,7 +85,7 @@ export function GestaoImpactoView({
       <div className="eds-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="eds-h3 font-bold text-[var(--eds-text-icon-default)]">
-            Impacto &amp; Gestão UHD
+            Resultados da UHD
           </h2>
           <p className="text-xs text-[var(--eds-text-icon-label)] mt-1">
             Só o que está registado na aplicação. Os totais por mês estão em Métricas · ULS Amadora/Sintra
@@ -93,7 +94,7 @@ export function GestaoImpactoView({
       </div>
 
       {/* 4-Column Executive KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 max-sm:gap-3 lg:grid-cols-3 gap-4">
         <div className="eds-card p-5">
           <div className="text-xs font-semibold text-[var(--eds-text-icon-label)]">
             Dias em casa dos doentes atuais
@@ -108,7 +109,7 @@ export function GestaoImpactoView({
 
         <div className="eds-card p-5">
           <div className="text-xs font-semibold text-[var(--eds-text-icon-label)]">
-            Taxa de Conversão do SU
+            Doentes da urgência admitidos
           </div>
           <div className="text-3xl font-bold font-mono-tabular text-[var(--eds-text-icon-default)] mt-2">
             {kpis.taxaConversaoPct === null ? 'Sem dados' : `${kpis.taxaConversaoPct}%`}
@@ -123,7 +124,7 @@ export function GestaoImpactoView({
             Quilómetros poupados hoje
           </div>
           <div className="text-3xl font-bold font-mono-tabular text-[var(--eds-text-icon-default)] mt-2">
-            {kpis.kmPoupadosHoje} km
+            {numeroPt(kpis.kmPoupadosHoje)} km
           </div>
           <div className="text-xs text-[var(--eds-text-icon-label)] mt-1.5">
             Estimativa das rotas otimizadas hoje
@@ -139,31 +140,31 @@ export function GestaoImpactoView({
       >
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
           <h3 className="eds-h4 font-bold text-[var(--eds-text-icon-default)]">
-            Monitorização de Visitas &amp; Níveis de Prevenção (P1–P4)
+            Visitas e níveis de prevenção (P1–P4)
           </h3>
           <div className="text-xs text-[var(--eds-text-icon-label)] font-mono-tabular">
-            {kpisMon.totalRegistos} registo(s) · {kpisMon.pedidosNaoProgramadosPendentes} alerta(s)
-            P2/P4 pendente(s)
+            {contar(kpisMon.totalRegistos, 'registo', 'registos')} ·{' '}
+            {contar(kpisMon.pedidosNaoProgramadosPendentes, 'alerta P2/P4 pendente', 'alertas P2/P4 pendentes')}
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 max-sm:gap-3 lg:grid-cols-4 gap-4">
           <div className="eds-card p-4">
             <div className="text-xs font-semibold text-[var(--eds-text-icon-label)]">
-              Visitas Presenciais
+              Visitas presenciais
             </div>
             <div className="text-2xl font-bold font-mono-tabular text-[var(--eds-text-icon-default)] mt-1.5">
               {kpisMon.totalPresenciais}
             </div>
             <div className="text-xs text-[var(--eds-text-icon-label)] mt-1 font-mono-tabular">
-              {kpisMon.presenciaisProgramadas} programada(s) · {kpisMon.presenciaisNaoProgramadas}{' '}
-              não prog.
+              {contar(kpisMon.presenciaisProgramadas, 'programada', 'programadas')} ·{' '}
+              {contar(kpisMon.presenciaisNaoProgramadas, 'não programada', 'não programadas')}
             </div>
           </div>
 
           <div className="eds-card p-4">
             <div className="text-xs font-semibold text-[var(--eds-text-icon-label)]">
-              Avaliações Telefónicas
+              Avaliações por telefone
             </div>
             <div className="text-2xl font-bold font-mono-tabular text-[var(--eds-text-icon-default)] mt-1.5">
               {kpisMon.totalTelefonicas}
@@ -176,7 +177,7 @@ export function GestaoImpactoView({
 
           <div className="eds-card p-4">
             <div className="text-xs font-semibold text-[var(--eds-text-icon-label)]">
-              Resolução Telefónica Sem Visita
+              Resolvido por telefone, sem visita
             </div>
             <div className="text-2xl font-bold font-mono-tabular text-[var(--eds-text-icon-green)] mt-1.5">
               {kpisMon.taxaResolucaoTelefonicaPct}%
@@ -189,13 +190,13 @@ export function GestaoImpactoView({
 
           <div className="eds-card p-4">
             <div className="text-xs font-semibold text-[var(--eds-text-icon-label)]">
-              Tipologia de Equipa
+              Registos por equipa
             </div>
             <div className="text-2xl font-bold font-mono-tabular text-[var(--eds-text-icon-default)] mt-1.5">
-              {kpisMon.avaliacoesConjuntas} Conj. / {kpisMon.avaliacoesSingulares} Sing.
+              {kpisMon.avaliacoesConjuntas} / {kpisMon.avaliacoesSingulares}
             </div>
             <div className="text-xs text-[var(--eds-text-icon-label)] mt-1">
-              Multidisciplinar vs. categoria única
+              Várias profissões / uma só
             </div>
           </div>
         </div>
@@ -204,7 +205,7 @@ export function GestaoImpactoView({
           <div className="lg:col-span-6 eds-card p-5 space-y-4">
             <div>
               <h4 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
-                Níveis de Prevenção Telefónica (P1–P4)
+                Níveis de prevenção por telefone (P1–P4)
               </h4>
               <p className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
                 Classificação das chamadas iniciadas por utentes, família ou cuidadores.
@@ -246,10 +247,10 @@ export function GestaoImpactoView({
           <div className="lg:col-span-6 eds-card p-5 space-y-4">
             <div>
               <h4 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
-                Duração Real de Deslocação (Hospital - Casa)
+                Tempo de viagem do hospital a casa
               </h4>
               <p className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
-                Distribuição pelos 4 escalões oficiais reportados nas visitas presenciais.
+                Escolhido pelas equipas nas visitas presenciais.
               </p>
             </div>
 
@@ -268,7 +269,7 @@ export function GestaoImpactoView({
                         {LABELS_ESCALAO_DESLOCACAO[esc]}
                       </span>
                       <span className="font-mono-tabular font-bold text-[var(--eds-text-icon-default)] shrink-0">
-                        {count} visita(s)
+                        {contar(count, 'visita', 'visitas')}
                       </span>
                     </div>
                     <div className="h-2 bg-[var(--eds-background-fill-04)] rounded-[var(--eds-shape-small)] overflow-hidden">
@@ -289,7 +290,7 @@ export function GestaoImpactoView({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <section className="lg:col-span-6 eds-card p-5 space-y-4">
           <h3 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
-            Motivos de Não Admissão UHD (11 Motivos Oficiais)
+            Motivos de não admissão
           </h3>
 
           <div className="space-y-2.5">
@@ -297,14 +298,14 @@ export function GestaoImpactoView({
               <div
                 key={item.motivo}
                 title={item.labelCompleto}
-                className={`space-y-1 ${item.total === 0 ? 'opacity-60' : ''}`}
+                className="space-y-1"
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-medium text-[var(--eds-text-icon-default)] truncate">
+                  <span className="font-medium text-[var(--eds-text-icon-default)]">
                     {item.labelCurto}
                   </span>
                   <span className="font-mono-tabular font-bold text-[var(--eds-text-icon-default)] shrink-0">
-                    {item.total} caso(s)
+                    {contar(item.total, 'caso', 'casos')}
                   </span>
                 </div>
                 <div className="h-2 bg-[var(--eds-background-fill-04)] rounded-[var(--eds-shape-small)] overflow-hidden">
@@ -320,7 +321,7 @@ export function GestaoImpactoView({
 
         <section className="lg:col-span-6 eds-card p-5 space-y-4">
           <h3 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
-            Registo Recente de Não Admissões
+            Não admissões recentes
           </h3>
 
           <div className="divide-y divide-[var(--eds-border-subtle-divider)]">
@@ -335,7 +336,7 @@ export function GestaoImpactoView({
                   className="py-2.5 flex flex-col sm:flex-row sm:items-start justify-between gap-2 text-xs"
                 >
                   <div className="min-w-0">
-                    <div className="font-semibold text-[var(--eds-text-icon-default)] truncate">
+                    <div className="font-semibold text-[var(--eds-text-icon-default)]">
                       {r.candidatoNome} · {r.diagnostico}
                     </div>
                     <div className="text-[var(--eds-text-icon-label)] mt-0.5">

@@ -4,6 +4,7 @@ import type { EpisodioUHD } from '../types/uhd';
 import { CAMPOS_VITAIS, LIMITES_VITAIS } from '../../shared/limitesVitais';
 import { rotuloMedicao } from '../dominio/vitaisUi';
 import { EdsButton } from './eds/EdsPrimitives';
+import { contar } from '../../shared/texto';
 
 interface Props {
   emergencias: RegistoEmergencia[];
@@ -30,7 +31,7 @@ export function EmergenciasPorAssociar({ emergencias, episodios, mecanografico, 
       ))}
       {outros.length > 0 && (
         <p className="text-xs">
-          Há {outros.length} registo(s) de emergência neste dispositivo com outro número mecanográfico (
+          Há {contar(outros.length, 'registo', 'registos')} de emergência neste dispositivo com outro número mecanográfico (
           {[...new Set(outros.map((r) => r.mecanografico.trim()))].join(', ')}). Só essa pessoa os pode confirmar.
         </p>
       )}

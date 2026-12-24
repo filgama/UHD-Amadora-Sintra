@@ -8,6 +8,7 @@ import type {
   RotaEquipaCalculada,
   SimulacaoWhatIf,
 } from '../types/uhd';
+import { contar } from '../../shared/texto';
 
 // Hospital Prof. Doutor Fernando Fonseca (HFF) — IC19, Amadora
 export const HFF_COORDS: Coordenadas = {
@@ -31,7 +32,7 @@ export const ISOCRONAS_HFF: {
 }[] = [
   {
     minutos: 20,
-    label: 'Isócrona 20 min (Amadora / Queluz / Massamá)',
+    label: 'Até 20 min de carro (Amadora / Queluz / Massamá)',
     cor: '#096F35',
     fillOpacity: 0.1,
     poligono: [
@@ -48,7 +49,7 @@ export const ISOCRONAS_HFF: {
   },
   {
     minutos: 30,
-    label: 'Isócrona 30 min DGS (Cacém / Rio de Mouro / Mem Martins)',
+    label: 'Até 30 min de carro (Cacém / Rio de Mouro / Mem Martins)',
     cor: '#1D5B8C',
     fillOpacity: 0.07,
     poligono: [
@@ -65,7 +66,7 @@ export const ISOCRONAS_HFF: {
   },
   {
     minutos: 45,
-    label: 'Isócrona 45 min (Sintra Vila / Colares / Periferia)',
+    label: 'Até 45 min de carro (Sintra Vila / Colares / Periferia)',
     cor: '#B89100',
     fillOpacity: 0.05,
     poligono: [
@@ -553,7 +554,7 @@ export function simularImpactoWhatIf(
 
   const resumo =
     impactoJanelas.length > 0
-      ? `Admitir este doente acrescenta +${deltaMinutos} min (+${deltaKm} km) à ${equipaNome} e provoca conflito em ${impactoJanelas.length} janela(s) horária(s).`
+      ? `Admitir este doente acrescenta +${deltaMinutos} min (+${deltaKm} km) à ${equipaNome} e provoca conflito em ${contar(impactoJanelas.length, 'janela horária', 'janelas horárias')}.`
       : `Admitir este doente acrescenta +${deltaMinutos} min (+${deltaKm} km) à ${equipaNome} sem atrasar janelas terapêuticas.`;
 
   return {

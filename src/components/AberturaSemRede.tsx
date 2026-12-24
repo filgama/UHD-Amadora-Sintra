@@ -8,6 +8,7 @@ import { classificarSinaisVitais } from '../engine/clinicalOps';
 import { CAMPOS_VITAIS, LIMITES_VITAIS, vitaisAConfirmar } from '../../shared/limitesVitais';
 import { AlertaPorEnviar } from './IndicadorRede';
 import { EdsButton, EdsSystemNotification } from './eds/EdsPrimitives';
+import { contar } from '../../shared/texto';
 
 type Campos = Pick<RegistoEmergencia, 'mecanografico' | 'processo' | 'vitais' | 'nota' | 'valoresConfirmados'>;
 const VAZIO: Campos = {
@@ -82,7 +83,7 @@ export function AberturaSemRede() {
       )}
       {pendentes.length + emergencias.length > 0 && (
         <div>
-          <p className="font-semibold">{pendentes.length + emergencias.length} registo(s) por enviar neste dispositivo</p>
+          <p className="font-semibold">{contar(pendentes.length + emergencias.length, 'registo', 'registos')} por enviar neste dispositivo</p>
           <ul className="mt-1 text-xs text-[var(--eds-text-icon-label)] space-y-0.5">
             {pendentes.map((p) => (
               <li key={p.idComando}>{descreverSemDoente(p)}</li>

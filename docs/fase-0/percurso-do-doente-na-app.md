@@ -57,12 +57,12 @@ Nota importante: quase todos os comandos clínicos usam a mesma regra, «qualque
 
 | | |
 |---|---|
-| **Ecrã** | Não há ecrã próprio: acontece no momento de submeter a avaliação com «sim». O doente passa a ser visível em **Internados UHD**, **Mapa & Rotas** e **Mala & Logística**. |
+| **Ecrã** | Não há ecrã próprio: acontece no momento de submeter a avaliação com «sim». O doente passa a ser visível em **Internados UHD**, **Mapa e rotas** e **Mala e material**. |
 | **Quem faz** | Clínico (o mesmo passo 2). |
 | **O que o sistema faz sozinho** | Escolhe a equipa (a recomendada pelo ecrã, senão a primeira ativa), põe o doente no fim da rota dessa equipa, cria uma ficha de acesso à casa («ficha de sobrevivência») com valores por defeito, copia os sinais vitais do candidato, copia os procedimentos previstos e cria uma «prescrição» inicial com texto genérico («Plano admissão UHD (código)»). |
 | **Valores por defeito que ninguém escolhe** | Dia de internamento 1; **previsão de alta 4 dias**; risco 3; estacionamento «Moderado»; campainha «Funcional»; animais «Sem registo»; código do prédio «Confirmar na 1ª visita»². |
 | **Transferência para casa** | Só se grava a **data prevista** e o **tipo de transporte** (própria viatura, ambulância sentado/cadeira/maca, outro). Não há registo de que a transferência realmente aconteceu, nem da hora de chegada a casa, nem de quem a fez. |
-| **Mudança de equipa/viatura** | `transferirDoenteEquipa` (ecrã Mapa & Rotas): muda o doente de equipa e recalcula ETAs e mala. Isto é só uma mudança de rota, não é «transferência» clínica. |
+| **Mudança de equipa/viatura** | `transferirDoenteEquipa` (ecrã Mapa e rotas): muda o doente de equipa e recalcula ETAs e mala. Isto é só uma mudança de rota, não é «transferência» clínica. |
 | **O que fica guardado** | `episodios_uhd` (`EpisodioUHD`: doente, morada, equipa, diagnóstico, datas de admissão e alta prevista, estado, risco), `fichas_sobrevivencia`, `episodio_procedimentos`, `prescricoes` (versão 1), `notas_evolucao` (primeira nota «Admitido em UHD…»). |
 | **O que o utilizador vê depois** | Mensagem «admitido em cama virtual UHD». Linha nova em Internados UHD. |
 
@@ -89,7 +89,7 @@ Acima da tabela aparecem os **alertas operacionais**: pedidos P2/P4, doentes no 
 
 | | |
 |---|---|
-| **Ecrã** | **Mapa & Rotas** (`MapaRotasView`). |
+| **Ecrã** | **Mapa e rotas** (`MapaRotasView`). |
 | **O que faz** | Ativar/desativar equipas, otimizar rotas, subir/descer a paragem na rota, mudar o doente de equipa, resolver alerta «lone worker». |
 | **Comandos** | `toggleEquipaAtiva`, `otimizarRotas`, `reordenarParagem`, `transferirDoenteEquipa`, `resolverLoneWorker`. |
 | **O que fica guardado** | Posição na rota e visita do dia (`visitas`: chegada, saída, atraso), equipa do episódio. |
@@ -99,7 +99,7 @@ Acima da tabela aparecem os **alertas operacionais**: pedidos P2/P4, doentes no 
 
 | | |
 |---|---|
-| **Ecrã** | **Mala & Logística** (`MalaLogisticaView`). |
+| **Ecrã** | **Mala e material** (`MalaLogisticaView`). |
 | **O que faz** | Lista de verificação da mala por equipa, gerada a partir dos procedimentos dos doentes da equipa; amostras biológicas (colhida → em transporte → entregue ao laboratório); equipamentos (em domicílio → recolhido → higienização → pronto). |
 | **Comandos** | `toggleItemMala`, `entregarAmostraLab`, `avancarEstadoEquipamento`. |
 | **O que fica guardado** | `mala_verificacoes`, `amostras_biologicas`, `equipamentos` (ligados ao episódio). |
@@ -108,7 +108,7 @@ Acima da tabela aparecem os **alertas operacionais**: pedidos P2/P4, doentes no 
 
 | | |
 |---|---|
-| **Ecrã** | **Modo Terreno** (`ModoTerrenoView`). Funciona também sem rede («Modo Offline»), com fila de envio e sincronização. |
+| **Ecrã** | **Modo Terreno** (`ModoTerrenoView`). Funciona também sem rede («Trabalhar sem rede», em «Opções do turno»), com fila de envio e sincronização. |
 | **Quem faz** | Clínico, em visita ao domicílio. |
 | **Passos no ecrã** | **1.** Chegada ao domicílio (check-in por GPS ou manual) e registo de atrasos. **2.** Sinais vitais, administração de terapêutica, colheita de sangue, nota de evolução rápida. **3.** Monitorização de visita (o mesmo formulário da lista). **4.** Concluir visita (check-out). |
 | **Também mostra** | Ficha de acesso à casa (prédio, andar, campainha, estacionamento, animais, cuidador). |
@@ -229,8 +229,8 @@ Para ver «tudo» sobre um doente, hoje é preciso passar por vários separadore
 | Como chegar a casa, cuidador, animais, campainha | Só no Terreno | Modo Terreno |
 | Sinais vitais anteriores | **Em lado nenhum** (só na base de dados) | — |
 | Notas de evolução | **Em lado nenhum** (só na base de dados) | — |
-| Que equipa o vê, em que ordem, a que horas, quanto tempo de viagem | Mapa & Rotas | Mapa & Rotas |
-| Que material leva (mala), amostras e equipamentos em casa | Mala & Logística | Mala & Logística |
+| Que equipa o vê, em que ordem, a que horas, quanto tempo de viagem | Mapa e rotas | Mapa e rotas |
+| Que material leva (mala), amostras e equipamentos em casa | Mala e material | Mala e material |
 | Se o candidato original foi avaliado antes de ser admitido, e com que dados do SU | Radar SU (vista de avaliados) | Radar SU |
 | Eventos de terreno (check-ins, administrações, atrasos) | Só na área IT | Backoffice IT |
 | Quantos dias esteve internado, se teve alta | Só em agregados, não por doente | Métricas |

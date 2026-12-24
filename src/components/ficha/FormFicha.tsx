@@ -156,7 +156,7 @@ export function Linha({ rotulo, valor }: { rotulo: string; valor?: string }) {
 }
 
 export const BotaoEditar = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => (
-  <EdsButton variant="neutral" size="sm" className="max-sm:!min-h-[44px] shrink-0" onClick={onClick}>
+  <EdsButton variant="neutral" size="sm" className=" shrink-0" onClick={onClick}>
     {children}
   </EdsButton>
 );

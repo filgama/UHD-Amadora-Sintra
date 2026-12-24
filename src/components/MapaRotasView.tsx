@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import {
   AlertTriangle,
+  Clock,
   ArrowDown,
   ArrowUp,
   CheckCircle2,
@@ -24,6 +25,7 @@ import {
 } from '../engine/geoRouting';
 import { semVisitaHoje } from '../engine/rota';
 import { EdsBadge, EdsButton, EdsSystemNotification } from './eds/EdsPrimitives';
+import { contar, numeroPt } from '../../shared/texto';
 
 interface MapaRotasViewProps {
   episodios: EpisodioUHD[];
@@ -38,6 +40,12 @@ interface MapaRotasViewProps {
   onReordenarParagem: (episodioId: string, direcao: 'up' | 'down') => void;
   onConfirmarPinCandidato: (candidatoId: string, coords: Coordenadas) => void;
   onCancelarAjustePin: () => void;
+}
+
+/** Minutos que a equipa chega antes de a janela abrir; 0 se chega já dentro dela. */
+function esperaMin(chegada: string, inicio: string): number {
+  const min = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+  return Math.max(0, min(inicio) - min(chegada));
 }
 
 export function MapaRotasView({
@@ -221,7 +229,7 @@ export function MapaRotasView({
           const isEditing = c.id === candidatoAjustePinId;
           const candIcon = L.divIcon({
             className: '',
-            html: `<div style="width:24px;height:24px;border-radius:4px;background:${isEditing ? '#E9B903' : '#FDF6DC'};color:${isEditing ? '#1F2022' : '#B89100'};border:2px solid #E9B903;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;box-shadow:0 2px 6px rgba(31,32,34,0.22);">SU</div>`,
+            html: `<div style="width:24px;height:24px;border-radius:4px;background:${isEditing ? '#E9B903' : '#FDF6DC'};color:${isEditing ? '#1F2022' : '#6B5400'};border:2px solid #E9B903;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;box-shadow:0 2px 6px rgba(31,32,34,0.22);">SU</div>`,
             iconSize: [24, 24],
             iconAnchor: [12, 12],
           });
@@ -280,32 +288,30 @@ export function MapaRotasView({
       )}
 
       {/* Top Controls Bar */}
-      <div className="eds-card p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+      <div className="eds-card p-5 space-y-4">
         <div className="space-y-1 min-w-0">
           <h2 className="eds-h3 font-bold text-[var(--eds-text-icon-default)]">
-            Mapa Amadora-Sintra &amp; Otimização de Rotas
+            Rotas de hoje
           </h2>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[var(--eds-text-icon-label)]">
-            <span>Rede viária Amadora e Sintra</span>
-            <span aria-hidden="true">·</span>
             <span className="font-mono-tabular font-semibold text-[var(--eds-text-icon-default)]">
-              {kmTotal} km totais hoje
+              {numeroPt(kmTotal)} km no total
             </span>
             <EdsBadge severity={totalViolacoes === 0 ? 'success' : 'high'}>
               {totalViolacoes === 0
-                ? 'Todas as janelas terapêuticas cumpridas'
-                : `${totalViolacoes} janela(s) em risco`}
+                ? 'Sem atrasos previstos'
+                : `${contar(totalViolacoes, 'janela', 'janelas')} em risco`}
             </EdsBadge>
             {ultimoResultadoOtimizacao && (
               <EdsBadge severity="info" className="font-mono-tabular">
-                Última otimização: -{ultimoResultadoOtimizacao.kmPoupados} km / -
+                Última otimização: -{numeroPt(ultimoResultadoOtimizacao.kmPoupados)} km / -
                 {ultimoResultadoOtimizacao.minutosPoupados} min
               </EdsBadge>
             )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center xl:justify-end gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-xs text-[var(--eds-text-icon-default)] bg-[var(--eds-background-fill-03)] border border-[var(--eds-border-default)] rounded-[var(--eds-shape-small)] px-3 py-1.5">
             <span className="whitespace-nowrap font-semibold">Trânsito IC19/CRIL:</span>
             <input
@@ -329,7 +335,7 @@ export function MapaRotasView({
             onClick={() => setMostrarIsocronas((v) => !v)}
           >
             <Layers className="w-3.5 h-3.5" aria-hidden="true" />
-            Isócronas 20/30/45m
+            Zonas de 20, 30 e 45 min
           </EdsButton>
 
           <EdsButton
@@ -339,12 +345,12 @@ export function MapaRotasView({
             onClick={() => setMostrarCandidatosSU((v) => !v)}
           >
             <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-            Candidatos SU
+            Doentes na urgência
           </EdsButton>
 
-          <EdsButton variant="primary" size="sm" onClick={onOtimizarRotas}>
+          <EdsButton variant="primary" size="sm" className="sm:ml-auto" onClick={onOtimizarRotas}>
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-            Otimizar Rotas do Dia
+            Otimizar rotas
           </EdsButton>
         </div>
       </div>
@@ -355,7 +361,7 @@ export function MapaRotasView({
           <div
             ref={mapContainerRef}
             data-testid="leaflet-map"
-            className="w-full h-[540px]"
+            className="w-full h-[360px] sm:h-[540px]"
           />
           <div className="px-4 py-2.5 border-t border-[var(--eds-border-subtle-divider)] bg-[var(--eds-background-fill-03)] flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--eds-text-icon-label)]">
             <span className="font-semibold text-[var(--eds-text-icon-default)]">
@@ -363,8 +369,8 @@ export function MapaRotasView({
             </span>
             <span className="font-semibold text-[var(--eds-data-viz-green)]">Equipa A</span>
             <span className="font-semibold text-[var(--eds-data-viz-blue)]">Equipa B</span>
-            <span className="font-semibold text-[var(--eds-text-icon-red)]">Alerta / Atraso</span>
-            <span className="font-semibold text-[var(--eds-text-icon-orange)]">Candidato SU</span>
+            <span className="font-semibold text-[var(--eds-text-icon-red)]">Alerta ou atraso</span>
+            <span className="font-semibold text-[var(--eds-text-icon-orange)]">Doente na urgência</span>
           </div>
         </div>
 
@@ -385,12 +391,12 @@ export function MapaRotasView({
                     </h3>
                   </div>
                   <div className="text-xs text-[var(--eds-text-icon-label)] mt-0.5 font-mono-tabular">
-                    {rota.distanciaTotalKm} km · Viagem {rota.tempoViagemTotalMin} min · Regresso{' '}
+                    {numeroPt(rota.distanciaTotalKm)} km · Viagem {rota.tempoViagemTotalMin} min · Regresso{' '}
                     {rota.horaRegressoHospital}
                   </div>
                 </div>
                 <EdsBadge severity="neutral" className="font-mono-tabular">
-                  {rota.paragens.length} visita(s)
+                  {contar(rota.paragens.length, 'visita', 'visitas')}
                 </EdsBadge>
               </div>
 
@@ -413,7 +419,7 @@ export function MapaRotasView({
                           <div className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
                             {paragem.freguesia} ·{' '}
                             <span className="font-mono-tabular">
-                              +{paragem.distanciaDesdeAnteriorKm} km ({paragem.tempoViagemMin} min)
+                              +{numeroPt(paragem.distanciaDesdeAnteriorKm)} km ({paragem.tempoViagemMin} min)
                             </span>
                           </div>
                         </div>
@@ -422,24 +428,31 @@ export function MapaRotasView({
                           <div className="text-xs font-mono-tabular font-semibold text-[var(--eds-text-icon-default)]">
                             Prev. {paragem.etaChegada}
                           </div>
-                          <div className="text-[11px] font-mono-tabular text-[var(--eds-text-icon-label)]">
+                          <div className="text-xs font-mono-tabular text-[var(--eds-text-icon-label)]">
                             Janela {paragem.janelaInicio}–{paragem.janelaFim}
                           </div>
                         </div>
                       </div>
 
                       <div className="flex items-center justify-between gap-2 pt-1">
-                        <div className="text-[11px]">
+                        <div className="text-xs">
                           {paragem.violacaoJanelaMin > 0 ? (
                             <EdsBadge severity="high">
                               <AlertTriangle className="w-3 h-3" aria-hidden="true" />
                               Atraso +{paragem.violacaoJanelaMin} min
                             </EdsBadge>
                           ) : (
+                            esperaMin(paragem.etaChegada, paragem.janelaInicio) > 0 ? (
+                            <span className="inline-flex items-center gap-1 font-semibold text-[var(--eds-text-icon-default)]">
+                              <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              Chega {esperaMin(paragem.etaChegada, paragem.janelaInicio)} min antes da janela
+                            </span>
+                            ) : (
                             <span className="inline-flex items-center gap-1 font-semibold text-[var(--eds-text-icon-green)]">
                               <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                              Dentro da janela ({paragem.duracaoVisitaMin} min visita)
+                              Dentro da janela (visita de {paragem.duracaoVisitaMin} min)
                             </span>
+                            )
                           )}
                         </div>
 
@@ -449,7 +462,7 @@ export function MapaRotasView({
                             disabled={idx === 0}
                             onClick={() => onReordenarParagem(paragem.episodioId, 'up')}
                             aria-label={`Subir ordem de ${paragem.nomeDoente}`}
-                            className="p-1.5 text-[var(--eds-text-icon-default)] hover:bg-[var(--eds-state-hovered-alt-neutral)] disabled:opacity-30 rounded-[var(--eds-shape-small)] border border-[var(--eds-border-default)] cursor-pointer disabled:cursor-not-allowed"
+                            className="p-1.5 text-[var(--eds-text-icon-default)] hover:bg-[var(--eds-state-hovered-alt-neutral)] disabled:text-[var(--eds-text-icon-hint)] disabled:border-[var(--eds-border-subtle-divider)] w-9 max-lg:w-11 h-9 max-lg:h-11 inline-flex items-center justify-center shrink-0 rounded-[var(--eds-shape-small)] border border-[var(--eds-border-default)] cursor-pointer disabled:cursor-not-allowed"
                           >
                             <ArrowUp className="w-3.5 h-3.5" />
                           </button>
@@ -458,7 +471,7 @@ export function MapaRotasView({
                             disabled={idx === rota.paragens.length - 1}
                             onClick={() => onReordenarParagem(paragem.episodioId, 'down')}
                             aria-label={`Descer ordem de ${paragem.nomeDoente}`}
-                            className="p-1.5 text-[var(--eds-text-icon-default)] hover:bg-[var(--eds-state-hovered-alt-neutral)] disabled:opacity-30 rounded-[var(--eds-shape-small)] border border-[var(--eds-border-default)] cursor-pointer disabled:cursor-not-allowed"
+                            className="p-1.5 text-[var(--eds-text-icon-default)] hover:bg-[var(--eds-state-hovered-alt-neutral)] disabled:text-[var(--eds-text-icon-hint)] disabled:border-[var(--eds-border-subtle-divider)] w-9 max-lg:w-11 h-9 max-lg:h-11 inline-flex items-center justify-center shrink-0 rounded-[var(--eds-shape-small)] border border-[var(--eds-border-default)] cursor-pointer disabled:cursor-not-allowed"
                           >
                             <ArrowDown className="w-3.5 h-3.5" />
                           </button>
@@ -469,7 +482,7 @@ export function MapaRotasView({
                               onChange={(e) =>
                                 onTransferirDoenteEquipa(paragem.episodioId, e.target.value)
                               }
-                              className="eds-input text-[11px] px-2 py-1"
+                              className="eds-input text-xs px-2 py-1"
                             >
                               {equipasAtivas.map((eq) => (
                                 <option key={eq.id} value={eq.id}>

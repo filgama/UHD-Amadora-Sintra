@@ -41,6 +41,7 @@ import { dataLisboa } from '../../shared/datas';
 import { rotuloMedicao } from '../dominio/vitaisUi';
 import { LABELS_PROCEDIMENTO } from '../engine/clinicalOps';
 import { EdsBadge, EdsButton, EdsSystemNotification } from './eds/EdsPrimitives';
+import { contar } from '../../shared/texto';
 
 interface AvaliacaoUHDFormProps {
   candidato: CandidatoSU;
@@ -112,7 +113,7 @@ function SimNaoRow({
             )}
           </div>
           {notaExtra && (
-            <div className="text-[11px] text-[var(--eds-text-icon-label)] mt-0.5">{notaExtra}</div>
+            <div className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">{notaExtra}</div>
           )}
         </div>
 
@@ -134,7 +135,7 @@ function SimNaoRow({
                 role="radio"
                 aria-checked={active}
                 onClick={() => onChange(opt)}
-                className={`min-h-[34px] min-w-[62px] px-3 text-xs font-semibold rounded-[var(--eds-shape-small)] transition-colors cursor-pointer ${
+                className={`min-h-[34px] max-lg:min-h-[44px] min-w-[62px] px-3 text-xs font-semibold rounded-[var(--eds-shape-small)] transition-colors cursor-pointer ${
                   active
                     ? activeClass
                     : 'text-[var(--eds-text-icon-label)] hover:text-[var(--eds-text-icon-default)]'
@@ -431,7 +432,7 @@ export function AvaliacaoUHDForm({
                     limparErro('tipoAvaliacao');
                     setRascunho((prev) => ({ ...prev, tipoAvaliacao: tipo }));
                   }}
-                  className={`min-h-[34px] px-3 text-xs font-semibold rounded-[var(--eds-shape-small)] transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[34px] max-lg:min-h-[44px] px-3 text-xs font-semibold rounded-[var(--eds-shape-small)] transition-colors whitespace-nowrap cursor-pointer ${
                     active
                       ? 'bg-[var(--eds-button-primary)] text-[var(--eds-text-icon-inverse)]'
                       : 'text-[var(--eds-text-icon-label)] hover:text-[var(--eds-text-icon-default)]'
@@ -498,7 +499,7 @@ export function AvaliacaoUHDForm({
                   consentimentoInformado: Boolean(v) && v <= dataLisboa(new Date()),
                 });
               }}
-              className={`eds-input w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular ${
+              className={`eds-input w-full min-h-[44px] px-3 py-1.5 text-xs font-mono-tabular ${
                 erros.dataConsentimentoInformado ? 'eds-input-error' : ''
               }`}
             />
@@ -533,9 +534,9 @@ export function AvaliacaoUHDForm({
                 setConfirmacoes((prev) => ({ ...prev, contacto: false }));
               }}
               placeholder="Ex: 916 204 511"
-              className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular"
+              className="eds-input w-full min-h-[44px] px-3 py-1.5 text-xs font-mono-tabular"
             />
-            <label className="flex items-center gap-2 min-h-[38px] text-xs text-[var(--eds-text-icon-default)] cursor-pointer">
+            <label className="flex items-center gap-2 min-h-[44px] text-xs text-[var(--eds-text-icon-default)] cursor-pointer">
               <input
                 type="checkbox"
                 checked={confirmacoes.contacto}
@@ -587,7 +588,7 @@ export function AvaliacaoUHDForm({
             <EdsSystemNotification severity="info">
               <span className="text-xs">
                 Doente assinalado como autónomo — os dados de familiar/cuidador ficam dispensados e
-                esta indicação será transmitida à Cama Virtual e ao Modo Terreno.
+                esta indicação passa para Internados e para o Modo Terreno.
               </span>
             </EdsSystemNotification>
           ) : (
@@ -608,7 +609,7 @@ export function AvaliacaoUHDForm({
                     setRascunho((prev) => ({ ...prev, cuidadorNome: v }));
                   }}
                   placeholder="Nome completo do cuidador"
-                  className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs"
+                  className="eds-input w-full min-h-[44px] px-3 py-1.5 text-xs"
                 />
               </div>
 
@@ -628,7 +629,7 @@ export function AvaliacaoUHDForm({
                       cuidadorParentesco: e.target.value as ParentescoCuidador | '',
                     }))
                   }
-                  className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs"
+                  className="eds-input w-full min-h-[44px] px-3 py-1.5 text-xs"
                 >
                   <option value="">Selecionar parentesco...</option>
                   {ORDEM_PARENTESCOS_CUIDADOR.map((p) => (
@@ -656,7 +657,7 @@ export function AvaliacaoUHDForm({
                     setRascunho((prev) => ({ ...prev, cuidadorTelefone: v }));
                   }}
                   placeholder="Telefone fixo (opcional)"
-                  className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular"
+                  className="eds-input w-full min-h-[44px] px-3 py-1.5 text-xs font-mono-tabular"
                 />
               </div>
 
@@ -677,14 +678,14 @@ export function AvaliacaoUHDForm({
                     setRascunho((prev) => ({ ...prev, cuidadorTelemovel: v }));
                   }}
                   placeholder="Ex: 918 440 212"
-                  className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular"
+                  className="eds-input w-full min-h-[44px] px-3 py-1.5 text-xs font-mono-tabular"
                 />
               </div>
             </div>
           )}
 
           {!rascunho.cuidadorNaoAplicavelAutonomo && (
-            <label className="flex items-center gap-2 min-h-[38px] text-xs text-[var(--eds-text-icon-default)] cursor-pointer">
+            <label className="flex items-center gap-2 min-h-[44px] text-xs text-[var(--eds-text-icon-default)] cursor-pointer">
               <input
                 type="checkbox"
                 checked={confirmacoes.cuidador}
@@ -816,7 +817,7 @@ export function AvaliacaoUHDForm({
                   setRascunho((prev) => ({ ...prev, ruaAvTravessa: v }));
                   syncValidacaoCandidato({}, { texto: comporTextoMorada(v, rascunho.numeroAndar) });
                 }}
-                className={`eds-input w-full min-h-[38px] px-3 py-1.5 text-xs ${
+                className={`eds-input w-full min-h-[44px] px-3 py-1.5 text-xs ${
                   erros.ruaAvTravessa ? 'eds-input-error' : ''
                 }`}
               />
@@ -849,7 +850,7 @@ export function AvaliacaoUHDForm({
                   syncValidacaoCandidato({}, { texto: comporTextoMorada(rascunho.ruaAvTravessa, v) });
                 }}
                 placeholder="Ex: 54 4º Esq"
-                className={`eds-input w-full min-h-[38px] px-3 py-1.5 text-xs ${
+                className={`eds-input w-full min-h-[44px] px-3 py-1.5 text-xs ${
                   erros.numeroAndar ? 'eds-input-error' : ''
                 }`}
               />
@@ -892,7 +893,7 @@ export function AvaliacaoUHDForm({
                   syncValidacaoCandidato({}, lida);
                 }}
                 placeholder="Freguesia, Concelho, 0000-000"
-                className={`eds-input w-full min-h-[38px] px-3 py-1.5 text-xs ${
+                className={`eds-input w-full min-h-[44px] px-3 py-1.5 text-xs ${
                   erros.freguesiaLocalidadeCP ? 'eds-input-error' : ''
                 }`}
               />
@@ -922,7 +923,7 @@ export function AvaliacaoUHDForm({
                   setRascunho((prev) => ({ ...prev, pontoReferencia: e.target.value }))
                 }
                 placeholder="Ex: Junto à farmácia / entrada lateral verde"
-                className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs"
+                className="eds-input w-full min-h-[44px] px-3 py-1.5 text-xs"
               />
             </div>
           </div>
@@ -1059,7 +1060,7 @@ export function AvaliacaoUHDForm({
               <p className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
                 {rascunho.admissaoUHD === 'nao'
                   ? 'Os 9 critérios de admissão acima passaram a opcionais. Selecione os motivos oficiais abaixo.'
-                  : 'Ao selecionar Sim, todos os critérios marcados com * são validados antes de criar a Cama Virtual.'}
+                  : 'Ao selecionar Sim, todos os critérios marcados com * são validados antes da admissão.'}
               </p>
             </div>
 
@@ -1073,7 +1074,7 @@ export function AvaliacaoUHDForm({
                 role="radio"
                 aria-checked={rascunho.admissaoUHD === 'sim'}
                 onClick={() => handleChangeAdmissao('sim')}
-                className={`min-h-[38px] px-4 text-xs font-semibold rounded-[var(--eds-shape-small)] transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+                className={`min-h-[44px] px-4 text-xs font-semibold rounded-[var(--eds-shape-small)] transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
                   rascunho.admissaoUHD === 'sim'
                     ? 'bg-[var(--eds-status-success-border)] text-[var(--eds-status-text-icon-light)]'
                     : 'text-[var(--eds-text-icon-default)] hover:bg-[var(--eds-state-hovered-alt-neutral)]'
@@ -1087,7 +1088,7 @@ export function AvaliacaoUHDForm({
                 role="radio"
                 aria-checked={rascunho.admissaoUHD === 'nao'}
                 onClick={() => handleChangeAdmissao('nao')}
-                className={`min-h-[38px] px-4 text-xs font-semibold rounded-[var(--eds-shape-small)] transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+                className={`min-h-[44px] px-4 text-xs font-semibold rounded-[var(--eds-shape-small)] transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
                   rascunho.admissaoUHD === 'nao'
                     ? 'bg-[var(--eds-status-high-fill)] text-[var(--eds-status-text-icon-light)]'
                     : 'text-[var(--eds-text-icon-default)] hover:bg-[var(--eds-state-hovered-alt-neutral)]'
@@ -1145,7 +1146,7 @@ export function AvaliacaoUHDForm({
                         dataTransferenciaPrevista: e.target.value,
                       }))
                     }
-                    className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular"
+                    className="eds-input w-full min-h-[44px] px-3 py-1.5 text-xs font-mono-tabular"
                   />
                 </div>
 
@@ -1166,7 +1167,7 @@ export function AvaliacaoUHDForm({
                         tipoTransporte: e.target.value as TipoTransporteUHD | '',
                       }));
                     }}
-                    className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs"
+                    className="eds-input w-full min-h-[44px] px-3 py-1.5 text-xs"
                   >
                     <option value="">Selecionar tipo de transporte...</option>
                     {ORDEM_TIPOS_TRANSPORTE_UHD.map((t) => (
@@ -1196,7 +1197,7 @@ export function AvaliacaoUHDForm({
                       setRascunho((prev) => ({ ...prev, outroTipoTransporte: e.target.value }));
                     }}
                     placeholder="Especifique o meio de transporte acordado..."
-                    className={`eds-input w-full min-h-[38px] px-3 py-1.5 text-xs ${
+                    className={`eds-input w-full min-h-[44px] px-3 py-1.5 text-xs ${
                       erros.outroTipoTransporte ? 'eds-input-error' : ''
                     }`}
                   />
@@ -1273,11 +1274,11 @@ export function AvaliacaoUHDForm({
             <div id="campo-motivosIncumprimento" className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[var(--eds-text-icon-default)]">
-                  Incumprimento de critério(s) de inclusão devido a:{' '}
+                  Critérios de inclusão que não cumpre:{' '}
                   <span className="text-[var(--eds-text-icon-red)]">*</span>
                 </span>
                 <span className="text-xs font-mono-tabular text-[var(--eds-text-icon-label)]">
-                  {rascunho.motivosIncumprimento.length} selecionado(s)
+                  {contar(rascunho.motivosIncumprimento.length, 'selecionado', 'selecionados')}
                 </span>
               </div>
 
@@ -1331,7 +1332,7 @@ export function AvaliacaoUHDForm({
                       setRascunho((prev) => ({ ...prev, outrosMotivosTexto: e.target.value }));
                     }}
                     placeholder="Descreva o outro motivo de não admissão..."
-                    className={`eds-input w-full min-h-[38px] px-3 py-1.5 text-xs ${
+                    className={`eds-input w-full min-h-[44px] px-3 py-1.5 text-xs ${
                       erros.outrosMotivosTexto ? 'eds-input-error' : ''
                     }`}
                   />
@@ -1362,7 +1363,7 @@ export function AvaliacaoUHDForm({
               >
                 Observações clínicas e sociais
               </label>
-              <span className="text-[11px] font-mono-tabular text-[var(--eds-text-icon-label)]">
+              <span className="text-xs font-mono-tabular text-[var(--eds-text-icon-label)]">
                 {rascunho.observacoes.length} / {MAX_OBSERVACOES_AVALIACAO_CHARS}
               </span>
             </div>
@@ -1410,7 +1411,7 @@ export function AvaliacaoUHDForm({
                     }))
                   }
                   placeholder="Ex: Dr. Tiago Mendes"
-                  className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs"
+                  className="eds-input w-full min-h-[44px] px-3 py-1.5 text-xs"
                 />
               </div>
               <div className="sm:col-span-4 space-y-1">
@@ -1434,7 +1435,7 @@ export function AvaliacaoUHDForm({
                     }))
                   }
                   placeholder="Nº mecanográfico"
-                  className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular"
+                  className="eds-input w-full min-h-[44px] px-3 py-1.5 text-xs font-mono-tabular"
                 />
               </div>
 
@@ -1456,7 +1457,7 @@ export function AvaliacaoUHDForm({
                     }))
                   }
                   placeholder="Ex: Enf.ª Sofia Antunes"
-                  className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs"
+                  className="eds-input w-full min-h-[44px] px-3 py-1.5 text-xs"
                 />
               </div>
               <div className="sm:col-span-4 space-y-1">
@@ -1480,7 +1481,7 @@ export function AvaliacaoUHDForm({
                     }))
                   }
                   placeholder="Nº mecanográfico"
-                  className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular"
+                  className="eds-input w-full min-h-[44px] px-3 py-1.5 text-xs font-mono-tabular"
                 />
               </div>
             </div>
@@ -1490,11 +1491,12 @@ export function AvaliacaoUHDForm({
 
       {/* Validation summary banner if submit attempted with missing fields */}
       {totalErros > 0 && (
-        <EdsSystemNotification severity="error">
-          <span className="text-xs">
-            Existem <strong>{totalErros}</strong> campo(s) por corrigir na avaliação
-            UHD. Verifique os avisos assinalados acima.
-          </span>
+        <EdsSystemNotification severity="error" title={`Falta corrigir ${contar(totalErros, 'campo', 'campos')}`}>
+          <ul className="list-disc pl-4 text-xs space-y-0.5">
+            {[...new Set(Object.values(erros))].map((erro) => (
+              <li key={erro}>{erro}</li>
+            ))}
+          </ul>
         </EdsSystemNotification>
       )}
 
@@ -1503,7 +1505,7 @@ export function AvaliacaoUHDForm({
         <div className="text-xs text-[var(--eds-text-icon-label)]">
           {onCancelar ? (
             <EdsButton variant="neutral" size="sm" onClick={onCancelar}>
-              Cancelar Reavaliação
+              Cancelar reavaliação
             </EdsButton>
           ) : (
             <span>
@@ -1523,13 +1525,13 @@ export function AvaliacaoUHDForm({
         >
           {rascunho.admissaoUHD === 'sim'
             ? rascunho.tipoAvaliacao === 'reavaliacao'
-              ? 'Confirmar Reavaliação e Admitir em UHD'
-              : 'Confirmar Avaliação e Admitir em UHD'
+              ? 'Confirmar e admitir na UHD'
+              : 'Confirmar e admitir na UHD'
             : rascunho.admissaoUHD === 'nao'
               ? rascunho.tipoAvaliacao === 'reavaliacao'
-                ? 'Registar Reavaliação de Não Admissão'
-                : 'Registar Avaliação de Não Admissão'
-              : 'Submeter Avaliação UHD'}
+                ? 'Registar não admissão'
+                : 'Registar não admissão'
+              : 'Gravar avaliação'}
         </EdsButton>
       </div>
     </form>

@@ -16,6 +16,7 @@ import type { EpisodioUHD, TipoTransporteUHD } from '../../types/uhd';
 import { novoId } from '../id';
 import { autoria, comEpisodio, comPrevisaoAlta, dataCivil, internado, textoFicha } from './ficha';
 import { eMedico, permitirClinico } from './permissoes';
+import { contar } from '../../../shared/texto';
 
 const id100 = z.string().min(1).max(100);
 const permitido = (perfil: Parameters<typeof permitirClinico>[0]) => permitirClinico(perfil);
@@ -136,7 +137,7 @@ export const fecharReuniao: DefinicaoComando<{ reuniaoId: string; confirmarSemDe
     if (reuniao.data !== dataLisboa(ctx.agora)) throw new ErroComando('conflito', 'Esta reunião é de outro dia.');
     const faltam = semDecisao(estado.episodios);
     if (faltam.length > 0 && !confirmarSemDecisao) {
-      throw new ErroComando('conflito', `Há ${faltam.length} doente(s) sem decisão. Ficam na rota; confirme para fechar.`);
+      throw new ErroComando('conflito', `Há ${contar(faltam.length, 'doente', 'doentes')} sem decisão. A visita mantém-se; confirme para fechar.`);
     }
     const fechada: Reuniao = {
       ...reuniao,

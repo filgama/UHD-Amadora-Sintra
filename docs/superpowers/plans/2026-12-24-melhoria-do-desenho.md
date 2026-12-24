@@ -49,3 +49,21 @@ Um commit por etapa. Cada uma é vista no browser em computador e telemóvel ant
 Limiares, critérios, permissões, textos com significado clínico por confirmar e a pontuação NEWS2 na ordenação. O desempate «alerta primeiro» usa o estado que a aplicação já calcula; os níveis continuam por confirmar (pergunta 10).
 
 Não substitui o teste com profissionais nem em telemóveis reais.
+
+## Resultado
+
+As cinco etapas estão feitas. Medido a 390 px, com os mesmos dados fictícios:
+
+| Ecrã | Altura antes | Altura depois | Botões abaixo de 44 px, antes → depois |
+|---|---|---|---|
+| Radar (lista) | 4854 | 1376 | 47 → 0 |
+| Internados | 3961 | 3279 | 16 → 0 |
+| Modo Terreno | 5389 | 5296 | 27 → 0 |
+| Mapa | 1975 | 1755 | 43 → 17 (os do próprio mapa) |
+| Critérios (consulta) | 4234 | 2999 | 72 → 0 |
+
+- Textos com menos de 12 px: nenhum. Falhas automáticas de contraste e de títulos: nenhuma.
+- A primeira visita do turno e o primeiro internado aparecem sem deslizar.
+- Com o servidor a falhar, o erro continuava à vista ao fim de 12 segundos e os valores escritos mantinham-se.
+
+**Fica por fazer.** O Modo Terreno continua comprido: os atalhos resolvem a navegação, mas encurtar o registo da visita mexe no que é obrigatório e precisa da equipa. Falta experimentar em telemóveis reais e com profissionais. Numa base já em uso, os critérios publicados mantêm os nomes antigos até se publicar uma nova versão.

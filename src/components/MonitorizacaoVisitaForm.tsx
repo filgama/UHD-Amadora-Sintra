@@ -41,6 +41,7 @@ import {
   validarRascunhoMonitorizacao,
 } from '../engine/visitMonitoring';
 import { EdsBadge, EdsButton, EdsSystemNotification } from './eds/EdsPrimitives';
+import { contar } from '../../shared/texto';
 
 interface MonitorizacaoVisitaFormProps {
   contexto: 'terreno' | 'camas_virtuais';
@@ -142,7 +143,7 @@ export function MonitorizacaoVisitaForm({
   }, [episodio.visitaNaoProgramadaPendente]);
 
   const isTerreno = contexto === 'terreno';
-  const btnMinH = isTerreno ? 'min-h-[44px]' : 'min-h-[38px]';
+  const btnMinH = isTerreno ? 'min-h-[44px]' : 'min-h-[44px]';
   const btnSize = isTerreno ? 'touch' : 'md';
 
   const atualizarSlotEquipa = (
@@ -332,10 +333,10 @@ export function MonitorizacaoVisitaForm({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <div className="text-xs font-bold text-[var(--eds-text-icon-default)]">
-              Equipa (Nome e Nº Mecanográfico) · {totalPreenchidos} identificado(s)
+              Equipa (nome e número mecanográfico) · {contar(totalPreenchidos, 'pessoa', 'pessoas')}
             </div>
             {origemTexto && (
-              <div className="text-[11px] text-[var(--eds-text-icon-label)] mt-0.5">
+              <div className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
                 {origemTexto}
               </div>
             )}
@@ -353,7 +354,7 @@ export function MonitorizacaoVisitaForm({
                     ev.target.value = '';
                   }
                 }}
-                className="eds-input min-h-[36px] px-2.5 py-1 text-xs"
+                className="eds-input min-h-[36px] max-lg:min-h-[44px] px-2.5 py-1 text-xs"
               >
                 <option value="">+ Adicionar da equipa UHD...</option>
                 {DIRETORIO_PROFISSIONAIS_UHD.map((prof) => (
@@ -400,7 +401,7 @@ export function MonitorizacaoVisitaForm({
                     }
                     placeholder={`Nome (${slotMeta.label})`}
                     aria-label={`${slotMeta.label} Nome (${bloco})`}
-                    className="eds-input w-full min-h-[38px] px-3 text-xs"
+                    className="eds-input w-full min-h-[44px] px-3 text-xs"
                   />
                 </div>
                 <div className="sm:col-span-3">
@@ -418,7 +419,7 @@ export function MonitorizacaoVisitaForm({
                     }
                     placeholder="Nr. Mec."
                     aria-label={`${slotMeta.label} Nr. Mecanográfico (${bloco})`}
-                    className="eds-input w-full min-h-[38px] px-3 text-xs font-mono-tabular"
+                    className="eds-input w-full min-h-[44px] px-3 text-xs font-mono-tabular"
                   />
                 </div>
               </div>
@@ -538,7 +539,7 @@ export function MonitorizacaoVisitaForm({
                   Chegada da equipa <span className="text-[var(--eds-text-icon-red)]">*</span>
                 </label>
                 {rascunho.origemAutopreenchimento.chegada && (
-                  <span className="text-[11px] text-[var(--eds-text-icon-label)]">
+                  <span className="text-xs text-[var(--eds-text-icon-label)]">
                     {rascunho.origemAutopreenchimento.chegada}
                   </span>
                 )}
@@ -558,7 +559,7 @@ export function MonitorizacaoVisitaForm({
                       },
                     }))
                   }
-                  className="eds-input min-h-[38px] px-2.5 text-xs font-mono-tabular"
+                  className="eds-input min-h-[44px] px-2.5 text-xs font-mono-tabular"
                 />
                 <input
                   type="time"
@@ -574,7 +575,7 @@ export function MonitorizacaoVisitaForm({
                       },
                     }))
                   }
-                  className="eds-input min-h-[38px] px-2.5 text-xs font-mono-tabular"
+                  className="eds-input min-h-[44px] px-2.5 text-xs font-mono-tabular"
                 />
               </div>
               {errosPorCampo['presencial.chegada'] && (
@@ -600,7 +601,7 @@ export function MonitorizacaoVisitaForm({
                       },
                     }))
                   }
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--eds-button-text-icon)] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--eds-button-text-icon)] hover:underline cursor-pointer"
                 >
                   <Clock className="w-3 h-3" aria-hidden="true" />
                   Atualizar agora
@@ -617,7 +618,7 @@ export function MonitorizacaoVisitaForm({
                       presencial: { ...prev.presencial, saidaData: ev.target.value },
                     }))
                   }
-                  className="eds-input min-h-[38px] px-2.5 text-xs font-mono-tabular"
+                  className="eds-input min-h-[44px] px-2.5 text-xs font-mono-tabular"
                 />
                 <input
                   type="time"
@@ -629,7 +630,7 @@ export function MonitorizacaoVisitaForm({
                       presencial: { ...prev.presencial, saidaHora: ev.target.value },
                     }))
                   }
-                  className="eds-input min-h-[38px] px-2.5 text-xs font-mono-tabular"
+                  className="eds-input min-h-[44px] px-2.5 text-xs font-mono-tabular"
                 />
               </div>
               {errosPorCampo['presencial.saida'] && (
@@ -648,7 +649,7 @@ export function MonitorizacaoVisitaForm({
                 <span className="text-[var(--eds-text-icon-red)]">*</span>
               </legend>
               {rascunho.origemAutopreenchimento.deslocacao && (
-                <span className="text-[11px] text-[var(--eds-text-icon-label)]">
+                <span className="text-xs text-[var(--eds-text-icon-label)]">
                   {rascunho.origemAutopreenchimento.deslocacao}
                 </span>
               )}
@@ -805,7 +806,7 @@ export function MonitorizacaoVisitaForm({
                     telefonica: { ...prev.telefonica, dataAvaliacao: ev.target.value },
                   }))
                 }
-                className="eds-input min-h-[38px] px-2.5 text-xs font-mono-tabular"
+                className="eds-input min-h-[44px] px-2.5 text-xs font-mono-tabular"
               />
               <input
                 type="time"
@@ -817,7 +818,7 @@ export function MonitorizacaoVisitaForm({
                     telefonica: { ...prev.telefonica, horaAvaliacao: ev.target.value },
                   }))
                 }
-                className="eds-input min-h-[38px] px-2.5 text-xs font-mono-tabular"
+                className="eds-input min-h-[44px] px-2.5 text-xs font-mono-tabular"
               />
             </div>
             {errosPorCampo['telefonica.data'] && (
@@ -853,7 +854,7 @@ export function MonitorizacaoVisitaForm({
                       telefonica: { ...prev.telefonica, nivelPrevencao: '' },
                     }))
                   }
-                  className="text-[11px] font-medium text-[var(--eds-text-icon-label)] hover:text-[var(--eds-text-icon-default)] cursor-pointer"
+                  className="text-xs font-medium text-[var(--eds-text-icon-label)] hover:text-[var(--eds-text-icon-default)] cursor-pointer"
                 >
                   Limpar seleção
                 </button>
@@ -976,7 +977,7 @@ export function MonitorizacaoVisitaForm({
           >
             Observações
           </label>
-          <span className="text-[11px] font-mono-tabular text-[var(--eds-text-icon-label)]">
+          <span className="text-xs font-mono-tabular text-[var(--eds-text-icon-label)]">
             {rascunho.observacoes.length} / {MAX_OBSERVACOES_MONITORIZACAO} caracteres
           </span>
         </div>

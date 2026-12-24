@@ -105,6 +105,19 @@ const PARAMETROS_ADICIONAVEIS: {
   },
 ];
 
+/** Para quem só consulta: o critério numa frase, em vez de campos apagados. */
+function resumoCriterio(c: CriterioElegibilidade, numerico: boolean): string {
+  const unidade = c.unidade ? ` ${c.unidade}` : '';
+  const limite = !numerico
+    ? c.parametro === 'concelho'
+      ? `Concelhos: ${(c.valoresPermitidos ?? []).join(', ')}. `
+      : ''
+    : c.operador === 'entre'
+      ? `Entre ${c.valorMin ?? '—'} e ${c.valorMax ?? '—'}${unidade}. `
+      : `${c.operador === '>=' ? 'No mínimo' : 'No máximo'} ${c.valorMin ?? '—'}${unidade}. `;
+  return `${limite}Se falhar: ${c.severidadeFalha === 'exclusao' ? 'não pode ser admitido sem exceção médica' : 'tem de ser validado'}.`;
+}
+
 export function CriteriosPoliticaView({
   politicaAtiva,
   auditoria,
@@ -284,7 +297,7 @@ export function CriteriosPoliticaView({
       <div className="eds-card p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="space-y-1">
           <h2 className="eds-h3 font-bold text-[var(--eds-text-icon-default)]">
-            Critérios de Elegibilidade UHD
+            Critérios para admitir na UHD
           </h2>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--eds-text-icon-label)]">
             <span>
@@ -302,14 +315,14 @@ export function CriteriosPoliticaView({
             <div className="font-semibold text-[var(--eds-text-icon-default)]">
               {perfilAtivo.nome}
             </div>
-            <div className="text-[11px] text-[var(--eds-text-icon-label)]">
+            <div className="text-xs text-[var(--eds-text-icon-label)]">
               {perfilAtivo.cargo}
             </div>
           </div>
           {!podeEditar && (
             <EdsButton variant="neutral" size="sm" onClick={onTerminarSessao}>
               <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-              Trocar Conta
+              Trocar de conta
             </EdsButton>
           )}
         </div>
@@ -317,7 +330,7 @@ export function CriteriosPoliticaView({
 
       {/* Role Guard Banner */}
       {!podeEditar ? (
-        <EdsSystemNotification severity="warning" title="Modo de Consulta">
+        <EdsSystemNotification severity="info" title="Só para consulta">
           <span className="text-xs">
             Apenas a Direção Clínica UHD pode alterar ou publicar critérios de elegibilidade.
           </span>
@@ -325,11 +338,11 @@ export function CriteriosPoliticaView({
       ) : (
         <EdsSystemNotification
           severity="success"
-          title="Edição Ativa · Direção Clínica"
+          title="Pode alterar os critérios"
           action={
             <EdsButton variant="neutral" size="sm" onClick={handleReporBaseDGS}>
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-              Repor Norma Base DGS
+              Repor a norma DGS
             </EdsButton>
           }
         >
@@ -350,7 +363,7 @@ export function CriteriosPoliticaView({
               type="text"
               value={resumoAlteracao}
               onChange={(e) => setResumoAlteracao(e.target.value)}
-              placeholder="Nota de auditoria (ex: Alargamento isócrona Sintra para 42 min · Ata reunião UHD)"
+              placeholder="O que mudou e porquê (ex.: Sintra até 42 min, ata da reunião)"
               aria-label="Nota de auditoria da alteração de critérios"
               className="eds-input w-full px-3 py-2 text-xs"
             />
@@ -370,7 +383,7 @@ export function CriteriosPoliticaView({
               Descartar
             </EdsButton>
             <EdsButton variant="primary" size="sm" onClick={handlePublicar} disabled={aPublicar}>
-              Publicar Nova Versão
+              Publicar
             </EdsButton>
           </div>
         </div>
@@ -384,10 +397,12 @@ export function CriteriosPoliticaView({
         >
           <div className="p-5 border-b border-[var(--eds-border-subtle-divider)] bg-[var(--eds-background-fill-03)]">
             <h3 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
-              Critérios de Elegibilidade Configurados ({rascunho.criterios.length})
+              Critérios ({rascunho.criterios.length})
             </h3>
             <p className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
-              Altere limites, mude o impacto (Exclusão vs. Validação) ou retire critérios obsoletos.
+              {podeEditar
+                ? 'Altere limites, escolha o que acontece quando falha ou retire critérios.'
+                : 'O que a aplicação verifica em cada doente da urgência.'}
             </p>
           </div>
 
@@ -404,7 +419,7 @@ export function CriteriosPoliticaView({
                   className={`p-4 space-y-3 transition-colors ${
                     criterio.ativo
                       ? 'bg-[var(--eds-background-fill-01)]'
-                      : 'bg-[var(--eds-background-fill-02)] opacity-75'
+                      : 'bg-[var(--eds-background-fill-02)]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -415,12 +430,13 @@ export function CriteriosPoliticaView({
                       <div className="text-xs text-[var(--eds-text-icon-label)]">
                         {criterio.descricao}
                       </div>
-                      <div className="text-[11px] text-[var(--eds-text-icon-hint)] pt-0.5">
-                        Origem: {criterio.origem === 'dgs' ? 'Norma DGS' : 'Personalizado ULS'} ·
+                      <div className="text-xs text-[var(--eds-text-icon-hint)] pt-0.5">
+                        Origem: {criterio.origem === 'dgs' ? 'Norma DGS' : 'Definido pela ULS'} ·
                         Categoria: {criterio.categoria}
                       </div>
                     </div>
 
+                    {podeEditar ? (
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
@@ -441,14 +457,18 @@ export function CriteriosPoliticaView({
                         disabled={!podeEditar}
                         onClick={() => handleRemoverCriterio(criterio.id)}
                         aria-label={`Retirar critério ${criterio.label}`}
-                        className="p-1.5 text-[var(--eds-text-icon-label)] hover:text-[var(--eds-text-icon-red)] hover:bg-[var(--eds-status-high-surface)] disabled:opacity-35 disabled:cursor-not-allowed rounded-[var(--eds-shape-small)] border border-[var(--eds-border-default)] transition-colors cursor-pointer"
+                        className="p-1.5 inline-flex items-center justify-center text-[var(--eds-text-icon-label)] hover:text-[var(--eds-text-icon-red)] hover:bg-[var(--eds-status-high-surface)] disabled:opacity-35 disabled:cursor-not-allowed rounded-[var(--eds-shape-small)] border border-[var(--eds-border-default)] transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
+                    ) : (
+                      <EdsBadge severity={criterio.ativo ? 'success' : 'neutral'}>{criterio.ativo ? 'Ativo' : 'Desativado'}</EdsBadge>
+                    )}
                   </div>
 
                   {/* Inline Editable Thresholds & Severity */}
+                  {podeEditar ? (
                   <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
                     {isNumeric && (
                       <div className="flex items-center gap-2">
@@ -543,6 +563,9 @@ export function CriteriosPoliticaView({
                       </select>
                     </label>
                   </div>
+                  ) : (
+                    <p className="text-xs text-[var(--eds-text-icon-default)]">{resumoCriterio(criterio, isNumeric)}</p>
+                  )}
                 </li>
               );
             })}
@@ -552,16 +575,17 @@ export function CriteriosPoliticaView({
         {/* Right Column */}
         <div className="xl:col-span-5 space-y-5">
           {/* Add New Criterion Form */}
+          {podeEditar && (
           <section
             aria-label="Adicionar novo critério de elegibilidade"
             className="eds-card p-5 space-y-4"
           >
             <div>
               <h3 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
-                Adicionar Novo Critério Hospitalar
+                Juntar um critério
               </h3>
               <p className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
-                Crie novos limites clínicos/geográficos ou perguntas obrigatórias de checklist.
+                Um limite clínico ou geográfico, ou uma pergunta obrigatória.
               </p>
             </div>
 
@@ -719,10 +743,12 @@ export function CriteriosPoliticaView({
 
               <EdsButton type="submit" variant="primary" disabled={!podeEditar} className="w-full">
                 <Plus className="w-4 h-4" aria-hidden="true" />
-                Adicionar Critério ao Rascunho
+                Juntar critério
               </EdsButton>
             </form>
           </section>
+
+          )}
 
           {/* Editable ICD-10 Diagnoses List */}
           <section
@@ -731,10 +757,10 @@ export function CriteriosPoliticaView({
           >
             <div>
               <h3 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
-                Diagnósticos-Alvo Elegíveis ({rascunho.diagnosticosElegiveis.length})
+                Diagnósticos aceites ({rascunho.diagnosticosElegiveis.length})
               </h3>
               <p className="text-xs text-[var(--eds-text-icon-label)] mt-0.5">
-                Códigos ICD-10 aprovados para elegibilidade automática no Radar SU.
+                Códigos ICD-10 que o Radar SU aceita sem mais validação.
               </p>
             </div>
 
@@ -744,12 +770,13 @@ export function CriteriosPoliticaView({
                   key={diag.codigo}
                   className="px-3 py-2 flex items-center justify-between gap-2 text-xs bg-[var(--eds-background-fill-01)]"
                 >
-                  <div className="min-w-0 truncate">
+                  <div className="min-w-0">
                     <span className="font-mono-tabular font-bold text-[var(--eds-navigation-active)] mr-2">
                       {diag.codigo}
                     </span>
                     <span className="text-[var(--eds-text-icon-default)]">{diag.nome}</span>
                   </div>
+                  {podeEditar && (
                   <button
                     type="button"
                     disabled={!podeEditar}
@@ -759,11 +786,13 @@ export function CriteriosPoliticaView({
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
+                  )}
                 </li>
               ))}
             </ul>
 
-            <form onSubmit={handleAdicionarDiagnostico} className="flex items-center gap-2 pt-1">
+            {podeEditar && (
+            <form onSubmit={handleAdicionarDiagnostico} className="flex flex-wrap items-center gap-2 pt-1">
               <input
                 type="text"
                 disabled={!podeEditar}
@@ -780,12 +809,13 @@ export function CriteriosPoliticaView({
                 onChange={(e) => setNovoNomeICD(e.target.value)}
                 placeholder="Nome do diagnóstico"
                 aria-label="Nome do diagnóstico"
-                className="eds-input flex-1 px-2.5 py-2 text-xs"
+                className="eds-input flex-1 min-w-[10rem] px-2.5 py-2 text-xs"
               />
               <EdsButton type="submit" variant="secondary" size="sm" disabled={!podeEditar}>
                 Adicionar
               </EdsButton>
             </form>
+            )}
           </section>
 
           {/* Governance Audit Trail */}
@@ -796,7 +826,7 @@ export function CriteriosPoliticaView({
             <div className="flex items-center gap-2">
               <History className="w-4 h-4 text-[var(--eds-navigation-active)]" aria-hidden="true" />
               <h3 className="text-sm font-bold text-[var(--eds-text-icon-default)]">
-                Auditoria de Alterações à Política
+                Alterações publicadas
               </h3>
             </div>
 
@@ -819,7 +849,7 @@ export function CriteriosPoliticaView({
                       </span>
                     </div>
                     <p className="text-[var(--eds-text-icon-default)]">{item.resumoAlteracao}</p>
-                    <div className="text-[11px] text-[var(--eds-text-icon-label)]">
+                    <div className="text-xs text-[var(--eds-text-icon-label)]">
                       {item.autorNome} · {item.autorCargo}
                     </div>
                   </li>

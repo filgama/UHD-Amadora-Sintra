@@ -28,7 +28,7 @@ const CONSUMIVEIS_POR_PROCEDIMENTO: Record<
     { nome: 'Soro fisiológico NaCl 0,9% 100 mL', categoria: 'medicacao', quantidade: 1, unidade: 'frasco' },
     { nome: 'Sistema de perfusão EV com filtro', categoria: 'consumivel', quantidade: 1, unidade: 'un' },
     { nome: 'Seringa 10 mL + agulha preparação', categoria: 'consumivel', quantidade: 2, unidade: 'un' },
-    { nome: 'Compressas esterilizadas + Cloro-hexidina', categoria: 'consumivel', quantidade: 1, unidade: 'kit' },
+    { nome: 'Compressas esterilizadas + Clorohexidina', categoria: 'consumivel', quantidade: 1, unidade: 'kit' },
   ],
   colheita_analitica: [
     { nome: 'Tubos vacutainer (EDTA + Bioquímica)', categoria: 'colheita', quantidade: 2, unidade: 'tubo' },

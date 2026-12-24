@@ -33,6 +33,7 @@ import { CAPACIDADE_MAX_CAMAS } from '../../../shared/constantes';
 import { diaHora, horaHHMM } from './tempo';
 import { novoId } from '../id';
 import { criarNota } from '../notas';
+import { contar } from '../../../shared/texto';
 
 
 /**
@@ -417,7 +418,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
         recusas: [registoRecusa, ...estado.recusas],
         avaliacoesUHD: [registoAvaliacao, ...estado.avaliacoesUHD],
       },
-      mensagem: `${LABELS_TIPO_AVALIACAO_UHD[registoAvaliacao.tipoAvaliacao]} de não admissão registada para ${candidato.nome} (${motivosSelecionados.length} motivo(s) oficiais HFF).`,
+      mensagem: `${LABELS_TIPO_AVALIACAO_UHD[registoAvaliacao.tipoAvaliacao]} de não admissão registada para ${candidato.nome} (${contar(motivosSelecionados.length, 'motivo', 'motivos')}).`,
       dados: {},
     };
   },

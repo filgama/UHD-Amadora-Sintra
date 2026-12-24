@@ -7,6 +7,7 @@ import {
   BedDouble,
   BriefcaseMedical,
   Loader2,
+  Ellipsis,
   Lock,
   LogOut,
   Map as MapIcon,
@@ -92,6 +93,7 @@ import {
   EdsThemeToggle,
   type EdsThemeMode,
 } from './components/eds/EdsPrimitives';
+import { contar } from '../shared/texto';
 
 const THEME_STORAGE_KEY = 'uhd_eds_theme_mode';
 
@@ -314,7 +316,7 @@ export default function App() {
           aviso={fimPorConcluir ? AVISO_FIM_POR_CONCLUIR : undefined}
           themeMode={themeMode}
           onChangeThemeMode={setThemeMode}
-          onAutenticado={(sessao) => void carregar(sessao, `Bem-vindo(a), ${sessao.perfil.nome}.`)}
+          onAutenticado={(sessao) => void carregar(sessao, `Olá, ${sessao.perfil.nome}.`)}
         />
       </>
     );
@@ -379,6 +381,7 @@ interface ComandoPendente extends PedidoComando {
 interface Notificacao {
   texto: string;
   erro?: boolean;
+  fica?: boolean;
 }
 
 interface AreaAutenticadaProps {
@@ -476,11 +479,29 @@ function AreaAutenticada({
   /** `idComando` das ações sem resposta do servidor, para uma repetição não gravar duas vezes. */
   const [idsPorConfirmar] = useState(() => criarIdsPorConfirmar(gerarIdComando));
 
+  // Só a informação sai sozinha, com tempo para a ler. Um erro fica até ser fechado.
+  useEffect(() => {
+    if (!notificacao || notificacao.erro || notificacao.fica) return;
+    const t = setTimeout(
+      () => setNotificacao((n) => (n === notificacao ? null : n)),
+      Math.max(6000, notificacao.texto.length * 90),
+    );
+    return () => clearTimeout(t);
+  }, [notificacao]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const fechar = (ev: KeyboardEvent) => ev.key === 'Escape' && setMobileNavOpen(false);
+    document.addEventListener('keydown', fechar);
+    return () => document.removeEventListener('keydown', fechar);
+  }, [mobileNavOpen]);
+
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [activeTab]);
 
-  const showToast = (texto: string) => setNotificacao({ texto });
+  /** `fica`: informação que a pessoa tem de fechar; as outras saem sozinhas. */
+  const showToast = (texto: string, fica = false) => setNotificacao({ texto, fica });
   /** Os erros ficam presos ao topo do ecrã: quem está a meio de um formulário tem de os ver sem subir a página. */
   const showErro = (texto: string) => setNotificacao({ texto, erro: true });
 
@@ -613,10 +634,10 @@ function AreaAutenticada({
       }
       if (r.falhas.length > 0) {
         showErro(
-          `${r.falhas.length} registo(s) feito(s) sem rede não foi(ram) aceite(s) pelo servidor. Veja a lista no Modo Terreno.`
+          `O servidor não aceitou ${contar(r.falhas.length, 'registo feito', 'registos feitos')} sem rede. Veja a lista no Modo Terreno.`
         );
       } else if (r.enviados > 0) {
-        showToast([`${r.enviados} registo(s) feito(s) sem rede enviado(s) para o servidor.`, ...mensagens].join(' '));
+        showToast([`Enviado para o servidor: ${contar(r.enviados, 'registo feito', 'registos feitos')} sem rede.`, ...mensagens].join(' '));
       }
     })().finally(() => {
       reenvioRef.current = null;
@@ -786,7 +807,8 @@ function AreaAutenticada({
     const outros = filaOffline.tamanho() - filaOffline.tamanho(sessaoAD.perfil.id);
     if (outros > 0) {
       showToast(
-        `Há ${outros} registo(s) offline de outro utilizador neste dispositivo; só são enviados quando essa pessoa iniciar sessão.`
+        `Este dispositivo tem ${contar(outros, 'registo', 'registos')} de outra pessoa por enviar. Só seguem quando essa pessoa iniciar sessão.`,
+        true
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -952,7 +974,7 @@ function AreaAutenticada({
     }
     if (porGuardar.length > 0) {
       const ok = window.confirm(
-        `Não foi possível guardar ${porGuardar.length} registo(s) neste dispositivo. Se terminar a sessão, perdem-se. Para os guardar, carregue em Cancelar e volte a entrar neste ecrã. Terminar mesmo assim?`
+        `Não foi possível guardar ${contar(porGuardar.length, 'registo', 'registos')} neste dispositivo. Se terminar a sessão, perdem-se. Para os guardar, carregue em Cancelar e volte a entrar neste ecrã. Terminar mesmo assim?`
       );
       if (!ok) {
         // Os que já estão na fila saem dos pendentes; os outros continuam à espera do desbloqueio.
@@ -1349,7 +1371,7 @@ function AreaAutenticada({
     const semDoente = filaOffline.emergencias().length;
     if (naFila + recusados + semDoente > 0) {
       const ok = window.confirm(
-        `Existem ${naFila} registo(s) offline por enviar, ${recusados} não aceite(s) pelo servidor e ${semDoente} de emergência sem doente confirmado neste dispositivo. A limpeza descarta-os definitivamente. Continuar?`
+        `Neste dispositivo há registos por tratar: ${naFila} por enviar, ${recusados} que o servidor não aceitou e ${semDoente} de emergência sem doente confirmado. A limpeza apaga-os de vez. Continuar?`
       );
       if (!ok) return;
     }
@@ -1361,8 +1383,8 @@ function AreaAutenticada({
     void recarregarEstado();
     const concluidos = state.episodios.filter((e) => e.visitaConcluidaHoje).length;
     showToast(
-      `Dados do turno limpos no dispositivo (${concluidos} visita(s) já concluídas)` +
-        (naFila + recusados > 0 ? `; ${naFila} registo(s) por enviar e ${recusados} não aceite(s) descartados.` : '.')
+      `Dados do turno limpos no dispositivo (${contar(concluidos, 'visita concluída', 'visitas concluídas')})` +
+        (naFila + recusados > 0 ? `. Registos apagados: ${naFila} por enviar e ${recusados} não aceites.` : '.')
     );
   };
 
@@ -1387,8 +1409,8 @@ function AreaAutenticada({
           : undefined,
     },
     { id: 'reuniao', label: 'Reunião da manhã', shortLabel: 'Reunião', icon: UsersRound },
-    { id: 'mapa', label: 'Mapa & Rotas', shortLabel: 'Mapa', icon: MapIcon },
-    { id: 'mala', label: 'Mala & Logística', shortLabel: 'Mala', icon: BriefcaseMedical },
+    { id: 'mapa', label: 'Mapa e rotas', shortLabel: 'Mapa', icon: MapIcon },
+    { id: 'mala', label: 'Mala e material', shortLabel: 'Mala', icon: BriefcaseMedical },
     {
       id: 'terreno',
       label: 'Modo Terreno',
@@ -1405,10 +1427,10 @@ function AreaAutenticada({
     icon: typeof Activity;
     count?: number;
   }[] = [
-    { id: 'criterios', label: 'Critérios & Regras', shortLabel: 'Critérios', icon: SlidersHorizontal },
+    { id: 'criterios', label: 'Critérios e regras', shortLabel: 'Critérios', icon: SlidersHorizontal },
     ...(podeAcederIT
       ? []
-      : [{ id: 'gestao' as const, label: 'Impacto & Gestão', shortLabel: 'Gestão', icon: BarChart3 }]),
+      : [{ id: 'gestao' as const, label: 'Gestão e impacto', shortLabel: 'Gestão', icon: BarChart3 }]),
     ...(podeVerMetricas
       ? [{ id: 'metricas' as const, label: 'Métricas', shortLabel: 'Métricas', icon: Table2 }]
       : []),
@@ -1425,14 +1447,17 @@ function AreaAutenticada({
         {
           id: 'backoffice',
           label: 'Backoffice IT',
-          shortLabel: 'IT',
+          shortLabel: 'Informática',
           icon: Server,
         },
       ]
     : [];
 
   const allNavItems = [...navClinica, ...navGovernacao, ...navIT];
-  const mobileNavItems = podeAcederIT ? [...navIT, ...navGovernacao] : [...navClinica, navGovernacao[0]];
+  // No telemóvel cabem quatro ecrãs com folga; os outros estão em «Mais».
+  const mobileNavItems = podeAcederIT
+    ? [...navIT, ...navGovernacao]
+    : navClinica.filter((n) => ['radar', 'camas', 'reuniao', 'terreno'].includes(n.id));
 
   const activeNav = allNavItems.find((n) => n.id === activeTab) ?? allNavItems[0];
 
@@ -1454,7 +1479,7 @@ function AreaAutenticada({
         title={docked ? item.label : undefined}
         className={`relative w-full flex items-center ${
           docked ? 'justify-center px-2' : 'justify-between gap-2 px-3'
-        } min-h-[40px] py-2 text-sm rounded-[var(--eds-shape-small)] border transition-colors whitespace-nowrap cursor-pointer ${
+        } min-h-[40px] max-lg:min-h-[44px] py-2 text-sm rounded-[var(--eds-shape-small)] border transition-colors whitespace-nowrap cursor-pointer ${
           active
             ? 'bg-[var(--eds-navigation-selected)] border-[var(--eds-border-container-selected)] text-[var(--eds-text-icon-default)] font-semibold'
             : 'bg-transparent border-transparent text-[var(--eds-text-icon-default)] font-normal hover:bg-[var(--eds-state-hovered-alt-neutral)]'
@@ -1483,7 +1508,7 @@ function AreaAutenticada({
         {docked && item.count !== undefined && (
           <span
             aria-label={`${item.count} pendentes`}
-            className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-[var(--eds-navigation-active)] text-[var(--eds-text-icon-inverse)] font-mono-tabular text-[10px] font-bold flex items-center justify-center"
+            className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-[var(--eds-navigation-active)] text-[var(--eds-text-icon-inverse)] font-mono-tabular text-xs font-bold flex items-center justify-center"
           >
             {item.count}
           </span>
@@ -1525,24 +1550,12 @@ function AreaAutenticada({
             {/* Desktop Side Nav Collapse/Expand + Mobile Drawer Toggle */}
             <button
               type="button"
-              onClick={() => {
-                if (window.innerWidth < 1024) {
-                  setMobileNavOpen((prev) => !prev);
-                } else {
-                  setSideNavCollapsed((prev) => !prev);
-                }
-              }}
-              aria-label={
-                mobileNavOpen
-                  ? 'Fechar menu de navegação'
-                  : sideNavCollapsed
-                    ? 'Expandir navegação lateral'
-                    : 'Recolher navegação lateral'
-              }
-              aria-expanded={mobileNavOpen || !sideNavCollapsed}
-              className="w-9 h-9 inline-flex items-center justify-center rounded-[var(--eds-shape-small)] text-[var(--eds-text-icon-default)] hover:bg-[var(--eds-state-hovered-alt-neutral)] transition-colors shrink-0 cursor-pointer"
+              onClick={() => setSideNavCollapsed((prev) => !prev)}
+              aria-label={sideNavCollapsed ? 'Expandir navegação lateral' : 'Recolher navegação lateral'}
+              aria-expanded={!sideNavCollapsed}
+              className="hidden lg:inline-flex w-9 h-9 items-center justify-center rounded-[var(--eds-shape-small)] text-[var(--eds-text-icon-default)] hover:bg-[var(--eds-state-hovered-alt-neutral)] transition-colors shrink-0 cursor-pointer"
             >
-              {mobileNavOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              <Menu className="w-5 h-5" />
             </button>
 
             {/* Institutional ULS/SNS Brand Mark + Product Title (16px EDS clear rhythm) */}
@@ -1553,8 +1566,8 @@ function AreaAutenticada({
               >
                 UHD
               </div>
-              <span className="text-base font-bold text-[var(--eds-text-icon-default)] whitespace-nowrap">
-                <span className="hidden sm:inline">UHD Amadora-Sintra</span>
+              <span className="hidden sm:inline text-base font-bold text-[var(--eds-text-icon-default)] whitespace-nowrap">
+                UHD Amadora-Sintra
               </span>
               {sessaoAD.modoDemo && <MarcaTreino />}
             </div>
@@ -1564,12 +1577,12 @@ function AreaAutenticada({
               className="hidden lg:inline-block h-5 w-px bg-[var(--eds-border-subtle-divider)] shrink-0"
             />
 
-            {/* Breadcrumb context */}
-            <div className="hidden lg:flex items-center gap-1.5 text-sm min-w-0">
-              <span className="text-[var(--eds-text-icon-label)] whitespace-nowrap">
-                {activeTab === 'backoffice' ? 'Administração Técnica' : 'Coordenação UHD'}
+            {/* O título do ecrã é o único h1, em todos os tamanhos. */}
+            <div className="flex items-center gap-1.5 text-sm min-w-0">
+              <span className="hidden lg:inline text-[var(--eds-text-icon-label)] whitespace-nowrap">
+                {activeTab === 'backoffice' ? 'Informática' : 'Coordenação UHD'}
               </span>
-              <span className="text-[var(--eds-text-icon-hint)]">/</span>
+              <span aria-hidden="true" className="hidden lg:inline text-[var(--eds-text-icon-hint)]">/</span>
               <h1 className="!text-sm !leading-5 font-semibold text-[var(--eds-text-icon-default)] truncate">
                 {activeNav.label}
               </h1>
@@ -1589,26 +1602,6 @@ function AreaAutenticada({
                 onEnviar={() => void reenviarFilaOffline()}
               />
             )}
-            {!podeAcederIT && (
-            <EdsButton
-              variant="primary"
-              size="sm"
-              onClick={() => setActiveTab(activeTab === 'terreno' ? 'radar' : 'terreno')}
-            >
-              {activeTab === 'terreno' ? (
-                <>
-                  <span className="hidden sm:inline">Voltar à Coordenação</span>
-                  <span className="sm:hidden">Coordenação</span>
-                </>
-              ) : (
-                <>
-                  <span className="hidden sm:inline">Modo Terreno</span>
-                  <span className="sm:hidden">Terreno</span>
-                </>
-              )}
-            </EdsButton>
-            )}
-
             <span
               aria-hidden="true"
               className="hidden md:inline-block h-5 w-px bg-[var(--eds-border-subtle-divider)] mx-0.5"
@@ -1625,7 +1618,7 @@ function AreaAutenticada({
                 <span className="text-xs font-semibold text-[var(--eds-text-icon-default)] whitespace-nowrap">
                   {perfilAtivo.nome}
                 </span>
-                <span className="text-[11px] text-[var(--eds-text-icon-label)] whitespace-nowrap">
+                <span className="text-xs text-[var(--eds-text-icon-label)] whitespace-nowrap">
                   {roleDisplayLabel}
                 </span>
               </div>
@@ -1634,9 +1627,9 @@ function AreaAutenticada({
             <button
               type="button"
               onClick={() => handleBloquearSessaoAgora('bloqueio_manual')}
-              aria-label="Bloquear Ecrã"
-              title="Bloquear Ecrã"
-              className="w-8 h-8 inline-flex items-center justify-center rounded-[var(--eds-shape-small)] text-[var(--eds-text-icon-default)] hover:bg-[var(--eds-state-hovered-alt-neutral)] transition-colors cursor-pointer"
+              aria-label="Bloquear ecrã"
+              title="Bloquear ecrã"
+              className="w-8 h-8 max-lg:w-11 max-lg:h-11 inline-flex items-center justify-center rounded-[var(--eds-shape-small)] text-[var(--eds-text-icon-default)] hover:bg-[var(--eds-state-hovered-alt-neutral)] transition-colors cursor-pointer"
             >
               <Lock className="w-4 h-4" />
             </button>
@@ -1645,11 +1638,11 @@ function AreaAutenticada({
               variant="ghost"
               size="sm"
               onClick={handleTerminarSessao}
-              aria-label="Terminar Sessão"
-              className="!px-2 sm:!px-2.5"
+              aria-label="Terminar sessão"
+              className="max-lg:!hidden !px-2.5"
             >
               <LogOut className="w-4 h-4" />
-              <span className="hidden sm:inline">Sair</span>
+              Sair
             </EdsButton>
           </div>
         </header>
@@ -1668,27 +1661,35 @@ function AreaAutenticada({
                 aria-label="Navegação lateral móvel"
                 className="relative z-10 w-[264px] max-w-[82vw] bg-[var(--eds-navigation-background)] border-r border-[var(--eds-border-subtle-divider)] flex flex-col shadow-[var(--eds-level-04)]"
               >
-                <div className="px-3 pt-3 pb-2 border-b border-[var(--eds-border-subtle-divider)] flex items-center justify-between">
-                  <EdsThemeToggle theme={themeMode} onChange={setThemeMode} />
-                  <span className="text-xs text-[var(--eds-text-icon-label)]">Tema</span>
+                <div className="pl-5 pr-2 py-1 border-b border-[var(--eds-border-subtle-divider)] flex items-center justify-between">
+                  <span className="text-sm font-bold">Menu</span>
+                  <button
+                    type="button"
+                    autoFocus
+                    onClick={() => setMobileNavOpen(false)}
+                    aria-label="Fechar menu"
+                    className="w-11 h-11 inline-flex items-center justify-center rounded-[var(--eds-shape-small)] cursor-pointer"
+                  >
+                    <X className="w-5 h-5" aria-hidden="true" />
+                  </button>
                 </div>
                 <nav aria-label="Menu principal móvel" className="flex-1 p-2.5 space-y-4 overflow-y-auto">
-                  <div className="space-y-1">
+                  <div className={navClinica.length > 0 ? 'space-y-1' : 'hidden'}>
                     <div className="px-3 pb-1 text-xs font-semibold text-[var(--eds-text-icon-label)]">
-                      Operação Clínica
+                      Doentes
                     </div>
                     {navClinica.map((item) => renderSidebarItem(item, false))}
                   </div>
                   <div className="space-y-1 pt-2 border-t border-[var(--eds-border-subtle-divider)]">
                     <div className="px-3 pb-1 text-xs font-semibold text-[var(--eds-text-icon-label)]">
-                      Governação Clínica
+                      Regras e resultados
                     </div>
                     {navGovernacao.map((item) => renderSidebarItem(item, false))}
                   </div>
                   {navIT.length > 0 && (
                     <div className="space-y-1 pt-2 border-t border-[var(--eds-border-subtle-divider)]">
                       <div className="px-3 pb-1 text-xs font-semibold text-[var(--eds-navigation-active)]">
-                        Administração Técnica
+                        Informática
                       </div>
                       {navIT.map((item) => renderSidebarItem(item, false))}
                     </div>
@@ -1708,13 +1709,17 @@ function AreaAutenticada({
                     size="sm"
                     onClick={() => {
                       setMobileNavOpen(false);
-                      handleBloquearSessaoAgora('bloqueio_manual');
+                      handleTerminarSessao();
                     }}
                     className="w-full"
                   >
-                    <Lock className="w-3.5 h-3.5" />
-                    Bloquear Ecrã
+                    <LogOut className="w-4 h-4" aria-hidden="true" />
+                    Sair
                   </EdsButton>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-[var(--eds-text-icon-label)]">Claro ou escuro</span>
+                    <EdsThemeToggle theme={themeMode} onChange={setThemeMode} />
+                  </div>
                 </div>
               </aside>
             </div>
@@ -1727,32 +1732,14 @@ function AreaAutenticada({
               sideNavCollapsed ? 'w-14' : 'w-[248px]'
             }`}
           >
-            {/* Official EDS Top Theme Toggle inside Side Navigation */}
-            <div
-              className={`border-b border-[var(--eds-border-subtle-divider)] flex items-center ${
-                sideNavCollapsed ? 'justify-center px-2 py-2.5' : 'justify-between px-3 py-2.5'
-              }`}
-            >
-              <EdsThemeToggle
-                theme={themeMode}
-                onChange={setThemeMode}
-                compact={sideNavCollapsed}
-              />
-              {!sideNavCollapsed && (
-                <span className="text-xs text-[var(--eds-text-icon-label)]">
-                  {themeMode === 'light' ? 'Modo Claro' : 'Modo Escuro'}
-                </span>
-              )}
-            </div>
-
             <nav
               aria-label="Navegação principal"
               className="flex-1 p-2 space-y-4 overflow-y-auto"
             >
-              <div className="space-y-1">
+              <div className={navClinica.length > 0 ? 'space-y-1' : 'hidden'}>
                 {!sideNavCollapsed && (
                   <div className="px-3 pt-1 pb-0.5 text-xs font-semibold text-[var(--eds-text-icon-label)]">
-                    Operação Clínica
+                    Doentes
                   </div>
                 )}
                 {navClinica.map((item) => renderSidebarItem(item, sideNavCollapsed))}
@@ -1761,7 +1748,7 @@ function AreaAutenticada({
               <div className="space-y-1 pt-2 border-t border-[var(--eds-border-subtle-divider)]">
                 {!sideNavCollapsed && (
                   <div className="px-3 pt-1 pb-0.5 text-xs font-semibold text-[var(--eds-text-icon-label)]">
-                    Governação Clínica
+                    Regras e resultados
                   </div>
                 )}
                 {navGovernacao.map((item) => renderSidebarItem(item, sideNavCollapsed))}
@@ -1771,7 +1758,7 @@ function AreaAutenticada({
                 <div className="space-y-1 pt-2 border-t border-[var(--eds-border-subtle-divider)]">
                   {!sideNavCollapsed && (
                     <div className="px-3 pt-1 pb-0.5 text-xs font-semibold text-[var(--eds-navigation-active)]">
-                      Administração Técnica
+                      Informática
                     </div>
                   )}
                   {navIT.map((item) => renderSidebarItem(item, sideNavCollapsed))}
@@ -1781,42 +1768,17 @@ function AreaAutenticada({
 
             {/* Bottom Pinned Navigation Utility & User Identity */}
             <div className="p-2.5 border-t border-[var(--eds-border-subtle-divider)] space-y-2">
-              {!sideNavCollapsed ? (
-                <>
-                  <div className="px-1 text-xs space-y-0.5">
-                    <div className="font-semibold text-[var(--eds-text-icon-default)] truncate">
-                      {perfilAtivo.nome}
-                    </div>
-                    <div className="text-[var(--eds-text-icon-label)] truncate">
-                      {roleDisplayLabel}
-                    </div>
-                    {perfilAtivo.podeAcederBackoffice && (
-                      <div className="font-mono-tabular text-[11px] text-[var(--eds-navigation-active)] truncate">
-                        {grupoPrincipalAD} · {politicaTimeoutAtiva.limiteMinutos}m
-                      </div>
-                    )}
-                  </div>
-                  <EdsButton
-                    variant="neutral"
-                    size="sm"
-                    onClick={() => handleBloquearSessaoAgora('bloqueio_manual')}
-                    className="w-full"
-                  >
-                    <Lock className="w-3.5 h-3.5" />
-                    Bloquear Ecrã
-                  </EdsButton>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => handleBloquearSessaoAgora('bloqueio_manual')}
-                  aria-label="Bloquear Ecrã"
-                  title="Bloquear Ecrã"
-                  className="w-9 h-9 mx-auto flex items-center justify-center rounded-[var(--eds-shape-small)] border border-[var(--eds-border-default)] bg-[var(--eds-background-fill-01)] text-[var(--eds-text-icon-default)] hover:bg-[var(--eds-state-hovered-alt-neutral)] cursor-pointer"
-                >
-                  <Lock className="w-4 h-4" />
-                </button>
+              {perfilAtivo.podeAcederBackoffice && !sideNavCollapsed && (
+                <div className="px-1 font-mono-tabular text-xs text-[var(--eds-text-icon-label)] truncate">
+                  {grupoPrincipalAD} · bloqueia aos {politicaTimeoutAtiva.limiteMinutos} min
+                </div>
               )}
+              <div className={`flex items-center ${sideNavCollapsed ? 'justify-center' : 'justify-between px-1'}`}>
+                {!sideNavCollapsed && (
+                  <span className="text-xs text-[var(--eds-text-icon-label)]">Claro ou escuro</span>
+                )}
+                <EdsThemeToggle theme={themeMode} onChange={setThemeMode} compact={sideNavCollapsed} />
+              </div>
             </div>
           </aside>
 
@@ -1825,13 +1787,16 @@ function AreaAutenticada({
             {/* Live EDS System Notification Feedback */}
             {notificacao && (
               <div
-                className={`px-4 sm:px-6 pt-4 max-w-[1440px] w-full mx-auto ${
-                  notificacao.erro ? 'sticky top-12 z-30' : ''
-                }`}
+                className={
+                  notificacao.erro
+                    ? 'px-4 sm:px-6 pt-4 max-w-[1440px] w-full mx-auto sticky top-12 z-30'
+                    : // Por cima do conteúdo: quando sai, nada muda de sítio debaixo do dedo.
+                      'fixed z-30 top-14 inset-x-3 sm:left-auto sm:right-6 sm:w-[26rem]'
+                }
               >
                 <EdsSystemNotification
                   severity={notificacao.erro ? 'error' : 'info'}
-                  className={notificacao.erro ? 'shadow-[var(--eds-level-03)]' : ''}
+                  className="shadow-[var(--eds-level-03)]"
                   onDismiss={() => setNotificacao(null)}
                 >
                   {notificacao.texto}
@@ -2093,12 +2058,34 @@ function AreaAutenticada({
                   />
                 )}
                 <Icon className="w-5 h-5" />
-                <span className="text-[11px] leading-none truncate max-w-full px-0.5">
+                <span className="text-xs leading-none truncate max-w-full px-0.5">
                   {item.shortLabel}
                 </span>
+                {item.count !== undefined && item.count > 0 && (
+                  <span
+                    aria-label={`${item.count} pendentes`}
+                    className="absolute top-1 left-1/2 ml-2 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--eds-navigation-active)] text-[var(--eds-text-icon-inverse)] font-mono-tabular text-xs leading-[18px] font-bold text-center"
+                  >
+                    {item.count}
+                  </span>
+                )}
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(true)}
+            aria-label="Mais ecrãs e opções"
+            aria-expanded={mobileNavOpen}
+            className={`flex flex-col items-center justify-center gap-0.5 min-h-[48px] cursor-pointer ${
+              mobileNavItems.some((n) => n.id === activeTab)
+                ? 'text-[var(--eds-text-icon-label)]'
+                : 'text-[var(--eds-navigation-active)] font-semibold'
+            }`}
+          >
+            <Ellipsis className="w-5 h-5" aria-hidden="true" />
+            <span className="text-xs leading-none">Mais</span>
+          </button>
         </nav>
       </div>
 

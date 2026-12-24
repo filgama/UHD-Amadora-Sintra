@@ -294,7 +294,7 @@ test('submeterAvaliacaoUHD: recusa cria RegistoRecusa', () => {
   assert.equal(cand.motivoRecusa, 'sem_vaga_uhd');
   assert.equal(r.estado.episodios.length, e.episodios.length);
   assert.equal(r.estado.avaliacoesUHD[0].episodioId, undefined);
-  assert.match(r.mensagem!, /de não admissão registada para .* \(2 motivo\(s\) oficiais HFF\)\.$/);
+  assert.match(r.mensagem!, /de não admissão registada para .* \(2 motivos\)\.$/);
 });
 
 test('submeterAvaliacaoUHD: rascunho inválido -> ErroComando invalido', () => {

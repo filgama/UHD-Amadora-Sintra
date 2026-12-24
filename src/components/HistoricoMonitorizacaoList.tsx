@@ -176,7 +176,7 @@ export function HistoricoMonitorizacaoList({
               </p>
             )}
 
-            <div className="text-[11px] text-[var(--eds-text-icon-label)]">
+            <div className="text-xs text-[var(--eds-text-icon-label)]">
               Registado por {reg.autorNome} (
               <span className="font-mono-tabular">{reg.autorNumeroMecanografico}</span>) ·{' '}
               {reg.contextoOrigem === 'terreno' ? 'Modo Terreno' : 'Internados UHD'}

@@ -25,6 +25,7 @@ import { diaHora, horaHHMM } from './tempo';
 import { novoId } from '../id';
 import { comVisitaDeNovo } from '../decisaoReuniao';
 import { criarNota } from '../notas';
+import { contar } from '../../../shared/texto';
 
 /** Fator de trânsito por omissão (o mesmo valor inicial do App). */
 const FATOR_TRANSITO = 1.1;
@@ -733,8 +734,8 @@ export const sincronizarEventosTerreno: DefinicaoComando<{ origem?: 'manual' | '
       },
       mensagem:
         totalConflitos > 0
-          ? `${prefixo}: ${totalSemConflito} registo(s) sem conflito sincronizados e ${totalConflitos} conflito(s) clínico(s) enviados para Internados UHD (sem sobrescrever).`
-          : `${prefixo}: ${totalEnviados} evento(s) clínicos sincronizados com o servidor HFF.`,
+          ? `${prefixo}: ${contar(totalSemConflito, 'registo enviado', 'registos enviados')} sem conflito e ${contar(totalConflitos, 'conflito clínico', 'conflitos clínicos')} para rever em Internados UHD (nada foi substituído).`
+          : `${prefixo}: ${contar(totalEnviados, 'registo clínico enviado', 'registos clínicos enviados')} para o servidor.`,
       dados: { totalEnviados, totalConflitos, totalSemConflito },
     };
   },

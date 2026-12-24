@@ -40,7 +40,7 @@ export function EdsThemeToggle({ theme, onChange, compact = false }: EdsThemeTog
     <div
       role="group"
       aria-label="Selecionar tema de ecrã"
-      className="inline-grid grid-cols-2 w-[92px] h-8 rounded-[var(--eds-shape-small)] border border-[var(--eds-border-default)] bg-[var(--eds-background-fill-01)] overflow-hidden shrink-0"
+      className="inline-grid grid-cols-2 w-[92px] h-8 max-lg:h-[46px] rounded-[var(--eds-shape-small)] border border-[var(--eds-border-default)] bg-[var(--eds-background-fill-01)] overflow-hidden shrink-0"
     >
       <button
         type="button"
@@ -99,9 +99,9 @@ export function EdsButton({
   }[variant];
 
   const sizeClass = {
-    sm: '!min-h-8 !px-3 !py-1 !text-xs',
-    md: '!min-h-9 !px-4 !py-1.5 !text-sm',
-    touch: '!min-h-[44px] !px-4 !py-2.5 !text-sm',
+    sm: 'eds-btn-sm',
+    md: '',
+    touch: 'eds-btn-touch',
   }[size];
 
   return (
@@ -297,7 +297,7 @@ export function EdsPatientBanner({
       {/* Mandatory EDS Identifying Sequence Strip: ID/Processo -> Sex -> Age -> Context */}
       <dl className="mt-3 pt-3 border-t border-[var(--eds-border-subtle-divider)] flex flex-wrap items-center gap-x-8 gap-y-2">
         <div>
-          <dt className="text-[11px] font-semibold text-[var(--eds-text-icon-label)] leading-3.5">
+          <dt className="text-xs font-semibold text-[var(--eds-text-icon-label)] leading-3.5">
             ID / Processo
           </dt>
           <dd className="text-sm font-semibold font-mono-tabular text-[var(--eds-text-icon-default)] leading-5">
@@ -305,7 +305,7 @@ export function EdsPatientBanner({
           </dd>
         </div>
         <div>
-          <dt className="text-[11px] font-semibold text-[var(--eds-text-icon-label)] leading-3.5">
+          <dt className="text-xs font-semibold text-[var(--eds-text-icon-label)] leading-3.5">
             Sexo
           </dt>
           <dd className="text-sm font-semibold text-[var(--eds-text-icon-default)] leading-5">
@@ -313,7 +313,7 @@ export function EdsPatientBanner({
           </dd>
         </div>
         <div>
-          <dt className="text-[11px] font-semibold text-[var(--eds-text-icon-label)] leading-3.5">
+          <dt className="text-xs font-semibold text-[var(--eds-text-icon-label)] leading-3.5">
             Idade
           </dt>
           <dd className="text-sm font-semibold tabular-nums text-[var(--eds-text-icon-default)] leading-5">
@@ -322,7 +322,7 @@ export function EdsPatientBanner({
         </div>
         {metadata.map((item) => (
           <div key={item.label}>
-            <dt className="text-[11px] font-semibold text-[var(--eds-text-icon-label)] leading-3.5">
+            <dt className="text-xs font-semibold text-[var(--eds-text-icon-label)] leading-3.5">
               {item.label}
             </dt>
             <dd
@@ -424,7 +424,7 @@ export function EdsTabs<T extends string = string>({
           >
             <span>{tab.label}</span>
             {typeof tab.count === 'number' && (
-              <span className="ml-1.5 font-mono-tabular text-xs opacity-80">({tab.count})</span>
+              <span className="ml-1.5 font-mono-tabular text-xs">({tab.count})</span>
             )}
             {active && (
               <span

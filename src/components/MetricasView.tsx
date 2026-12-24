@@ -179,7 +179,7 @@ export function MetricasView({ enviar, perfilId, onSessaoExpirada, sessaoExpirad
             type="button"
             onClick={() => void exportar()}
             disabled={aExportar}
-            className="rounded-md border border-[var(--eds-border-subtle-divider)] px-3 py-1.5 text-sm font-semibold text-[var(--eds-text-icon-default)] hover:bg-black/5 disabled:opacity-60 cursor-pointer"
+            className="eds-btn eds-btn-neutral"
           >
             {aExportar ? 'A exportar…' : 'Exportar Excel'}
           </button>
@@ -188,7 +188,7 @@ export function MetricasView({ enviar, perfilId, onSessaoExpirada, sessaoExpirad
 
       {erroExcel && (
         <div role="alert" className="eds-card p-4 text-sm text-[var(--eds-text-icon-default)]">
-          Não foi possível exportar o Excel. Tenta novamente.
+          Não foi possível exportar o Excel. Tente novamente.
         </div>
       )}
 
@@ -200,11 +200,11 @@ export function MetricasView({ enviar, perfilId, onSessaoExpirada, sessaoExpirad
 
       {!aCarregar && erro && (
         <div role="alert" className="eds-card p-5 flex flex-wrap items-center gap-3 text-sm text-[var(--eds-text-icon-default)]">
-          <span>Não foi possível carregar as métricas. Tenta novamente.</span>
+          <span>Não foi possível carregar as métricas. Tente novamente.</span>
           <button
             type="button"
             onClick={() => setTentativa((t) => t + 1)}
-            className="rounded-md border border-[var(--eds-border-subtle-divider)] px-3 py-1.5 font-semibold hover:bg-black/5 cursor-pointer"
+            className="eds-btn eds-btn-neutral"
           >
             Tentar novamente
           </button>
@@ -213,7 +213,7 @@ export function MetricasView({ enviar, perfilId, onSessaoExpirada, sessaoExpirad
 
       {!aCarregar && !erro && dados && (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             {CARTOES.map(({ chave, titulo }) => {
               const l = linhas.get(chave);
               return (
@@ -315,7 +315,7 @@ function Satisfacao({ perfilId, enviar, onRegistada }: { perfilId: string; envia
 const TH = 'text-left text-xs font-semibold text-[var(--eds-text-icon-label)] px-3 py-2';
 const THN = 'text-right text-xs font-semibold text-[var(--eds-text-icon-label)] px-3 py-2';
 const TD = 'px-3 py-2 text-sm text-[var(--eds-text-icon-default)]';
-const TDN = `${TD} text-right font-mono-tabular`;
+const TDN = `${TD} text-right font-mono-tabular whitespace-nowrap`;
 const LINHA = 'border-t border-[var(--eds-border-subtle-divider)]';
 
 function TabelaSeccao({ seccao }: { seccao: SeccaoMetricas }) {

@@ -142,6 +142,8 @@ Combinado com o responsável do projeto em 24/12/2026.
 - Fazem-se por qualquer ordem, ou ao mesmo tempo. Cada uma grava-se sozinha, com nome e hora.
 - Cada uma acaba com uma conclusão: favorável, favorável com condições, ou desfavorável com o motivo.
 - **Só com as três feitas se abre a decisão da equipa**, e logo que a última fica pronta. Não se espera pela reunião da manhã.
+- **A avaliação social é sempre da assistente social** (decidido em 24/12/2026). À noite e ao fim de semana há uma de chamada. Ninguém a substitui e não há avaliação social provisória.
+- Fora de horas, a parte social mostra «Chamar a assistente social de serviço». Quem a chamar regista a hora, e o tempo de espera fica à vista. A aplicação não faz a chamada.
 - A decisão guarda se foi aceite ou não, porquê, quem decidiu e quando. É a resposta para quem pediu.
 - Uma parte por fazer diz «por fazer». Nunca conta como favorável.
 - Mantém-se: sem data de consentimento não há admissão, e só um médico ou a direção clínica admite contra os critérios.
@@ -209,6 +211,67 @@ Três caminhos, aceites pelo responsável do projeto em 24/12/2026 e **por confi
 - Se for RNCCI: pedido feito ou por fazer, em que dia, e se já há vaga. A aplicação só regista. O pedido continua a ser feito pela EGA no GestCare.
 - **Pronto quando:** na reunião da manhã se vê quem vai precisar da rede e ainda não tem pedido.
 
+## Como isto entra nos ecrãs
+
+Há um [modelo para experimentar](2026-12-24-modelo-candidatos.html), com doentes fictícios. Descarrega-se e abre-se no browser. Serve para discutir o fluxo: as perguntas das avaliações são exemplos e estão por validar.
+
+**Princípio:** nenhum menu novo. Cada coisa entra num ecrã que já existe.
+
+### Candidatos (hoje «Radar SU»)
+- Uma só lista para a urgência e o internamento. Cada linha mostra de onde vem o doente e o estado das três avaliações.
+- Três filtros: «À minha espera», «Prontos a decidir» e «Todos». O número no menu conta só o que espera por quem está a ver.
+- Ao abrir o doente: quem é, a faixa do percurso, as três avaliações e a decisão no fim.
+- Cada pessoa vê aberta a sua parte e lê as outras. Só preenche a sua, e o servidor confirma-o.
+- «Faltam 2 respostas. Ir para a primeira.» A avaliação só se conclui completa.
+- Pode sair e continuar depois: o rascunho fica cifrado no aparelho, como já acontece nas visitas.
+- O médico pode devolver uma avaliação com uma nota. As respostas continuam lá, a decisão volta a fechar e o doente reaparece a quem tem de rever.
+
+### Ficha do internado
+- A faixa do percurso (E) fica no topo.
+- **«O que falta para a alta»** usa as tarefas que já existem, com três informações novas: se trava a alta, quem da equipa a resolve, e se depende de nós ou se está à espera de fora.
+- No dia da alta aparece a lista curta da parte H.
+- «Imprimir resumo»: uma folha para levar ou entregar, sem nada que não esteja na ficha.
+
+### Reunião da manhã
+Antes de passar aos doentes, mostra o que ficou da noite e por assumir, os candidatos parados e há quanto tempo, e as altas travadas.
+
+### Tarefas
+Sugestão: não criar um ecrã «As minhas tarefas», que seria mais uma lista para vigiar. As avaliações estão em Candidatos, as restantes na ficha e na reunião. Se a equipa sentir falta, junta-se depois.
+
+### Falta desenhar
+- A admissão contra os critérios, com a justificação do médico.
+- A chegada a casa e o telefonema (F), e a ida ao hospital (I).
+- O registo do pedido (C) e a chamada da assistente social fora de horas.
+
+### O que vem das outras aplicações
+| De onde | Entra | Fica de fora |
+|---|---|---|
+| Gestão de Altas | O que trava a alta, quem resolve, à espera de fora | As três escalas (fragilidade, autonomia, complexidade social), até a equipa dizer se as usa. Os limites estão por validar |
+| Formulários Clínicos | Contar o que falta, devolver com nota, folha para imprimir | O construtor de formulários e o motor de processos. A assinatura no ecrã precisa de parecer jurídico. As substituições por ausência ficam para depois |
+| Pulso | A passagem do que ficou da noite | A telemonitorização |
+
+## Por que ordem se faz
+
+Cada etapa é entregue e experimentada antes de começar a seguinte. Nenhuma começa sem o sim do responsável do projeto.
+
+| Etapa | O que inclui | O que fica a funcionar | Tem de estar decidido antes |
+|---|---|---|---|
+| 1. Quem é e de onde vem | A, B, C | Registar um candidato do internamento, com data de nascimento e origem certas | 5, 6 |
+| 2. As três avaliações | D, acesso da assistente social, página do candidato | O doente é avaliado pelos três e a decisão fica registada | 1, 2, 3, 4, 16 |
+| 3. O percurso à vista | E, F, G | A faixa, a chegada a casa, a primeira visita e a história | 7 a 11 |
+| 4. Preparar a alta | H, J, o que trava a alta, reunião, folha para imprimir | Vê-se na reunião o que impede cada alta | 13, 15 |
+| 5. Ida ao hospital | I | Os três caminhos e o desfecho | 14 |
+
+As perguntas 12, 17 e 18 não travam nenhuma etapa, mas convém levá-las à equipa logo no início.
+
+### Cuidados em todas as etapas
+- **Avaliações antigas:** ficam como estão, legíveis, marcadas como feitas no formulário anterior. Não se inventa quem fez cada parte.
+- **Doentes do internamento:** podem chegar sem os dados da urgência. O que faltar aparece por medir e nunca conta como normal.
+- **Duas pessoas ao mesmo tempo:** cada avaliação grava-se à parte, para ninguém apagar o trabalho do outro.
+- **Avaliação mudada antes da decisão:** o servidor volta a confirmar as três no momento de admitir.
+- **Falhas de rede:** só se diz «gravado» depois de confirmado ou guardado na fila, e o mesmo registo não entra duas vezes.
+- **Testes:** cada regra nova leva teste no motor e no comando. Os ecrãs experimentam-se em computador, em telemóvel e com o servidor a falhar.
+
 ## O que não entra
 
 - Medicação.
@@ -224,9 +287,9 @@ Três caminhos, aceites pelo responsável do projeto em 24/12/2026 e **por confi
 | 1 | Confirmar que um «não» pode fechar o pedido sem as três avaliações | D | Sim, com motivo escrito |
 | 2 | Só o médico regista a decisão final? Hoje um enfermeiro também pode admitir | D | Só o médico, ou a direção clínica |
 | 3 | Que perguntas entram em cada avaliação, sobretudo na social? | D | Partir do formulário atual e fechar com as assistentes sociais |
-| 4 | Há assistente social ao fim de semana? Se não, o doente espera | D | Mostrar há quanto tempo e por quem se espera |
+| 4 | A assistente social de chamada vem ao hospital ou avalia por telefone? | D | Aceitar as duas formas e registar qual foi. Ela própria escreve, com o seu acesso |
 | 5 | Que serviços aparecem na lista? | B, C | Começar pelos que já mandam doentes, mais «Outro» |
-| 6 | Que nome dar ao «Radar SU»? | C | «Candidatos» |
+| 6 | Que nome dar ao «Radar SU»? | C | «Candidatos», como está no modelo |
 | 7 | Mostrar também os dias que já esteve no hospital? | B, E | Sim, à parte. O «Dia N» continua a contar desde a admissão na UHD, como na ACSS |
 | 8 | As 24 horas contam desde a admissão ou desde a chegada a casa? | F | A norma diz «após a admissão». Confirmar com a equipa |
 | 9 | O doente vai sempre de ambulância? | F | Assumir que sim, com possibilidade de escolher outro |
@@ -236,8 +299,11 @@ Três caminhos, aceites pelo responsável do projeto em 24/12/2026 e **por confi
 | 13 | Quem fala com a EGA, e quando? | J | Decidir na reunião da manhã, nos primeiros dias |
 | 14 | Um doente estável pode ir direto a uma cama do internamento? Quem a pede, a quem, e em que horário? | I | Sim, se houver cama, pedida pelo médico da UHD |
 | 15 | Por que meio se avisa o centro de saúde: email, telefone ou outro? | H | Ver com a equipa o que os centros de saúde preferem |
+| 16 | O que pode a assistente social ver e fazer, além da sua avaliação? | D | Ver a ficha, sem alterar dados clínicos, e tratar das tarefas |
+| 17 | O registo de visitas fica só nesta aplicação? Os Formulários Clínicos têm um igual | Ecrãs | Sim, para não registar duas vezes |
+| 18 | Quantos lugares tem a unidade? A aplicação diz 10, outro documento da ULS diz 12 | Ecrãs | Confirmar com a coordenação |
 
-As perguntas 1 a 5, 7 a 9 e 11 a 15 devem ser confirmadas com a equipa clínica e as assistentes sociais.
+As perguntas 1 a 5, 7 a 9 e 11 a 18 devem ser confirmadas com a equipa clínica e as assistentes sociais.
 
 ## Fontes
 

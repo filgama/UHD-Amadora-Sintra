@@ -8,13 +8,64 @@ Médicos e enfermeiros do hospital. Não é para o doente nem para o cuidador.
 
 Ao abrir um doente, têm de perceber em poucos segundos: quem é, de onde veio, o que já se passou, onde está agora e o que falta a seguir.
 
+## O que a pesquisa mostrou
+
+### As regras do SNS
+
+Do modelo da ACSS para a hospitalização domiciliária (maio de 2020), ainda citado na circular 9/2025:
+
+- **De onde vem o doente** é um indicador nacional, com cinco opções: urgência, internamento, consulta externa, hospital de dia e admissão direta.
+- **Vindo do internamento**, o episódio do hospital fecha com destino «Hospitalização Domiciliária» e abre-se um novo. São dois episódios seguidos do mesmo doente.
+- **Ida à urgência durante a hospitalização em casa:** fica dentro do mesmo episódio.
+- **Se ficar internado no hospital:** dá-se alta da hospitalização domiciliária e começa um episódio de internamento.
+- **Como sai:** alta clínica, alta contra parecer médico, transferência ou óbito. A nossa aplicação não tem «contra parecer médico».
+- **Dias de estada:** contam desde a admissão na UHD, sem o dia da alta. Só para a faturação, quem veio da urgência conta desde a admissão na urgência.
+
+A Norma da DGS 020/2018 está para ser revista (Despacho 10401/2025). Não encontrei versão nova. O plano tem de aguentar mudanças.
+
+### SONHO e SClínico
+
+- A ULS Amadora/Sintra anunciou a entrada em vigor dos dois nos seus hospitais a partir de 27 de junho de 2026 (Observador, 26/06/2026).
+- O mesmo despacho encarrega a SPMS de adaptar os sistemas de informação à hospitalização domiciliária. Não encontrei nada publicado sobre como nem quando.
+- Não encontrei documentação pública sobre como ligar uma aplicação externa.
+
+O registo oficial fica no SClínico. A aplicação mostra o percurso e coordena a equipa, e não deve obrigar a escrever tudo duas vezes.
+
+### Rede de Cuidados Continuados (RNCCI)
+
+- O pedido parte da equipa de gestão de altas (EGA) do hospital, na plataforma GestCare CCI.
+- **A espera é longa.** Em Lisboa e Vale do Tejo, metade dos doentes admitidos em 2024 esperou 14 dias ou mais por uma ECCI e 20 ou mais por uma unidade de convalescença (ERS). O internamento médio em casa foi de 9,3 dias em 2024.
+- Por isso o pedido tem de ser pensado no início do internamento e não no dia da alta.
+- Profissionais da ULS Lisboa Ocidental apontaram como dificuldade a falta de ligação entre o sistema da RNCCI e o SClínico (Revista de Enfermagem Referência, 2024).
+
+### Exemplos premiados
+
+| Exemplo | O que fazem | O que aproveitamos |
+|---|---|---|
+| **Cambridge** (HSJ Digital 2024) | Qualquer especialidade propõe um doente, com um pedido no processo clínico. Um enfermeiro fala com o doente antes de o aceitar. Se for à urgência, o internamento em casa fica em pausa e não fecha | Proposta formal, com autor e data. A «pausa» coincide com a regra da ACSS |
+| **Royal Devon** (premiado em 2026, segundo o resumo da pesquisa) | Alguns doentes vão da urgência para casa sem passar por uma enfermaria. A equipa vê todos os doentes num só sistema | A entrada direta pela urgência |
+| **Noroeste de Londres** (HSJ Digital 2026) | Um só modelo para vários hospitais, com registos partilhados | Só li resumos: a página do prémio não abriu |
+| **Garcia de Orta** (Boas Práticas em Saúde, 2016) | Começou com 5 lugares e só doentes de Medicina, depois alargou à Cirurgia. Em cinco anos chegou aos 25 | Começar com poucos serviços e alargar |
+
+### Outras unidades portuguesas (congresso nacional de 2025, sem prémio)
+
+- **Coimbra:** 595 admissões em 1174 pedidos. 53% vieram do internamento, 42% da urgência e 5% da consulta.
+- **Litoral Alentejano:** contacta sempre o médico de família na alta, pelo SClínico ou por telefone, e fala com a ECCI nos doentes complexos.
+- **Beatriz Ângelo:** depois de reunir com lares e centros de saúde, as propostas dos lares passaram de 2 para 9 e as dos centros de saúde de 6 para 14, em seis meses.
+
 ## As portas de entrada
 
-1. **Urgência.** A principal.
-2. **Internamento.** O doente já está internado no hospital e faz o resto do internamento em casa.
-3. **Outras.** Raras. A norma da DGS 020/2018 (ponto 8a) aceita doentes de qualquer serviço do hospital.
+Proposta: usar as cinco opções da ACSS, com as duas mais usadas à cabeça.
 
-Hoje a aplicação só tem a primeira. Não há forma de registar um doente que venha do internamento.
+1. **Urgência**
+2. **Internamento**: o doente já está internado e faz o resto do internamento em casa.
+3. **Consulta externa**
+4. **Hospital de dia**
+5. **Admissão direta**, por exemplo do centro de saúde ou de um lar.
+
+Hoje a aplicação só tem a primeira.
+
+Os números não são iguais em todo o lado. Em Coimbra, o internamento é a primeira porta. No despacho nacional sobre 2024, só 12% vieram da urgência, 48% dos cuidados primários, 20% da consulta e 20% do hospital de dia; esse texto não menciona o internamento. Falta saber como é na nossa unidade.
 
 ## O percurso que queremos ver
 
@@ -37,7 +88,8 @@ Hoje a aplicação só tem a primeira. Não há forma de registar um doente que 
 - **Pronto quando:** nenhuma data de nascimento inventada aparece como certa.
 
 ### B. De onde vem
-- Guardar a porta de entrada, o serviço, quem propôs, o dia e a hora.
+- Guardar a porta de entrada (as cinco da ACSS), o serviço, quem propôs, o dia e a hora.
+- No doente do internamento, guardar também o dia em que foi internado no hospital.
 - Mostrar isso na lista de candidatos e na ficha.
 - **Pronto quando:** se distingue à primeira vista um doente da urgência de um do internamento.
 
@@ -68,10 +120,19 @@ Hoje a aplicação só tem a primeira. Não há forma de registar um doente que 
 - Marcar que o centro de saúde foi avisado, na admissão e na alta. A norma pede as duas coisas (pontos 8d e 8f).
 - A aplicação só regista que foi feito. Não envia nada.
 
+### H. Ida ao hospital e saída
+- Quando o doente vai à urgência, perguntar o que aconteceu a seguir: voltou a casa (o internamento continua) ou ficou internado (fecha com transferência).
+- Acrescentar a alta contra parecer médico.
+
+### I. Preparar a continuidade desde o início
+- Na ficha, uma linha «Depois da alta»: médico de família, ECCI, outra resposta da RNCCI, ou nada.
+- Se for RNCCI: pedido feito ou por fazer, em que dia, e se já há vaga. A aplicação só regista. O pedido continua a ser feito pela EGA no GestCare.
+- **Pronto quando:** na reunião da manhã se vê quem vai precisar da rede e ainda não tem pedido.
+
 ## O que não entra
 
 - Medicação.
-- Ligação automática ao sistema do internamento: depende do hospital.
+- Ligação automática ao SONHO, ao SClínico ou ao GestCare: depende do hospital e da SPMS.
 - Qualquer mudança nos critérios ou nos limites clínicos.
 - Um ecrã para o doente ou para o cuidador.
 
@@ -80,10 +141,26 @@ Hoje a aplicação só tem a primeira. Não há forma de registar um doente que 
 | # | Pergunta | Parte | Sugestão |
 |---|---|---|---|
 | 1 | Quem regista o doente do internamento: a equipa da UHD ou o médico do serviço? | C | A equipa da UHD, porque os serviços não têm acesso à aplicação |
-| 2 | Que serviços aparecem na lista? | B, C | Medicina, Cirurgia, Ortopedia e «Outro», a confirmar |
+| 2 | Que serviços aparecem na lista? | B, C | Começar pelos que já mandam doentes, mais «Outro» |
 | 3 | Que nome dar ao «Radar SU»? | C | «Candidatos» |
-| 4 | O «Dia N» conta só os dias em casa, ou também os do hospital? | B, D | Mostrar os dois, separados |
+| 4 | Mostrar também os dias que já esteve no hospital? | B, D | Sim, à parte. O «Dia N» continua a contar desde a admissão na UHD, como na ACSS |
 | 5 | As 24 horas contam desde a admissão ou desde a chegada a casa? | E | A norma diz «após a admissão». Confirmar com a equipa |
 | 6 | Quem marca «Chegou a casa»? | E | Qualquer médico ou enfermeiro da UHD |
 
-As perguntas 2, 4 e 5 devem ser confirmadas com a equipa clínica.
+| 7 | O que já se regista hoje no SClínico sobre estes doentes? | Todas | Ver com a equipa, para não duplicar |
+| 8 | Quem fala com a EGA, e quando? | I | Decidir na reunião da manhã, nos primeiros dias |
+
+As perguntas 2, 4, 5, 7 e 8 devem ser confirmadas com a equipa clínica.
+
+## Fontes
+
+- [Modelo da ACSS, 2020](https://www.acss.min-saude.pt/wp-content/uploads/2020/07/Modelo-Acompanhamento-Hospitalizacao-Domiciliaria-SNS.pdf) e [circular 9/2025](https://www.acss.min-saude.pt/wp-content/uploads/2016/11/Circular_Normativa_2025.pdf)
+- [Norma DGS 020/2018](https://normas.dgs.min-saude.pt/2018/12/20/hospitalizacao-domiciliaria-em-idade-adulta/)
+- [Despacho 10401/2025](http://www.aenfermagemeasleis.pt/2025/09/03/designacao-da-coordenacao-da-hospitalizacao-domiciliaria-ao-incremento-da-respetiva-atividade-ao-desenvolvimento-das-unidades-de-hospitalizacao-domiciliaria-em-centros-de-responsabilidade-integrado/)
+- [Números nacionais de 2024](https://foreveryoung.sapo.pt/alargada-hospitalizacao-domiciliaria-a-todos-os-hospitais-do-sns/)
+- [SONHO e SClínico na ULS Amadora/Sintra](https://observador.pt/2026/06/26/uls-amadora-sintra-avisa-para-atrasos-no-atendimento-com-entrada-em-vigor-de-novos-sistemas-informaticos-a-partir-de-sabado/)
+- [Esperas na RNCCI, ERS](https://www.ers.pt/media/pxwb3wym/rncci_2025_pub.pdf), [papel da EGA, ACSS](https://www.acss.min-saude.pt/2016/07/22/referenciacao/) (só o resumo) e [estudo de Lisboa Ocidental](https://revistas.rcaap.pt/referencia/article/download/37468/27513/178711)
+- [Cambridge e Royal Devon](https://www.epicshare.org/share-and-learn/efficiency-and-satisfaction-with-hospital-at-home) (página do fabricante do sistema) e [Cambridge, 2023](https://blog.hettshow.co.uk/cambridge-university-hospitals-virtual-ward-lessons-from-the-first-500)
+- [Noroeste de Londres](https://www.hsj.co.uk/news/hsj-digital-awards-2026-driving-virtual-wards-and-hospital-at-home-through-digital/7041632.article) (só o resumo)
+- [Garcia de Orta](https://justnews.pt/noticias/hospitalizacao-domiciliaria-do-hgo-5-anos-a-inspirar-a-criacao-de-novas-unidades-em-portugal)
+- [Congresso nacional de 2025](https://www.admedic.pt/uploads/programa_5-congresso-de-hospitalizacao-domicili-ria.pdf)

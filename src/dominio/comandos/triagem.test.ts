@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { dataLisboa } from '../../../shared/datas';
 import { ErroComando } from '../../../shared/estado';
 import type { EstadoDominio } from '../../../shared/estado';
 import { construirEstadoSeed } from '../estadoInicial';
@@ -8,7 +9,7 @@ import { avaliarCandidatoDGS, POLITICA_DGS_BASE } from '../../engine/dgsRules';
 import { PERFIS_PILOTO } from '../../engine/policyPermissions';
 import type { CandidatoSU, RascunhoAvaliacaoUHD } from '../../types/uhd';
 import { COMANDOS } from './index';
-import { ctxTeste } from './testeUtil';
+import { AGORA_COMANDOS_TESTE, ctxTeste } from './testeUtil';
 import { horaHHMM } from './tempo';
 import {
   atualizarCandidato,
@@ -25,6 +26,8 @@ function rascunhoBase(c: CandidatoSU, over: Partial<RascunhoAvaliacaoUHD> = {}):
     candidato: c,
     decisaoDGS: avaliarCandidatoDGS(c, POLITICA_DGS_BASE),
     perfilAtivo: PERFIS_PILOTO[1],
+    // O mesmo «hoje» do ctx de teste: sem isto a data pré-preenchida vinha do relógio da máquina.
+    hojeISO: dataLisboa(AGORA_COMANDOS_TESTE),
   } as never);
   return { ...base, ...over };
 }
@@ -329,6 +332,35 @@ test('submeterAvaliacaoUHD: semáforo vermelho só admite com médico e justific
   assert.equal(excecao.autorizadoPorNome, ctxTeste('medico_uhd').perfil.nome);
   assert.ok(excecao.motivos.length > 0);
   assert.match(r.estado.episodios[0].notasEvolucao[0].texto, /^Admissão por exceção clínica: /);
+});
+
+test('submeterAvaliacaoUHD: recusa data de consentimento posterior ao dia de Lisboa de ctx.agora', () => {
+  const e = construirEstadoSeed();
+  const c = pendente(e);
+  // 23:30 UTC de 14 de julho já é dia 15 em Lisboa (hora de verão).
+  const ctx = ctxTeste('medico_uhd', { agora: new Date('2027-07-14T23:30:00Z') });
+  const submeter = (over: Partial<RascunhoAvaliacaoUHD>) =>
+    submeterAvaliacaoUHD.executar(e, { candidatoId: c.id, rascunho: { ...rascunhoAdmissao(c), ...over } }, ctx);
+  const futura = (err: unknown) =>
+    err instanceof ErroComando && err.codigo === 'invalido' && /posterior a hoje/.test(err.message);
+  const recusa = { admissaoUHD: 'nao', motivosIncumprimento: ['criterios_sociais'] } as const;
+
+  assert.throws(() => submeter({ dataConsentimentoInformado: '2027-07-16' }), futura);
+  assert.throws(
+    () => submeter({ ...recusa, motivosIncumprimento: ['criterios_sociais'], dataConsentimentoInformado: '2027-07-16' }),
+    futura,
+  );
+  assert.throws(
+    () =>
+      submeter({
+        dataConsentimentoInformado: '2027-07-16',
+        estabilidadeClinica: 'nao',
+        justificacaoExcecaoAdmissao: 'Decisão clínica discutida com a UCI e a família.',
+      }),
+    futura,
+  );
+  const r = submeter({ dataConsentimentoInformado: '2027-07-15' });
+  assert.equal(r.estado.avaliacoesUHD[0].dataConsentimentoInformado, '2027-07-15');
 });
 
 test('submeterAvaliacaoUHD: o cliente não pode enviar a exceção já autorizada', () => {

@@ -4,6 +4,7 @@ import {
   type DefinicaoComando,
   type EstadoDominio,
 } from '../../../shared/estado';
+import { dataLisboa } from '../../../shared/datas';
 import { gerarCandidatoHL7 } from '../../engine/clinicalOps';
 import { avaliarCandidatoDGS, comSinaisDoEpisodio, episodioAtivoDe } from '../../engine/dgsRules';
 import {
@@ -195,6 +196,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
     const validacao = validarRascunhoAvaliacaoUHD(rascunho, Math.max(0, CAPACIDADE_MAX_CAMAS - camasOcupadas), {
       decisaoDGS,
       perfilAtivo,
+      hoje: dataLisboa(ctx.agora),
     });
     if (!validacao.valido) {
       const primeira = Object.values(validacao.errosPorCampo)[0] ?? 'Avaliação inválida.';

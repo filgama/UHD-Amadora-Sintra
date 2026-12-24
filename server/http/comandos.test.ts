@@ -499,3 +499,53 @@ describe('POST /api/comandos: invariantes entre registos sob concorrência', () 
     assert.ok((await ocupadas()) <= CAPACIDADE_MAX_CAMAS);
   });
 });
+
+describe('POST /api/comandos: data do consentimento decidida pelo relógio do servidor (dia de Lisboa)', () => {
+  let s: ServidorTeste;
+  let agora = new Date('2027-07-14T22:59:00Z');
+  before(async () => {
+    s = await iniciarServidorTeste({}, { agora: () => agora });
+  });
+  after(async () => {
+    await s.terminar();
+  });
+
+  const casos = [
+    // Verão (UTC+1): às 23:30 UTC já é o dia seguinte em Lisboa.
+    { nome: 'verão, 23:59 em Lisboa', instante: '2027-07-14T22:59:00Z', data: '2027-07-15', aceite: false },
+    { nome: 'verão, 00:30 em Lisboa', instante: '2027-07-14T23:30:00Z', data: '2027-07-15', aceite: true },
+    { nome: 'verão, 00:30 em Lisboa, dia seguinte', instante: '2027-07-14T23:30:00Z', data: '2027-07-16', aceite: false },
+    // Inverno (UTC+0).
+    { nome: 'inverno, 23:59 em Lisboa', instante: '2027-01-14T23:59:00Z', data: '2027-01-15', aceite: false },
+    { nome: 'inverno, 00:00 em Lisboa', instante: '2027-01-15T00:00:00Z', data: '2027-01-15', aceite: true },
+  ];
+
+  for (const [i, caso] of casos.entries()) {
+    it(`${caso.nome}: consentimento ${caso.data} → ${caso.aceite ? 'aceite' : 'recusado'}`, async () => {
+      agora = new Date(caso.instante);
+      const med = await cliente(s, '30914');
+      const lerEstado = async () => (await (await med('/api/estado')).json()) as EstadoDominio;
+      const antes = await lerEstado();
+      const c = antes.candidatos.filter((x) => x.estadoTriagem === 'pendente')[0]!;
+      // Recusa de admissão: não depende de vagas e a data também tem de ser validada.
+      const rascunho = {
+        ...rascunhoAdmissao(c),
+        admissaoUHD: i % 2 === 0 && !caso.aceite ? 'sim' : 'nao',
+        motivosIncumprimento: ['criterios_sociais'],
+        justificacaoExcecaoAdmissao: 'Decisão clínica discutida com a UCI e a família.',
+        dataConsentimentoInformado: caso.data,
+      };
+      const r = await comando(med, 'submeterAvaliacaoUHD', { candidatoId: c.id, rascunho });
+      const depois = await lerEstado();
+      if (caso.aceite) {
+        assert.equal(r.status, 200, await r.clone().text());
+        assert.equal(depois.avaliacoesUHD.length, antes.avaliacoesUHD.length + 1);
+        assert.ok(depois.avaliacoesUHD.some((a) => a.candidatoId === c.id && a.dataConsentimentoInformado === caso.data));
+      } else {
+        assert.equal(r.status, 400);
+        assert.match((await r.json()).mensagem, /posterior a hoje/);
+        assert.equal(depois.avaliacoesUHD.length, antes.avaliacoesUHD.length);
+      }
+    });
+  }
+});

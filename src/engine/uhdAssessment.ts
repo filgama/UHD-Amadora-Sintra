@@ -10,6 +10,7 @@ import type {
   TipoAvaliacaoUHD,
   TipoTransporteUHD,
 } from '../types/uhd';
+import { dataOuVazio } from '../../shared/esquemaFormularios';
 
 export const MAX_JUSTIFICACAO_CHARS = 1500;
 export const MAX_OBSERVACOES_AVALIACAO_CHARS = 2000;
@@ -425,6 +426,9 @@ export function podeAutorizarExcecaoAdmissao(perfil: PerfilUtilizador): boolean 
  * - When admissaoUHD === 'sim': all 9 starred admission criteria are REQUIRED (habitability, 3 address parts, 4 feasibility items, clinical stability) + bed availability + 'Outro' transport specification if selected.
  * - When admissaoUHD === 'nao': all 9 starred fields become OPTIONAL, and >= 1 of the 11 official non-compliance reasons is REQUIRED (+ 'Outros' text if selected).
  *
+ * Em qualquer decisão, a data do consentimento informado, se preenchida, tem de ser uma data real e não
+ * posterior a `contexto.hoje` (dia de Lisboa, YYYY-MM-DD, dado por quem chama). Não admite exceção.
+ *
  * Regras adicionais de segurança quando admissaoUHD === 'sim':
  * - a data do consentimento informado é obrigatória e não admite exceção;
  * - semáforo vermelho ou qualquer critério respondido 'Não' exige perfil médico e justificação.
@@ -432,7 +436,7 @@ export function podeAutorizarExcecaoAdmissao(perfil: PerfilUtilizador): boolean 
 export function validarRascunhoAvaliacaoUHD(
   rascunho: RascunhoAvaliacaoUHD,
   vagasDisponiveis: number,
-  contexto: { decisaoDGS: ResultadoDecisaoDGS; perfilAtivo: PerfilUtilizador }
+  contexto: { decisaoDGS: ResultadoDecisaoDGS; perfilAtivo: PerfilUtilizador; hoje: string }
 ): ResultadoValidacaoAvaliacaoUHD {
   const erros: Record<string, string> = {};
 
@@ -442,6 +446,16 @@ export function validarRascunhoAvaliacaoUHD(
 
   if (!rascunho.admissaoUHD) {
     erros.admissaoUHD = 'Indique a decisão de Admissão UHD (Sim ou Não).';
+  }
+
+  const dataConsentimento = rascunho.dataConsentimentoInformado;
+  if (dataConsentimento) {
+    if (!dataOuVazio.safeParse(dataConsentimento).success) {
+      erros.dataConsentimentoInformado = 'A data do consentimento informado não é válida.';
+    } else if (dataConsentimento > contexto.hoje) {
+      erros.dataConsentimentoInformado =
+        'A data do consentimento informado não pode ser posterior a hoje.';
+    }
   }
 
   if (rascunho.admissaoUHD === 'sim') {

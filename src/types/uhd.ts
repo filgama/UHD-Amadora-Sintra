@@ -123,6 +123,12 @@ export interface SessaoAD {
   dominio: string;
   /** MODO_DEMO do servidor (simulações de demonstração no cliente). Ausente = `false`. */
   modoDemo?: boolean;
+  /** Ecrã bloqueado no servidor: não há dados até desbloquear. */
+  bloqueada?: boolean;
+  /** Há um PIN escolhido para esta sessão. */
+  temPin?: boolean;
+  /** Demasiados PIN errados: só a palavra-passe desbloqueia. */
+  pinEsgotado?: boolean;
 }
 
 export interface ConfiguracaoIntegracaoIT {

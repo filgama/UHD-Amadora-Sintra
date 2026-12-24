@@ -77,7 +77,10 @@ test('catálogos e tabelas de acesso existem com a forma esperada', async () => 
     assert.deepEqual(
       sess.rows.map((r) => [r.column_name, r.data_type]),
       [
+        ['bloqueada', 'boolean'],
         ['expire', 'timestamp without time zone'],
+        ['pin_falhas', 'integer'],
+        ['pin_hash', 'text'],
         ['sess', 'json'],
         ['sid', 'character varying'],
       ]

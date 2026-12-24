@@ -13,6 +13,7 @@ import {
 import type { PerfilUtilizador, SessaoAD } from '../types/uhd';
 import { PERFIS_PILOTO } from '../engine/policyPermissions';
 import { descreverErroAutenticacao, iniciarSessao, iniciarSessaoAcessoRapido } from '../api/cliente';
+import { sessaoDispositivo } from '../api/sessaoDispositivo';
 import {
   EdsButton,
   EdsSystemNotification,
@@ -24,12 +25,15 @@ interface LoginADViewProps {
   themeMode: EdsThemeMode;
   onChangeThemeMode: (mode: EdsThemeMode) => void;
   onAutenticado: (sessao: SessaoAD) => void;
+  /** Aviso por cima do formulário (ex.: fim de sessão por concluir). */
+  aviso?: string;
 }
 
 export function LoginADView({
   themeMode,
   onChangeThemeMode,
   onAutenticado,
+  aviso,
 }: LoginADViewProps) {
   const [identificador, setIdentificador] = useState('');
   const [palavraPasse, setPalavraPasse] = useState('');
@@ -43,7 +47,7 @@ export function LoginADView({
     setAAutenticar(true);
     setErro(null);
     try {
-      onAutenticado(await pedido());
+      onAutenticado(await sessaoDispositivo.entrar(pedido));
     } catch (e) {
       setErro(descreverErroAutenticacao(e));
     } finally {
@@ -133,6 +137,8 @@ export function LoginADView({
                 automaticamente consoante a sua função.
               </p>
             </div>
+
+            {aviso && <EdsSystemNotification severity="warning">{aviso}</EdsSystemNotification>}
 
             <form onSubmit={handleSubmit} className="space-y-4" noValidate>
               {/* EDS Sign-in Guideline: Explicit field labels, never repeat label as placeholder */}

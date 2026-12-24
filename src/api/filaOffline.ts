@@ -35,8 +35,8 @@ export interface ResultadoReenvio<R = unknown> {
   falhados: number;
   /** Pedidos recusados pelo servidor (4xx): já removidos da fila, para mostrar ao utilizador. */
   falhas: FalhaFila[];
-  /** Porque parou antes do fim: rede, sessão expirada (401), erro do servidor (5xx), falha a escrever na storage ou nada. */
-  paragem: 'rede' | 'sessao' | 'servidor' | 'armazenamento' | null;
+  /** Porque parou antes do fim: rede, sessão expirada (401) ou bloqueada (423), erro do servidor (5xx), falha a escrever na storage ou nada. */
+  paragem: 'rede' | 'sessao' | 'bloqueio' | 'servidor' | 'armazenamento' | null;
   /** Resposta do último pedido confirmado. */
   ultimo?: R;
 }
@@ -113,7 +113,8 @@ export function criarFilaOffline(armazenamento: ArmazenamentoFila) {
 
     /**
      * Reenvia por ordem (FIFO) os pedidos de `utilizadorId`; os de outros utilizadores ficam intocados.
-     * Confirmado → sai da fila. 4xx (exceto 401) → sai da fila e vai em `falhas`. Erro de rede, 401 e 5xx
+     * Confirmado → sai da fila. 4xx (exceto 401 e 423) → sai da fila e vai em `falhas`. Erro de rede, 401,
+     * 423 (ecrã bloqueado) e 5xx
      * param o reenvio e mantêm o pedido (e os seguintes). Uma chamada com outra em curso não faz nada.
      */
     async reenviarFila<R>(
@@ -158,6 +159,10 @@ export function criarFilaOffline(armazenamento: ArmazenamentoFila) {
             }
             if (e.estado === 401) {
               resultado.paragem = 'sessao';
+              break;
+            }
+            if (e.estado === 423) {
+              resultado.paragem = 'bloqueio';
               break;
             }
             if (e.estado >= 500 || e.codigo === 'erro_http') {

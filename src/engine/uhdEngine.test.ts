@@ -48,12 +48,11 @@ import {
 import {
   avaliarEstadoInatividade,
   formatarContagemRegressiva,
-  PIN_TURNO_PILOTO,
   resolverPoliticaTimeoutAtiva,
-  validarPinTerreno,
   validarPoliticaTimeoutIT,
   validarReautenticacaoSessao,
 } from './sessionTimeout';
+import { motivoPinRecusado } from '../../shared/pin';
 import {
   avaliarDecisaoSincronizacaoHibrida,
   avaliarProximidadeHospitalHFF,
@@ -615,10 +614,11 @@ test('Session Timeout IT bounds validation and PIN/AD unlock validation enforce 
     }) !== null
   );
 
-  // Modo Terreno PIN unlock validation
-  assert.equal(validarPinTerreno('0000').ok, false);
-  assert.equal(validarPinTerreno('12').ok, false);
-  assert.equal(validarPinTerreno(PIN_TURNO_PILOTO).ok, true);
+  // PIN pessoal: recusa formatos errados e os óbvios, incluindo o antigo PIN comum do piloto
+  for (const mau of ['', '12', '1234567', '12a4', ' 4821', '0000', '999999', '1234', '4321', '456789', '7890', '2026']) {
+    assert.notEqual(motivoPinRecusado(mau), null, mau);
+  }
+  for (const bom of ['4821', '1357', '90210', '204867']) assert.equal(motivoPinRecusado(bom), null, bom);
 
   // AD re-authentication validation
   assert.equal(validarReautenticacaoSessao(enfermeira, '12', 'AD_CREDENCIAL_DOMINIO').ok, false);

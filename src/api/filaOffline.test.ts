@@ -88,6 +88,18 @@ describe('filaOffline', () => {
     assert.equal(fila.tamanho(), 2);
   });
 
+  it('423 (ecrã bloqueado) pára sem perder nem recusar registos', async () => {
+    const fila = criarFilaOffline(memoria());
+    [1, 2].forEach((n) => fila.enfileirar(pedido(n)));
+    const r = await fila.reenviarFila(async () => {
+      throw new ErroApi(423, 'sessao_bloqueada');
+    }, 'u1');
+    assert.equal(r.paragem, 'bloqueio');
+    assert.equal(r.falhados, 0);
+    assert.equal(fila.tamanho(), 2);
+    assert.equal(fila.recusados().length, 0);
+  });
+
   it('não reenvia pedidos de outro utilizador e mantém-nos', async () => {
     const fila = criarFilaOffline(memoria());
     fila.enfileirar(pedido(1, 'u1'));

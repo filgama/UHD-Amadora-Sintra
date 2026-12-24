@@ -158,7 +158,10 @@ Combinado com o responsável do projeto em 24/12/2026.
 - **Suposição de trabalho, por confirmar com a equipa:** o doente vai de ambulância, porque continua internado e à responsabilidade do hospital.
 - Usar o pedido de transporte que a aplicação já tem (pedido, confirmado, a caminho, concluído) e ligá-lo ao percurso. A aplicação só regista: não chama a ambulância.
 - Outro transporte continua possível, para os casos em que não seja assim.
-- Um botão «Chegou a casa», com a hora.
+- **Telefonema à chegada** (combinado em 24/12/2026): a equipa da UHD liga ao doente ou à família. Confirma que chegou bem, que tem os medicamentos e que sabe para que número ligar.
+- Só depois desse telefonema se marca «Em casa», com a hora de chegada e quem ligou.
+- Se ninguém atender, regista-se a tentativa e o doente continua «chegada por confirmar». Nunca passa sozinho a «Em casa».
+- Se algo não estiver bem, escreve-se o quê, e fica à vista da equipa.
 - Mostrar o tempo desde a admissão até à primeira visita. A norma (ponto 8e) pede-a nas primeiras 24 horas.
 - Começa só por informar, sem alarme.
 
@@ -201,7 +204,7 @@ Combinado com o responsável do projeto em 24/12/2026.
 | 7 | Mostrar também os dias que já esteve no hospital? | B, E | Sim, à parte. O «Dia N» continua a contar desde a admissão na UHD, como na ACSS |
 | 8 | As 24 horas contam desde a admissão ou desde a chegada a casa? | F | A norma diz «após a admissão». Confirmar com a equipa |
 | 9 | O doente vai sempre de ambulância? | F | Assumir que sim, com possibilidade de escolher outro |
-| 10 | Quem marca «Chegou a casa»? | F | Qualquer médico ou enfermeiro da UHD |
+| 10 | Quem marca «Chegou a casa»? | F | Quem fizer o telefonema à chegada: qualquer médico ou enfermeiro da UHD |
 | 11 | O que já se regista hoje no SClínico sobre estes doentes? | Todas | Ver com a equipa, para não duplicar |
 | 12 | Quem fala com a EGA, e quando? | J | Decidir na reunião da manhã, nos primeiros dias |
 

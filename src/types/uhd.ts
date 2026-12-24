@@ -309,6 +309,18 @@ export interface NotaEvolucao {
   criadaEm?: string;
 }
 
+/** Só os campos que o registo trouxe; o que não vem não se toca. */
+export interface VisitaTardia {
+  /** Dia de Lisboa (AAAA-MM-DD) do registo. */
+  data: string;
+  concluida?: true;
+  checkInAt?: string;
+  checkInModo?: 'gps_geofence' | 'manual_override';
+  checkOutAt?: string;
+  /** Minutos a somar ao atraso desse dia. */
+  atrasoMin?: number;
+}
+
 export interface EpisodioUHD {
   versao?: number;
   id: string;
@@ -328,6 +340,11 @@ export interface EpisodioUHD {
   sinaisVitaisAtuais: SinaisVitais;
   /** Leituras mais antigas do que a atual, a gravar só no histórico. Não voltam do servidor. */
   leiturasTardias?: SinaisVitais[];
+  /**
+   * Registos de visita de outro dia que só chegaram agora (fila offline): gravam-se na linha da visita desse dia e
+   * não mexem nos campos de hoje. Só existe entre o comando e a gravação.
+   */
+  visitasTardias?: VisitaTardia[];
   procedimentos: TipoProcedimento[];
   prescricao: PrescricaoAtiva;
   competenciaNecessaria: CompetenciaClinica;

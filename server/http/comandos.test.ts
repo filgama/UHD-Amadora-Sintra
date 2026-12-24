@@ -55,6 +55,40 @@ describe('POST /api/comandos/:nome', () => {
     await s.terminar();
   });
 
+  it('check-out de ontem que chega hoje: não conta para hoje, fica na linha de ontem, e o reenvio não duplica', async () => {
+    const antes = await estadoAtual(enf);
+    const alvo = antes.episodios.find((e) => e.estado !== 'alta_concluida' && !e.visitaConcluidaHoje)!;
+    const ontem = new Date(Date.now() - 24 * 3600_000);
+    const entrada = {
+      ...baseTerreno(),
+      registadoEm: ontem.toISOString(),
+      episodioId: alvo.id,
+      basePrescricaoVersao: alvo.prescricao.versao,
+      notaFinal: 'Saída de ontem',
+    };
+    const id = randomUUID();
+    const r = await comando(enf, 'registarCheckOut', entrada, id);
+    assert.equal(r.status, 200);
+    const corpo = (await r.json()) as { estado: EstadoDominio; mensagem?: string };
+    assert.match(corpo.mensagem ?? '', /ficou no dia/);
+    const depois = corpo.estado.episodios.find((e) => e.id === alvo.id)!;
+    assert.equal(depois.visitaConcluidaHoje, false);
+    assert.equal(depois.checkOutAt, undefined);
+    const linha = async () =>
+      (
+        await s.base.pool.query('select concluida, check_out_at from visitas where episodio_id = $1 and data = $2', [
+          alvo.id,
+          dataLisboa(ontem),
+        ])
+      ).rows;
+    assert.equal((await linha()).length, 1);
+    assert.equal((await linha())[0].concluida, true);
+    const eventos = await contar('eventos_clinicos');
+    assert.equal((await comando(enf, 'registarCheckOut', entrada, id)).status, 200);
+    assert.equal(await contar('eventos_clinicos'), eventos);
+    assert.equal((await linha()).length, 1);
+  });
+
   it('admissão com semáforo vermelho: 4xx para enfermagem; médico com justificação fica gravado', async () => {
     const med = await cliente(s, '30914');
     const antes = await estadoAtual(med);

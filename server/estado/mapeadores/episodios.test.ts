@@ -6,7 +6,8 @@ import { criarBaseTeste } from '../../test/bdTeste';
 import { ConflitoVersaoError } from '../erros';
 import { AGORA_TESTE, semVersao } from '../testeUtil';
 import { carregarEpisodios, gravarEpisodio } from './episodios';
-import { dataLisboa } from '../datas';
+import { dataLisboa, somarDias } from '../datas';
+import type { VisitaTardia } from '../../../src/types/uhd';
 import { gravarEquipa } from './equipas';
 import { gravarUtilizadores } from './utilizadores';
 import { ctxTeste } from '../../../src/dominio/comandos/testeUtil';
@@ -448,6 +449,49 @@ test('episodios: alta antiga sem registo carrega sem `alta` e mantém data_alta 
     await gravarEpisodio(bd.db, v1, { ...v1, diagnostico: 'Outro' }, ctx);
     assert.equal(await dataAlta(bd, v1.id), '2000-01-02');
     assert.equal((await linhaAlta(bd, v1.id)).tipo_fecho, null);
+  } finally {
+    await bd.terminar();
+  }
+});
+
+test('episodios: um registo de outro dia vai para a linha desse dia e não apaga o que lá está', async () => {
+  const bd = await criarBaseTeste();
+  try {
+    await prepararEquipas(bd.db);
+    await gravarEpisodio(bd.db, undefined, SEED_EPISODIOS_UHD[0], ctx);
+    const linhas = async () =>
+      (
+        await bd.pool.query(
+          `select data::text, concluida, check_in_at, check_in_modo, check_out_at, atraso_acumulado_min as atraso
+           from visitas where episodio_id = 'ep-1' order by data`,
+        )
+      ).rows;
+    const [hoje] = await linhas();
+    const gravar = async (v: VisitaTardia) => {
+      const atual = (await carregarEpisodios(bd.db, AGORA_TESTE))[0];
+      await gravarEpisodio(bd.db, atual, { ...atual, visitasTardias: [v] }, ctx);
+    };
+    const data = somarDias(dataLisboa(AGORA_TESTE), -1);
+
+    // Sem linha desse dia: é criada só com o que o registo traz.
+    await gravar({ data, checkInAt: '10:00', checkInModo: 'gps_geofence' });
+    await gravar({ data, atrasoMin: 15 });
+    await gravar({ data, concluida: true, checkOutAt: '11:00' });
+    await gravar({ data, atrasoMin: 30 });
+    // Uma chegada anterior à já gravada não a substitui; uma posterior sim.
+    await gravar({ data, checkInAt: '09:00', checkInModo: 'manual_override' });
+    const esperada = {
+      data,
+      concluida: true,
+      check_in_at: '10:00:00',
+      check_in_modo: 'gps_geofence',
+      check_out_at: '11:00:00',
+      atraso: 45,
+    };
+    assert.deepEqual(await linhas(), [esperada, hoje]);
+    await gravar({ data, checkInAt: '12:00', checkInModo: 'manual_override' });
+    assert.deepEqual(await linhas(), [{ ...esperada, check_in_at: '12:00:00', check_in_modo: 'manual_override' }, hoje]);
+    assert.ok(!('visitasTardias' in (await carregarEpisodios(bd.db, AGORA_TESTE))[0]));
   } finally {
     await bd.terminar();
   }

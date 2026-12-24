@@ -9,7 +9,6 @@ import {
   CloudOff,
   CloudUpload,
   Crosshair,
-  Download,
   ExternalLink,
   FlaskConical,
   Home,
@@ -84,8 +83,6 @@ interface ModoTerrenoViewProps {
   coordsDispositivo: Coordenadas;
   configuracaoIT: ConfiguracaoIntegracaoIT;
   ultimaSincronizacaoAuto: ResultadoSincronizacaoAuto | null;
-  rotaDescarregadaEm: string | null;
-  tamanhoCacheKb: number;
   episodioFocoId: string | null;
   timeoutTerrenoPinMinutos: number;
   onToggleModoAviao: () => void;
@@ -96,7 +93,6 @@ interface ModoTerrenoViewProps {
   onAtualizarGpsDispositivo: (coords: Coordenadas) => void;
   onDispensarResultadoSync: () => void;
   onAbrirConflitosCamas: () => void;
-  onDescarregarRota: (equipaId: string) => void;
   onSincronizarLote: () => void;
   onLimparCacheRGPD: () => void;
   onBloquearTerrenoPin: () => void;
@@ -150,8 +146,6 @@ export function ModoTerrenoView({
   coordsDispositivo,
   configuracaoIT,
   ultimaSincronizacaoAuto,
-  rotaDescarregadaEm,
-  tamanhoCacheKb,
   episodioFocoId,
   timeoutTerrenoPinMinutos,
   onToggleModoAviao,
@@ -159,7 +153,6 @@ export function ModoTerrenoView({
   onAtualizarGpsDispositivo,
   onDispensarResultadoSync,
   onAbrirConflitosCamas,
-  onDescarregarRota,
   onSincronizarLote,
   onLimparCacheRGPD,
   onBloquearTerrenoPin,
@@ -398,16 +391,6 @@ export function ModoTerrenoView({
 
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap xl:flex-nowrap items-center gap-2 shrink-0">
             <EdsButton
-              variant="neutral"
-              size="md"
-              onClick={() => onDescarregarRota(equipaId)}
-              className="!min-h-[42px] sm:!min-h-9"
-            >
-              <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-              Guardar Rota
-            </EdsButton>
-
-            <EdsButton
               variant={modoAviao ? 'secondary' : 'neutral'}
               size="md"
               aria-pressed={modoAviao}
@@ -427,7 +410,7 @@ export function ModoTerrenoView({
               size="md"
               disabled={modoAviao || (eventosOfflinePendentes.length === 0 && filaOfflineCount === 0)}
               onClick={onSincronizarLote}
-              className="col-span-2 sm:col-span-1 !min-h-[42px] sm:!min-h-9"
+              className="!min-h-[42px] sm:!min-h-9"
             >
               <CloudUpload className="w-4 h-4 shrink-0" aria-hidden="true" />
               Sincronizar ({eventosOfflinePendentes.length})
@@ -539,10 +522,7 @@ export function ModoTerrenoView({
                 Simulação de Rede e Localização (Piloto)
               </div>
               <span className="font-mono-tabular text-[11px] text-[var(--eds-text-icon-label)]">
-                {rotaDescarregadaEm
-                  ? `Rota guardada às ${rotaDescarregadaEm} (${tamanhoCacheKb} KB)`
-                  : 'Sem cópia local'}{' '}
-                · Timeout PIN {timeoutTerrenoPinMinutos}m
+                Timeout PIN {timeoutTerrenoPinMinutos}m
               </span>
             </div>
 

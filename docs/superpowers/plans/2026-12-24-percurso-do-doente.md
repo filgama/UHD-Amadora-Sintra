@@ -177,6 +177,24 @@ Combinado com o responsável do projeto em 24/12/2026.
 - A aplicação só regista que foi feito. Não envia nada.
 
 ### I. Ida ao hospital e saída
+O doente em casa já está internado. Voltar ao internamento é «uma transferência de serviço» (Despacho 9323-A/2018), não uma entrada nova.
+
+Três caminhos, aceites pelo responsável do projeto em 24/12/2026 e **por confirmar** com a coordenação da UHD e quem gere as camas:
+
+| Situação | Caminho |
+|---|---|
+| Piora, mas está estável e há cama | Direto ao internamento, com cama pedida pelo médico da UHD |
+| Está instável, precisa de exames urgentes, não há cama ou é de noite | Urgência, avisada antes pela UHD |
+| Perigo de vida | 112, e a UHD avisa a urgência |
+
+- O médico escolhe o caminho. A aplicação regista a escolha, o motivo, a hora e quem foi avisado. Não sugere nem decide.
+- Em perigo de vida liga-se primeiro e regista-se depois.
+- O motivo pode não ser clínico: também acontece por cansaço de quem cuida ou por vontade do doente.
+- Até haver desfecho, o doente aparece como «no hospital, à espera de decisão», com as horas a contar.
+- De noite (24h às 8h) o despacho manda as urgências para o serviço de urgência, por indicação do médico da UHD.
+- A entrada direta segue a guia espanhola e o hospital de Tudela. Não encontrámos um regulamento português que descreva esse circuito.
+- Para comparar: em Gaia voltaram 155 de 2253 doentes (7%), em Torres Vedras 87 de 1003 (8,7%).
+
 - Quando o doente vai à urgência, perguntar o que aconteceu a seguir: voltou a casa (o internamento continua) ou ficou internado (fecha com transferência).
 - Acrescentar a alta contra parecer médico.
 
@@ -210,8 +228,9 @@ Combinado com o responsável do projeto em 24/12/2026.
 | 11 | A primeira visita é sempre com médico e enfermeiro? | F | Assumir que sim |
 | 12 | O que já se regista hoje no SClínico sobre estes doentes? | Todas | Ver com a equipa, para não duplicar |
 | 13 | Quem fala com a EGA, e quando? | J | Decidir na reunião da manhã, nos primeiros dias |
+| 14 | Um doente estável pode ir direto a uma cama do internamento? Quem a pede, a quem, e em que horário? | I | Sim, se houver cama, pedida pelo médico da UHD |
 
-As perguntas 1 a 5, 7 a 9 e 11 a 13 devem ser confirmadas com a equipa clínica e as assistentes sociais.
+As perguntas 1 a 5, 7 a 9 e 11 a 14 devem ser confirmadas com a equipa clínica e as assistentes sociais.
 
 ## Fontes
 
@@ -226,3 +245,6 @@ As perguntas 1 a 5, 7 a 9 e 11 a 13 devem ser confirmadas com a equipa clínica 
 - [Noroeste de Londres](https://www.hsj.co.uk/news/hsj-digital-awards-2026-driving-virtual-wards-and-hospital-at-home-through-digital/7041632.article) (só o resumo)
 - [Garcia de Orta, primeiro ano](https://www.spmi.pt/revista/vol24/vol24_n4_2017_290_295.pdf) e [cinco anos](https://justnews.pt/noticias/hospitalizacao-domiciliaria-do-hgo-5-anos-a-inspirar-a-criacao-de-novas-unidades-em-portugal)
 - [Congresso nacional de 2025](https://www.admedic.pt/uploads/programa_5-congresso-de-hospitalizacao-domicili-ria.pdf)
+- [Despacho 9323-A/2018, texto reproduzido](http://www.aenfermagemeasleis.pt/2018/10/03/estrategia-de-implementacao-de-unidades-de-hospitalizacao-domiciliaria-no-servico-nacional-de-saude-sns/)
+- [Guia espanhola de hospitalização em casa, SEHAD 2020](https://www.sehad.org/images/site/proyectoHAD2020/03-%20GUIA%20PRACTICA%20CLINICA%20HAD%20201108.pdf) e [hospital de Tudela](https://somivran.es/revista-internistas/impacto-de-la-hospitalizacion-a-domicilio/)
+- Regressos ao hospital: [Gaia, congresso de 2024](https://www.admedic.pt/uploads/programa_4-congresso-de-hospitalizac-a-o-domicilia-ria.pdf) e [Torres Vedras, congresso de 2026](https://www.admedic.pt/uploads/programa_6-congresso-de-hospitalizacao-domicili-ria.pdf)

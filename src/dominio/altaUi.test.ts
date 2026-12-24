@@ -94,7 +94,7 @@ test('entradaAlta: só leva destino na alta clínica e observação se houver te
 test('foraDoNormal: limiares', () => {
   const casos: [Parameters<typeof foraDoNormal>[0], number[], number[]][] = [
     // campo, normais, fora do normal
-    ['pas', [100, 155], [99, 156]],
+    ['pas', [100, 150], [99, 151]],
     ['pad', [60, 99], [59, 100]],
     ['fc', [60, 120], [59, 121]],
     ['spo2', [94, 100], [93]],

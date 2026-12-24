@@ -25,8 +25,8 @@ test('lerVitais: zero e valores fora dos limites do servidor são recusados', ()
 });
 
 test('lerVitais: aceita os extremos que se podem registar e recusa casas decimais no pulso', () => {
-  assert.deepEqual(lerVitais({ pas: '38', pad: '15', fc: '200', spo2: '48', temp: '30' }).valores, {
-    pas: 38, pad: 15, fc: 200, spo2: 48, temp: 30,
+  assert.deepEqual(lerVitais({ pas: '220', pad: '30', fc: '200', spo2: '48', temp: '30' }).valores, {
+    pas: 220, pad: 30, fc: 200, spo2: 48, temp: 30,
   });
   assert.match(lerVitais({ ...CAMPOS, fc: '80.5' }).erro!, /FC/);
 });

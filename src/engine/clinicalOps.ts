@@ -112,7 +112,7 @@ export function classificarSinaisVitais(sv: SinaisVitais): {
   const ligeiros: string[] = [];
 
   if (sv.pas < 90 || sv.pas > 180) criticos.push(`PAS ${sv.pas} mmHg`);
-  else if (sv.pas < 100 || sv.pas > 155) ligeiros.push(`PAS ${sv.pas} mmHg`);
+  else if (sv.pas < 100 || sv.pas > 150) ligeiros.push(`PAS ${sv.pas} mmHg`);
 
   if (sv.pad < PAD_CRITICA_BAIXA || sv.pad >= PAD_CRITICA_ALTA) criticos.push(`PAD ${sv.pad} mmHg`);
   else if (sv.pad >= PAD_ELEVADA) ligeiros.push(`PAD ${sv.pad} mmHg`);

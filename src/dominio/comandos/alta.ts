@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { DESTINOS_ALTA, TIPOS_FECHO, podeAnularAlta, type DestinoAlta, type RegistoAlta, type TipoFecho } from '../../../shared/alta';
 import { dataLisboa, somarDias } from '../../../shared/datas';
 import { ErroComando, type DefinicaoComando, type EstadoDominio } from '../../../shared/estado';
+import { comSituacaoClinica } from '../../engine/situacaoClinica';
 import type { EpisodioUHD } from '../../types/uhd';
 import { permitirClinico } from './permissoes';
 
@@ -93,7 +94,7 @@ export const anularAlta: DefinicaoComando<{ episodioId: string }> = {
     }
     const { alta: _alta, alertaSuDetalhe: _alertaSu, reavaliacaoAte: _reavaliacao, ...resto } = ep;
     return {
-      estado: { ...estado, episodios: substituir(estado, { ...resto, estado: 'ativo' }) },
+      estado: { ...estado, episodios: substituir(estado, comSituacaoClinica({ ...resto, estado: 'ativo' })) },
       mensagem: `Alta de ${ep.nome} anulada.`,
     };
   },

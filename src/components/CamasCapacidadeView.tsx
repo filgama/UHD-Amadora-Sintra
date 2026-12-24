@@ -9,6 +9,9 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { quandoLisboa } from '../../shared/datas';
+import { reavaliacaoPendente, segurancaEquipaPorConfirmar } from '../engine/situacaoClinica';
+import { useAgora } from './useAgora';
 import type {
   ConflitoSync,
   EpisodioUHD,
@@ -98,6 +101,8 @@ export function CamasCapacidadeView({
   const [altaPedida, setAltaPedida] = useState<{ episodioId: string; tipo?: TipoFecho } | null>(null);
   const [anulacao, setAnulacao] = useState<{ episodioId: string; aEnviar: boolean; erro?: string } | null>(null);
 
+  const agora = useAgora();
+
   const episodiosAtivos = useMemo(
     () =>
       episodios
@@ -113,7 +118,7 @@ export function CamasCapacidadeView({
           e.estado === 'alerta_clinico' ||
           e.estado === 'reavaliacao_60m' ||
           e.estado === 'alerta_su' ||
-          e.loneWorkerOverdue ||
+          segurancaEquipaPorConfirmar(e, agora) ||
           e.atrasoAcumuladoMin > 0 ||
           e.visitaNaoProgramadaPendente
       );
@@ -122,10 +127,11 @@ export function CamasCapacidadeView({
       return episodiosAtivos.filter((e) => e.altaHoje || e.previsaoAltaDias <= 1);
     }
     return episodiosAtivos;
-  }, [episodiosAtivos, filtroRisco]);
+  }, [episodiosAtivos, filtroRisco, agora]);
 
   const conflitosAbertos = conflitos.filter((c) => !c.resolvido);
-  const loneWorkerAlertas = episodiosAtivos.filter((e) => e.loneWorkerOverdue);
+  const loneWorkerAlertas = episodiosAtivos.filter((e) => segurancaEquipaPorConfirmar(e, agora));
+  const reavaliacoesAtrasadas = episodiosAtivos.filter((e) => reavaliacaoPendente(e, agora)?.atrasada);
   const alertasSU = episodiosAtivos.filter((e) => e.estado === 'alerta_su');
   const pedidosPendentes = pedidosNaoProgramados.filter((p) => p.estado === 'pendente');
   const equipasAtivas = equipas.filter((e) => e.ativa);
@@ -193,6 +199,7 @@ export function CamasCapacidadeView({
       {(alertasSU.length > 0 ||
         pedidosPendentes.length > 0 ||
         loneWorkerAlertas.length > 0 ||
+        reavaliacoesAtrasadas.length > 0 ||
         conflitosAbertos.length > 0) && (
         <div className="space-y-3">
           {pedidosPendentes.map((ped) => {
@@ -263,6 +270,24 @@ export function CamasCapacidadeView({
             </EdsSystemNotification>
           ))}
 
+          {reavaliacoesAtrasadas.map((ep) => (
+            <EdsSystemNotification
+              key={`reav-${ep.id}`}
+              severity="error"
+              title="Reavaliação em atraso"
+              action={
+                <EdsButton variant="neutral" size="sm" className="max-sm:!min-h-[44px]" onClick={() => onAbrirModoTerreno(ep.id)}>
+                  Abrir no Terreno
+                </EdsButton>
+              }
+            >
+              <span className="text-xs">
+                <strong>{ep.nome}</strong> tinha um desvio nos sinais vitais e devia ter sido reavaliado{' '}
+                {quandoLisboa(reavaliacaoPendente(ep, agora)!.prazo!, agora)}. Não há medição nova.
+              </span>
+            </EdsSystemNotification>
+          ))}
+
           {loneWorkerAlertas.map((ep) => {
             const eq = equipas.find((t) => t.id === ep.equipaId);
             return (
@@ -291,7 +316,8 @@ export function CamasCapacidadeView({
               >
                 <span className="text-xs">
                   {eq?.nome ?? ep.equipaId} em domicílio de <strong>{ep.nome}</strong> há mais do
-                  dobro do tempo previsto ({ep.tempoPrevistoMin} min) · Tel:{' '}
+                  dobro do tempo previsto ({ep.tempoPrevistoMin} min), sem saída registada
+                  {ep.checkInAt ? ` (chegada às ${ep.checkInAt})` : ''} · Tel:{' '}
                   <span className="font-mono-tabular">{eq?.telefoneDireto}</span>
                 </span>
               </EdsSystemNotification>
@@ -512,6 +538,7 @@ export function CamasCapacidadeView({
                       ? LABELS_TIPO_TRANSPORTE_UHD[ep.tipoTransporteAdmissao]
                       : null;
 
+                const reavaliacao = reavaliacaoPendente(ep, agora);
                 const statusMeta: {
                   icon: typeof CheckCircle2;
                   severity: EdsSeverity;
@@ -526,8 +553,10 @@ export function CamasCapacidadeView({
                     : ep.estado === 'reavaliacao_60m'
                       ? {
                           icon: Clock,
-                          severity: 'mid',
-                          label: `Reavaliar 60m (${ep.reavaliacaoAte ?? 'breve'})`,
+                          severity: reavaliacao?.atrasada ? 'high' : 'mid',
+                          label: !reavaliacao?.prazo
+                            ? 'Reavaliar (medição sem hora)'
+                            : `${reavaliacao.atrasada ? 'Reavaliação em atraso: era' : 'Reavaliar até'} ${quandoLisboa(reavaliacao.prazo, agora)}`,
                         }
                       : ep.altaHoje
                         ? { icon: CheckCircle2, severity: 'info', label: 'Alta Prevista Hoje' }

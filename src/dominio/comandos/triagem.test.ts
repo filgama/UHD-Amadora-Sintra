@@ -154,8 +154,9 @@ test('submeterAvaliacaoUHD: admissão cria episódio (replay das transições do
   assert.equal(r.dados && (r.dados as { episodioId: string }).episodioId, ep.id);
   assert.equal(ep.candidatoOrigemId, c.id);
   assert.equal(ep.processo, c.processo.replace('HFF', 'UHD'));
-  assert.equal(ep.estado, 'ativo');
-  assert.equal(ep.riscoPrioridade, 3);
+  // Febrícula de 37,8 °C na urgência: entra logo a pedir reavaliação.
+  assert.equal(ep.estado, 'reavaliacao_60m');
+  assert.equal(ep.riscoPrioridade, 2);
   assert.equal(ep.diaInternamento, 1);
   assert.equal(ep.equipaId, e.equipas.find((q) => q.ativa)!.id);
   assert.equal(ep.prescricao.atualizadoEm, `Hoje ${hora}`);
@@ -367,4 +368,17 @@ test('submeterAvaliacaoUHD: o cliente não pode enviar a exceção já autorizad
   const c = pendente(construirEstadoSeed());
   const rascunho = { ...rascunhoAdmissao(c), excecaoAdmissao: { autorizadoPorNome: 'Outro' } };
   assert.equal(submeterAvaliacaoUHD.entrada.safeParse({ candidatoId: c.id, rascunho }).success, false);
+});
+
+test('admissão por exceção com sinais críticos entra logo em alerta e com prioridade máxima', () => {
+  const e = construirEstadoSeed();
+  const c = pendente(e);
+  const estado = { ...e, candidatos: e.candidatos.map((x) => (x.id === c.id ? { ...x, sinaisVitais: { ...x.sinaisVitais, pas: 84 } } : x)) };
+  const r = submeterAvaliacaoUHD.executar(
+    estado,
+    { candidatoId: c.id, rascunho: { ...rascunhoAdmissao(c), justificacaoExcecaoAdmissao: 'Decisão médica partilhada com a família, com vigilância reforçada.' } },
+    ctxTeste('medico_uhd'),
+  );
+  assert.equal(r.estado.episodios[0].estado, 'alerta_clinico');
+  assert.equal(r.estado.episodios[0].riscoPrioridade, 1);
 });

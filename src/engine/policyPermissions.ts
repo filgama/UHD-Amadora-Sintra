@@ -279,6 +279,10 @@ export function gerarProximaVersaoPolitica(policyIdAtual: string): string {
   return `HFF-UHD-2026.${nextNum}`;
 }
 
+const PARAMETROS_NUMERICOS: ReadonlySet<CriterioElegibilidade['parametro']> = new Set([
+  'idade', 'pas', 'fc', 'spo2', 'temp', 'lactato', 'pcr', 'tempo_conducao',
+] as const);
+
 export function validarNovoCriterio(
   criterio: Partial<CriterioElegibilidade>
 ): string | null {
@@ -287,6 +291,9 @@ export function validarNovoCriterio(
   }
   if (!criterio.parametro) {
     return 'Selecione o parâmetro clínico ou operacional a avaliar.';
+  }
+  if (PARAMETROS_NUMERICOS.has(criterio.parametro) && !['>=', '<=', 'entre'].includes(criterio.operador ?? '')) {
+    return 'Escolha se o valor tem mínimo, máximo ou intervalo.';
   }
   if (
     (criterio.operador === '>=' || criterio.operador === '<=') &&
@@ -334,6 +341,14 @@ export function aplicarAlteracaoPolitica(
       ok: false,
       erro: 'A política de elegibilidade tem de manter pelo menos um critério ativo ou definido.',
     };
+  }
+  const ativos = rascunho.criterios.filter((c) => c.ativo);
+  if (ativos.length === 0) {
+    return { ok: false, erro: 'Ative pelo menos um critério: sem critérios, qualquer doente seria elegível.' };
+  }
+  for (const c of ativos) {
+    const erro = validarNovoCriterio(c);
+    if (erro) return { ok: false, erro: `Critério «${c.label || c.id}»: ${erro}` };
   }
 
   const agora = new Date().toLocaleString('pt-PT', {

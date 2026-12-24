@@ -1,0 +1,1 @@
+ALTER TABLE "visitas" ADD COLUMN "equipa_segura_em" timestamp with time zone;

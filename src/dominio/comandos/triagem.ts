@@ -6,6 +6,7 @@ import {
 } from '../../../shared/estado';
 import { dataLisboa } from '../../../shared/datas';
 import { gerarCandidatoHL7 } from '../../engine/clinicalOps';
+import { comSituacaoClinica } from '../../engine/situacaoClinica';
 import { avaliarCandidatoDGS, comSinaisDoEpisodio, episodioAtivoDe } from '../../engine/dgsRules';
 import {
   comporTextoMorada,
@@ -258,7 +259,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
               ...episodioExistente.notasEvolucao,
             ],
           }
-        : {
+        : comSituacaoClinica({
             id: episodioId,
             candidatoOrigemId: candidato.id,
             processo: candidato.processo.replace('HFF', 'UHD'),
@@ -312,7 +313,7 @@ export const submeterAvaliacaoUHD: DefinicaoComando<EntradaSubmeterAvaliacao, { 
               ...notasExcecao,
               criarNota(`Admitido em UHD (${rotuloTipo} · ${candidato.moradaInternamento.freguesia}).`, ctx),
             ],
-          };
+          });
 
       const novo: EstadoDominio = {
         ...estado,

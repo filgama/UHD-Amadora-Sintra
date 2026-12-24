@@ -137,12 +137,14 @@ export const resolverLoneWorker: DefinicaoComando<{ episodioId: string }> = {
   entrada: z.object({ episodioId: id100 }),
   tipo: 'intencao',
   permitido,
-  executar(estado, { episodioId }) {
+  executar(estado, { episodioId }, ctx) {
     episodioDe(estado, episodioId);
     return {
       estado: {
         ...estado,
-        episodios: estado.episodios.map((e) => (e.id === episodioId ? { ...e, loneWorkerOverdue: false } : e)),
+        episodios: estado.episodios.map((e) =>
+          e.id === episodioId ? { ...e, loneWorkerOverdue: false, equipaSeguraEm: ctx.agora.toISOString() } : e,
+        ),
       },
       mensagem: 'Contacto com a equipa confirmado.',
     };

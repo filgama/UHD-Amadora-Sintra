@@ -102,6 +102,7 @@ function linhaVisita(e: EpisodioUHD) {
     checkOutAt: e.checkOutAt ?? null,
     atrasoAcumuladoMin: e.atrasoAcumuladoMin,
     loneWorkerOverdue: e.loneWorkerOverdue ?? null,
+    equipaSeguraEm: e.equipaSeguraEm ? new Date(e.equipaSeguraEm) : null,
   };
 }
 
@@ -218,6 +219,7 @@ export async function carregarEpisodios(tx: Tx, agora: Date): Promise<EpisodioUH
       tempoPrevistoMin: v?.tempoPrevistoMin ?? e.duracaoVisitaMin,
       atrasoAcumuladoMin: v?.atrasoAcumuladoMin ?? 0,
       ...(v?.loneWorkerOverdue != null && { loneWorkerOverdue: v.loneWorkerOverdue }),
+      ...(v?.equipaSeguraEm != null && { equipaSeguraEm: v.equipaSeguraEm.toISOString() }),
       ...(e.reavaliacaoAte !== null && { reavaliacaoAte: hhmm(e.reavaliacaoAte) }),
       ...(e.alertaSuDetalhe !== null && { alertaSuDetalhe: e.alertaSuDetalhe }),
       ...(alta && { alta }),

@@ -366,6 +366,8 @@ export interface EpisodioUHD {
   tempoPrevistoMin: number;
   atrasoAcumuladoMin: number;
   loneWorkerOverdue?: boolean;
+  /** Instante ISO em que se confirmou, por contacto, que a equipa em casa do doente está bem. */
+  equipaSeguraEm?: string;
   reavaliacaoAte?: string;
   alertaSuDetalhe?: string;
   /** Registo do fim do internamento; ausente nas altas anteriores a este registo. */

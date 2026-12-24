@@ -177,6 +177,7 @@ export const visitas = pgTable(
     checkOutAt: time('check_out_at'),
     atrasoAcumuladoMin: integer('atraso_acumulado_min').notNull(),
     loneWorkerOverdue: boolean('lone_worker_overdue'),
+    equipaSeguraEm: timestamp('equipa_segura_em', { withTimezone: true }),
   },
   (t) => [
     unique('visitas_episodio_data').on(t.episodioId, t.data),

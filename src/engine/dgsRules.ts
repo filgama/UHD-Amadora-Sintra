@@ -390,7 +390,7 @@ export function avaliarCandidatoDGS(
           break;
         }
 
-        let passou = true;
+        let passou: boolean | undefined;
         let regraTexto = '';
 
         if (criterio.operador === '>=' && criterio.valorMin !== undefined) {
@@ -406,6 +406,19 @@ export function avaliarCandidatoDGS(
         ) {
           passou = valor >= criterio.valorMin && valor <= criterio.valorMax;
           regraTexto = `alvo ${criterio.valorMin}–${criterio.valorMax}${unidade}`;
+        }
+
+        // Operador ou limites em falta: não há regra para aplicar, por isso não se dá como cumprido
+        if (passou === undefined) {
+          pendingRules.push({
+            id: criterio.id,
+            categoria: criterio.categoria,
+            label: criterio.label,
+            detalhe: 'Critério mal configurado (faltam limites) — corrigir na política de critérios',
+            estado: 'pendente',
+            semDados: true,
+          });
+          break;
         }
 
         const valorFormatado =

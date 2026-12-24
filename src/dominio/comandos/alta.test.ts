@@ -142,7 +142,9 @@ test('anularAlta: no próprio dia e no dia seguinte reabre o episódio; os pedid
   for (const dias of [0, 1]) {
     const r = anularAlta.executar(estado, { episodioId: ep.id }, depois(dias));
     const novo = r.estado.episodios[0];
-    assert.equal(novo.estado, 'ativo');
+    // Volta à situação dos últimos sinais vitais (aqui, um desvio ligeiro), não a «Estável».
+    assert.equal(novo.estado, 'reavaliacao_60m');
+    assert.equal(novo.riscoPrioridade, 2);
     assert.equal('alta' in novo, false);
     assert.equal('alertaSuDetalhe' in novo, false);
     assert.equal('reavaliacaoAte' in novo, false);

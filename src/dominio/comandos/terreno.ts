@@ -8,6 +8,7 @@ import {
 import { esquemaDadosMonitorizacao } from '../../../shared/esquemaFormularios';
 import { LIMITES_VITAIS, vitaisAConfirmar, type CampoVital } from '../../../shared/limitesVitais';
 import { classificarSinaisVitais, sincronizarEventosOffline } from '../../engine/clinicalOps';
+import { comPrioridade, comSituacaoClinica } from '../../engine/situacaoClinica';
 import { avaliarEscalonamentoP2P4, MAX_OBSERVACOES_MONITORIZACAO } from '../../engine/visitMonitoring';
 import type {
   AmostraBiologica,
@@ -274,23 +275,11 @@ export const registarSinaisVitais: DefinicaoComando<EntradaSinaisVitais> = {
         ...estado,
         episodios: estado.episodios.map((e) =>
           e.id === ep.id
-            ? {
+            ? comSituacaoClinica({
                 ...e,
                 sinaisVitaisAtuais: vitais,
-                // A caminho do hospital: medir sinais não cancela a ida.
-                estado: e.estado === 'alerta_su'
-                  ? 'alerta_su'
-                  : cls.nivel === 'critico'
-                    ? 'alerta_clinico'
-                    : cls.nivel === 'desvio_ligeiro'
-                      ? 'reavaliacao_60m'
-                      : e.altaHoje
-                        ? 'alta_prevista'
-                        : 'ativo',
-                riscoPrioridade:
-                  cls.nivel === 'critico' ? 1 : cls.nivel === 'desvio_ligeiro' ? 1 : e.riscoPrioridade,
                 reavaliacaoAte: cls.nivel === 'desvio_ligeiro' && e.estado !== 'alerta_su' ? reavHora : undefined,
-              }
+              })
             : e,
         ),
         eventosLog: [ev, ...estado.eventosLog],
@@ -583,15 +572,14 @@ export const registarMonitorizacaoVisita: DefinicaoComando<EntradaMonitorizacao,
         episodios: estado.episodios.map((e) =>
           e.id !== ep.id
             ? e
-            : {
+            : comPrioridade({
                 ...e,
                 ultimoNivelPrevencao:
                   nivelTel === 'P1' || nivelTel === 'P2' || nivelTel === 'P3' || nivelTel === 'P4'
                     ? nivelTel
                     : e.ultimoNivelPrevencao,
                 visitaNaoProgramadaPendente: pedido ? true : encerraNaoProgramada ? false : e.visitaNaoProgramadaPendente,
-                riscoPrioridade: pedido ? 1 : e.riscoPrioridade,
-              },
+              }),
         ),
         eventosLog: [ev, ...estado.eventosLog],
       },
@@ -626,14 +614,13 @@ export const agendarVisitaNaoProgramada: DefinicaoComando<{ pedidoId: string }> 
         episodios: estado.episodios.map((e) => {
           if (e.id !== pedido.episodioId) return e;
           const mudouEquipa = e.equipaId !== pedido.equipaSugeridaId;
-          return {
+          return comPrioridade({
             ...e,
             equipaId: pedido.equipaSugeridaId,
             ordemNaRota: mudouEquipa ? maxOrdem + 1 : e.ordemNaRota,
             visitaConcluidaHoje: false,
             visitaNaoProgramadaPendente: true,
             competenciaNecessaria: pedido.competenciaRequerida,
-            riscoPrioridade: 1,
             notasEvolucao: [
               criarNota(
                 `Visita não programada (${pedido.nivelPrevencao}) adicionada à rota de ${pedido.equipaSugeridaNome}.`,
@@ -641,7 +628,7 @@ export const agendarVisitaNaoProgramada: DefinicaoComando<{ pedidoId: string }> 
               ),
               ...e.notasEvolucao,
             ],
-          };
+          });
         }),
       },
       mensagem: `Visita não programada (${pedido.nivelPrevencao}) de ${pedido.nomeDoente} adicionada à rota de ${pedido.equipaSugeridaNome}.`,
@@ -663,6 +650,9 @@ export const resolverPedidoNaoProgramado: DefinicaoComando<{ pedidoId: string }>
     if (!estado.episodios.some((e) => e.id === pedido.episodioId)) {
       throw new ErroComando('nao_encontrado', `Episódio ${pedido.episodioId.slice(0, 100)} não encontrado.`);
     }
+    const outroPedidoAberto = estado.pedidosNaoProgramados.some(
+      (p) => p.id !== pedidoId && p.episodioId === pedido.episodioId && p.estado !== 'resolvida',
+    );
     return {
       estado: {
         ...estado,
@@ -670,7 +660,9 @@ export const resolverPedidoNaoProgramado: DefinicaoComando<{ pedidoId: string }>
           p.id === pedidoId ? { ...p, estado: 'resolvida' } : p,
         ),
         episodios: estado.episodios.map((e) =>
-          e.id === pedido.episodioId ? { ...e, visitaNaoProgramadaPendente: false } : e,
+          e.id === pedido.episodioId
+            ? comPrioridade({ ...e, visitaNaoProgramadaPendente: outroPedidoAberto })
+            : e,
         ),
       },
       mensagem: `Alerta ${pedido.nivelPrevencao} de ${pedido.nomeDoente} marcado como resolvido.`,

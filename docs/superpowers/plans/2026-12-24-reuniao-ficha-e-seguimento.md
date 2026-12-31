@@ -1,8 +1,10 @@
 # Plano: ficha do doente, reunião da manhã e seguimento
 
-Data: 2026-12-24 · Estado: proposta, por aprovar · **A medicação fica de fora** (ver «O que não entra»)
+Data: 2026-12-24 · Estado: etapas 1 a 5 programadas, com regras por aprovar pela equipa; falta a sessão da etapa 0 e a etapa 6 · **A medicação fica de fora** (ver «O que não entra»)
 
 A ordem de todo o projeto está em [`2026-12-24-plano-geral-aplicacao.md`](2026-12-24-plano-geral-aplicacao.md). Este documento detalha as fases 1, 3 e 7, e parte da 8 e da 9.
+
+O que vem antes e depois do internamento (proposta, avaliações, chegada a casa, continuidade após a alta) está em [`2026-12-24-percurso-do-doente.md`](2026-12-24-percurso-do-doente.md), que acrescenta a estes ecrãs sem os refazer. O texto abaixo é o plano original: «O que falta hoje» descreve a aplicação antes destas etapas.
 
 ## Em resumo
 
@@ -146,7 +148,7 @@ Usa-se com uma pessoa a registar, em ecrã partilhado. Pode interromper-se e con
 - **Comandos:** `iniciarReuniao`, `registarDecisaoReuniao`, `fecharReuniao`, `criarTarefa`, `concluirTarefa`.
 - **Rotas e mala:** `src/engine/geoRouting.ts` inclui hoje todos os internados. Passa a retirar só os que têm «não» expresso para o dia. A mala segue a rota.
 - **Ecrã:** separador «Reunião» com `ReuniaoView.tsx`, que usa os componentes da ficha.
-- **Impressão:** não entra enquanto a proteção de dados não disser o que pode ir em papel.
+- **Impressão do resumo da reunião:** não entra enquanto a proteção de dados não disser o que pode ir em papel. A folha do percurso do doente é outra coisa e entra pelo [plano do percurso](2026-12-24-percurso-do-doente.md).
 
 ### Divide-se em três PR
 

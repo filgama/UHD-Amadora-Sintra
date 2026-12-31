@@ -1,6 +1,6 @@
 # Fase 1: mostrar a aplicação à equipa
 
-O plano previa um esboço clicável. A aplicação em modo de treino substitui-o: tem os três percursos a funcionar, com doentes inventados. **Falta a sessão com a equipa**, que só se faz com pessoas.
+O plano previa um esboço clicável. A aplicação em modo de treino substitui-o: tem os três primeiros percursos a funcionar, com doentes inventados. O quarto usa um modelo à parte. **Falta a sessão com a equipa**, que só se faz com pessoas.
 
 **Quem:** um médico e dois enfermeiros, um de cada vez. 30 minutos cada.
 **Material:** um computador e um telemóvel, com a aplicação em modo «TREINO». Folha de notas e relógio.
@@ -43,16 +43,25 @@ No telemóvel, em Modo Terreno.
 
 Se a aplicação ainda não tiver HTTPS, não abre depois de fechada sem rede. Nesse caso, não a fechar.
 
+## Percurso 4: o doente proposto (com o modelo)
+
+Esta parte ainda não existe na aplicação. Usa-se o [modelo do percurso](../superpowers/plans/2026-12-24-modelo-candidatos.html), que não grava nada. Se possível, juntar uma assistente social.
+
+1. Escolher em «Ver como» a função da pessoa e abrir um doente que esteja à sua espera.
+2. Preencher a sua avaliação. Que perguntas faltam, e quais estão a mais?
+3. O médico devolve uma avaliação e depois decide.
+4. Aproveitar para fazer as perguntas do [tema 14](../fase-0/perguntas-por-confirmar.md#14-percurso-do-doente).
+
 ## O que anotar
 
-| | Percurso 1 | Percurso 2 | Percurso 3 |
-|---|---|---|---|
-| Função da pessoa (sem nome) | | | |
-| Tempo até ao fim | | | |
-| Onde parou ou hesitou | | | |
-| O que procurou e não encontrou | | | |
-| Palavras que não percebeu | | | |
-| Erros que podiam prejudicar um doente | | | |
+| | Percurso 1 | Percurso 2 | Percurso 3 | Percurso 4 |
+|---|---|---|---|---|
+| Função da pessoa (sem nome) | | | | |
+| Tempo até ao fim | | | | |
+| Onde parou ou hesitou | | | | |
+| O que procurou e não encontrou | | | | |
+| Palavras que não percebeu | | | | |
+| Erros que podiam prejudicar um doente | | | | |
 
 ## No fim, perguntar a todos
 

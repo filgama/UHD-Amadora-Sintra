@@ -1,4 +1,6 @@
-# O percurso do doente na aplicação, tal como está hoje
+# O percurso do doente na aplicação, tal como estava a 14/12/2026
+
+> **Retrato antigo.** Muito do que aqui se diz que falta já foi feito: alta, ficha, plano, notas com autor, ida ao hospital. O que se quer a seguir está no [plano do percurso do doente](../superpowers/plans/2026-12-24-percurso-do-doente.md).
 
 Fase 0 — «Conhecer o trabalho real» · Análise feita a partir do código (ramo `feat/internados-uhd`), sem alterar nada · 14/12/2026
 

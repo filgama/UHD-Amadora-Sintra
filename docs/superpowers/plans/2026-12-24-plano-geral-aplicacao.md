@@ -1,8 +1,10 @@
 # Plano geral: a aplicação da UHD Amadora-Sintra
 
-Data: 2026-12-24 · Estado: proposta, por aprovar · **A medicação fica para um plano próprio**
+Data: 2026-12-24 · Estado: em curso, ver a coluna «Como está» · **A medicação fica para um plano próprio**
 
-Este é o plano do projeto inteiro. O pormenor da ficha, da reunião, do NEWS2 e dos indicadores está em [`2026-12-24-reuniao-ficha-e-seguimento.md`](2026-12-24-reuniao-ficha-e-seguimento.md) e continua a valer; só muda a ordem.
+Este é o plano do projeto inteiro. O pormenor da ficha, da reunião, do NEWS2 e dos indicadores está em [`2026-12-24-reuniao-ficha-e-seguimento.md`](2026-12-24-reuniao-ficha-e-seguimento.md) e continua a valer; só muda a ordem. O pormenor do percurso do doente, da proposta à alta, está em [`2026-12-24-percurso-do-doente.md`](2026-12-24-percurso-do-doente.md).
+
+**Este documento manda na ordem.** Os outros dois dizem como se faz cada parte. As perguntas por responder estão todas em [`perguntas-por-confirmar.md`](../../fase-0/perguntas-por-confirmar.md).
 
 ## 1. Uma aplicação ou várias?
 
@@ -10,7 +12,7 @@ Este é o plano do projeto inteiro. O pormenor da ficha, da reunião, do NEWS2 e
 
 | | Para quem | Onde | Quando |
 |---|---|---|---|
-| **UHD Hospital** | Médicos, enfermeiros, coordenação | Computador, no browser | Já existe; melhora-se |
+| **UHD Hospital** | Médicos, enfermeiros, assistente social, coordenação | Computador, no browser | Já existe; melhora-se |
 | **UHD Terreno** | Equipa em visita | Telemóvel, com ícone próprio e a funcionar sem rede | Fases 2 e 5 |
 | **UHD Doente** | Doente e cuidador | Telemóvel | Só depois de tudo o resto, se a app do SNS não chegar |
 
@@ -63,18 +65,19 @@ As fases 0 a 3 valem a pena em qualquer caso: definem o que a equipa precisa e s
 
 ## 3. As fases
 
-| Fase | Resultado | Pode começar | Precisa de outros |
-|---|---|---|---|
-| 0. Base segura | A app não perde, não inventa e não esconde nada | Já | Clínico, em alguns pontos |
-| 1. Esboço | A equipa experimenta a ficha, a reunião e o terreno | Já | Uma sessão com a equipa |
-| 2. Terreno sem rede, primeiro passo | Abre e regista sem rede, sem guardar a lista de doentes | Já | Um telemóvel para testar |
-| 3. Ficha, plano se piorar e reunião | O dia da equipa na app | Depois da 1 | Médico, para as regras |
-| 4. Pronta para dados reais | Entradas do hospital, segurança, cópias | Pedidos já | Informática, proteção de dados |
-| 5. Terreno sem rede, completo | Os doentes do dia no telemóvel, protegidos | Depois da 4 | Autorização para guardar dados |
-| 6. Piloto com doentes reais | Uma equipa, poucos doentes, papel em paralelo | Depois da 3 e 4 | Direção, 2.1 e 2.3 resolvidos |
-| 7. NEWS2 e indicadores | Gravidade e resultados da unidade | Só mostrar: depois da 3 | Médico, direção |
-| 8. Ligações para fora | Processo do hospital, aparelhos, transportes | Depois da 6 | Informática, SPMS |
-| 9. Doente e cuidador | Contacto e medições a partir de casa | Depois da 8 | Tudo o anterior |
+| Fase | Resultado | Pode começar | Precisa de outros | Como está |
+|---|---|---|---|---|
+| 0. Base segura | A app não perde, não inventa e não esconde nada | Já | Clínico, em alguns pontos | Programada. Limites e prioridades por confirmar |
+| 1. Esboço | A equipa experimenta a ficha, a reunião e o terreno | Já | Uma sessão com a equipa | O modo de treino substitui o esboço. **Falta a sessão** |
+| 2. Terreno sem rede, primeiro passo | Abre e regista sem rede, sem guardar a lista de doentes | Já | Um telemóvel para testar | Programada. Falta testar em telemóveis reais |
+| 3. Ficha, plano se piorar e reunião | O dia da equipa na app | Depois da 1 | Médico, para as regras | Programada. Falta a semana de reuniões e a aprovação das regras |
+| Percurso do doente (P1 a P5) | Três avaliações, uma decisão, e o caminho do doente à vista | Depois da 3 | Equipa clínica e assistentes sociais | Plano a ser afinado. Nada programado |
+| 4. Pronta para dados reais | Entradas do hospital, segurança, cópias | Pedidos já | Informática, proteção de dados | Preparada do nosso lado. Falta quase tudo o que depende do hospital |
+| 5. Terreno sem rede, completo | Os doentes do dia no telemóvel, protegidos | Depois da 4 | Autorização para guardar dados | Por começar |
+| 6. Piloto com doentes reais | Uma equipa, poucos doentes, papel em paralelo | Depois da 3, da 4 e, como sugestão, de P1 a P3 | Direção, 2.1 e 2.3 resolvidos | Por começar |
+| 7. NEWS2 e indicadores | Gravidade e resultados da unidade | Só mostrar: depois da 3 | Médico, direção | Mostra a pontuação e os indicadores, sem criar alertas. Falta definir «elegível» |
+| 8. Ligações para fora | Processo do hospital, aparelhos, transportes | Depois da 6 | Informática, SPMS | Por começar |
+| 9. Doente e cuidador | Contacto e medições a partir de casa | Depois da 8 | Tudo o anterior | Por começar |
 
 **Não ponho datas porque o ritmo depende das respostas de terceiros,** não da programação. As fases 0, 1 e 2 não dependem de quase ninguém.
 
@@ -155,6 +158,16 @@ Mostra-se a um médico e a dois enfermeiros. Mede-se quanto demora cada percurso
 **Acrescenta-se um item, inspirado em Cascais: pedido de transporte.** Num doente, pede-se o transporte (motivo, destino, urgência, tipo) e segue-se o estado: pedido, confirmado, a caminho, concluído. Nesta fase é um registo da equipa; **não chama ninguém**, e o ecrã diz isso e mostra o número. Numa emergência a indicação é ligar 112.
 
 **Pronto quando:** a equipa fizer uma semana de reuniões na app, com dados fictícios, sem recorrer à folha.
+
+---
+
+### Percurso do doente (P1 a P5)
+
+É o que está no [plano do percurso](2026-12-24-percurso-do-doente.md): de onde vem o doente, as avaliações médica, de enfermagem e social, a decisão da equipa, a chegada a casa, a alta e a ida ao hospital.
+
+- Assenta na ficha, na reunião, nas tarefas e no transporte da fase 3. Não cria uma segunda versão de nenhum deles.
+- Traz um perfil novo, o da assistente social. Entra na aprovação de «Quem vê o quê», na fase 4.
+- **Sugestão:** P1 a P3 antes do piloto; P4 e P5 podem vir durante.
 
 ---
 
@@ -271,7 +284,8 @@ Só se a app do SNS não chegar. Precisa de forma segura de o doente entrar, de 
 | **Encarregado de proteção de dados** | Iniciar a avaliação de impacto | Já, porque demora |
 | **Informática** | Contas do hospital, alojamento, que sistema clínico é usado, telemóveis | Já, porque demora |
 | **Médico da UHD** | Prioridades, plano se piorar, NEWS2 | Fases 0 e 3 |
-| **Enfermeiros da UHD** | Testar esboço e telemóvel | Fases 1 e 2 |
+| **Enfermeiros da UHD** | Testar esboço e telemóvel; rever a avaliação de enfermagem | Fases 1 e 2, e P2 |
+| **Assistentes sociais** | O que perguntar na avaliação social; como funciona a chamada à noite e ao fim de semana | P2 |
 
 ## 6. Como trabalhamos
 

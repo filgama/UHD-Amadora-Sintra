@@ -23,6 +23,7 @@ import type {
   Coordenadas,
   EpisodioUHD,
   EstadoBloqueioSessao,
+  EstadoEquipamento,
   EstadoRedeTerreno,
   ModoBloqueio,
   MotivoBloqueioSessao,
@@ -55,6 +56,7 @@ import type { EntradaRegistarAlta } from './dominio/comandos/alta';
 import type { ResumoSincronizacao } from './dominio/comandos/terreno';
 import type { ResumoOtimizacao } from './dominio/comandos/rotas';
 import { equipaPorContactar } from './dominio/internados';
+import { textoPorGravar, type RascunhosAvaliacao } from './dominio/rascunhosAvaliacao';
 import { alterarRascunhos, doentesPorGravar, type RascunhosVisita } from './dominio/visitaAtiva';
 import { CONFIG_INTEGRACAO_IT_BASE, podeAcederBackofficeIT } from './engine/policyPermissions';
 import {
@@ -349,7 +351,14 @@ function AreaAutenticada({
   const [rascunhosVisita, setRascunhosVisita] = useState<RascunhosVisita>({});
   const rascunhosMonitorizacaoRef = useRef(new Map<string, RascunhoMonitorizacaoVisita>());
   /** Muda a cada limpeza do dispositivo, para os formulários abertos começarem de novo. */
+  const rascunhosAvaliacaoRef = useRef<RascunhosAvaliacao>(new Map());
   const [limpezas, setLimpezas] = useState(0);
+  /** Registos à espera do servidor, pelo id do que mudam: o botão fica desativado e o segundo clique não conta. */
+  const [emCurso, setEmCurso] = useState<ReadonlySet<string>>(new Set());
+  const emCursoRef = useRef(new Set<string>());
+  /** Hora da última leitura boa quando as seguintes falharam; `null` com tudo em dia. */
+  const [semAtualizarDesde, setSemAtualizarDesde] = useState<Date | null>(null);
+  const ultimaLeituraBoaRef = useRef(new Date());
   /** Ecrã a que se volta ao sair do Modo Terreno. */
   const ecraAnteriorRef = useRef<ActiveTab>('camas');
   if (activeTab !== 'terreno') ecraAnteriorRef.current = activeTab;
@@ -413,6 +422,17 @@ function AreaAutenticada({
     geracaoEstadoRef.current += 1;
     stateRef.current = completo;
     setState(completo);
+    marcarLeituraBoa();
+  };
+
+  const marcarLeituraBoa = () => {
+    ultimaLeituraBoaRef.current = new Date();
+    setSemAtualizarDesde(null);
+  };
+  /** Uma leitura falhada (fora de sessão): os dados no ecrã podem já não ser os atuais. */
+  const marcarLeituraFalhada = (e: unknown) => {
+    if (e instanceof ErroApi && (e.estado === 401 || e.estado === 423)) return;
+    setSemAtualizarDesde(ultimaLeituraBoaRef.current);
   };
 
   const marcarSessaoExpirada = () => {
@@ -433,6 +453,7 @@ function AreaAutenticada({
       aplicarEstadoServidor(await obterEstado());
     } catch (e) {
       tratarErroSessao(e);
+      marcarLeituraFalhada(e);
     }
   };
 
@@ -499,6 +520,12 @@ function AreaAutenticada({
       if (r.paragem === 'bloqueada') handleBloquearSessaoAgora();
       if (r.paragem === 'armazenamento') {
         showToast('O dispositivo não deixa guardar dados. O envio parou; os registos por enviar mantêm-se.', 'error');
+      }
+      if (r.paragem === 'servidor') {
+        showToast(
+          'O servidor não conseguiu gravar um registo feito sem rede. Mantém-se no dispositivo e volta a ser enviado.',
+          'error'
+        );
       }
       if (r.enviados + r.falhados > 0) {
         if (r.ultimo) aplicarEstadoServidor(r.ultimo.estado);
@@ -577,6 +604,19 @@ function AreaAutenticada({
   const comando = <D,>(nome: string, entrada: unknown) =>
     enviarComando<D>({ nome, entrada, idComando: gerarIdComando() });
 
+  /** Como `comando`, mas ignora novos cliques em `chave` até haver resposta. */
+  const comandoUnico = async <D,>(chave: string, nome: string, entrada: unknown) => {
+    if (emCursoRef.current.has(chave)) return null;
+    emCursoRef.current.add(chave);
+    setEmCurso(new Set(emCursoRef.current));
+    try {
+      return await comando<D>(nome, entrada);
+    } finally {
+      emCursoRef.current.delete(chave);
+      setEmCurso(new Set(emCursoRef.current));
+    }
+  };
+
   // Polling do estado partilhado: a cada 20 s com o separador visível, e logo ao voltar ao separador.
   // Não corre com o aviso de inatividade, o ecrã bloqueado ou a sessão expirada. Uma leitura sem interação
   // do utilizador desde a anterior vai marcada como automática (`auto`) e não renova a sessão no servidor;
@@ -595,9 +635,12 @@ function AreaAutenticada({
         const estado = await obterEstado({ auto: !houveInteracao });
         if (cancelado || comandosEmCursoRef.current > 0 || geracao !== geracaoEstadoRef.current) return;
         setState(comFila(estado, sessaoAD.perfil));
+        marcarLeituraBoa();
       } catch (e) {
-        if (!cancelado) tratarErroSessao(e);
-        // Outras falhas (rede): mantém o estado atual e tenta no próximo ciclo.
+        if (cancelado) return;
+        tratarErroSessao(e);
+        // Outras falhas (rede): mantém o estado atual, avisa e tenta no próximo ciclo.
+        marcarLeituraFalhada(e);
       }
     };
     const aoMudarVisibilidade = () => {
@@ -776,14 +819,25 @@ function AreaAutenticada({
     void reenviarFilaOffline();
   };
 
+  const avisoPorGravar = () =>
+    textoPorGravar(
+      doentesPorGravar(rascunhosVisita, rascunhosMonitorizacaoRef.current),
+      rascunhosAvaliacaoRef.current.size
+    );
+  const avisoPorGravarRef = useRef(avisoPorGravar);
+  avisoPorGravarRef.current = avisoPorGravar;
+  // Fechar ou recarregar a página também apaga o que não foi gravado: o browser pede confirmação.
+  useEffect(() => {
+    const aoFechar = (e: BeforeUnloadEvent) => {
+      if (avisoPorGravarRef.current()) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', aoFechar);
+    return () => window.removeEventListener('beforeunload', aoFechar);
+  }, []);
+
   const handleTerminarSessao = async () => {
-    const porGravar = doentesPorGravar(rascunhosVisita, rascunhosMonitorizacaoRef.current);
-    if (
-      porGravar > 0 &&
-      !window.confirm(`Há texto ou valores por gravar no Modo Terreno (${porGravar} doente(s)). Se sair, perdem-se. Sair?`)
-    ) {
-      return;
-    }
+    const porGravar = avisoPorGravar();
+    if (porGravar && !window.confirm(`${porGravar} Se sair, perdem-se. Sair?`)) return;
     const pendentes = pendentesRef.current;
     pendentesRef.current = [];
     pendentes.forEach((p) => p.concluir(null));
@@ -877,18 +931,18 @@ function AreaAutenticada({
   };
 
   // --- Handlers: Internados UHD & Capacidade ---
-  const handleToggleEquipaAtiva = (equipaId: string) =>
-    void comando('toggleEquipaAtiva', { equipaId });
+  const handleToggleEquipaAtiva = (equipaId: string, ativa: boolean) =>
+    void comandoUnico(equipaId, 'toggleEquipaAtiva', { equipaId, ativa });
 
   const handleOtimizarRotas = async () => {
-    const r = await comando<ResumoOtimizacao>('otimizarRotas', { fatorTransito });
+    const r = await comandoUnico<ResumoOtimizacao>('rotas', 'otimizarRotas', { fatorTransito });
     if (r?.dados) {
       setUltimoOtimizacao({ kmPoupados: r.dados.kmPoupados, minutosPoupados: r.dados.minutosPoupados });
     }
   };
 
   const handleResolverLoneWorker = (episodioId: string) =>
-    void comando('resolverLoneWorker', { episodioId });
+    void comandoUnico(episodioId, 'resolverLoneWorker', { episodioId });
 
   /** Comando de um formulário que só fecha se o servidor aceitar: `null` se aceitou, senão o motivo. */
   const comandoComRecusa = async (
@@ -925,14 +979,14 @@ function AreaAutenticada({
   const handleResolverConflito = (
     conflitoId: string,
     decisao: 'manter_servidor_anexar_registo' | 'validar_administracao_terreno'
-  ) => void comando('resolverConflito', { conflitoId, decisao });
+  ) => void comandoUnico(conflitoId, 'resolverConflito', { conflitoId, decisao });
 
   // --- Handlers: Mapa GIS & Rotas ---
   const handleTransferirDoenteEquipa = (episodioId: string, novaEquipaId: string) =>
-    void comando('transferirDoenteEquipa', { episodioId, novaEquipaId });
+    void comandoUnico('rotas', 'transferirDoenteEquipa', { episodioId, novaEquipaId });
 
   const handleReordenarParagem = (episodioId: string, direcao: 'up' | 'down') =>
-    void comando('reordenarParagem', { episodioId, direcao });
+    void comandoUnico('rotas', 'reordenarParagem', { episodioId, direcao });
 
   const handleConfirmarPinCandidato = async (candidatoId: string, coords: Coordenadas) => {
     const r = await comando('confirmarPinCandidato', { candidatoId, coords });
@@ -942,14 +996,14 @@ function AreaAutenticada({
   };
 
   // --- Handlers: Mala & Logística Inversa ---
-  const handleToggleItemMala = (itemKey: string) =>
-    void comando('toggleItemMala', { itemId: itemKey });
+  const handleToggleItemMala = (itemKey: string, verificado: boolean) =>
+    void comandoUnico(itemKey, 'toggleItemMala', { itemId: itemKey, verificado });
 
   const handleEntregarAmostraLab = (amostraId: string) =>
-    void comando('entregarAmostraLab', { amostraId });
+    void comandoUnico(amostraId, 'entregarAmostraLab', { amostraId });
 
-  const handleAvancarEstadoEquipamento = (equipamentoId: string) =>
-    void comando('avancarEstadoEquipamento', { equipamentoId });
+  const handleAvancarEstadoEquipamento = (equipamentoId: string, estadoAtual: EstadoEquipamento) =>
+    void comandoUnico(equipamentoId, 'avancarEstadoEquipamento', { equipamentoId, estadoAtual });
 
   // --- Handlers: Modo Terreno Offline-First ---
   /** Contexto do clique: hora real, rede/modo avião (auditoria) e versão da prescrição vista pela equipa. */
@@ -1139,7 +1193,8 @@ function AreaAutenticada({
     // A limpeza RGPD esvazia também a fila offline e os recusados; o ecrã volta ao estado do servidor.
     const naFila = filaOffline?.tamanho() ?? 0;
     const recusados = filaOffline?.recusados().length ?? 0;
-    const porGravar = doentesPorGravar(rascunhosVisita, rascunhosMonitorizacaoRef.current);
+    const avaliacoes = rascunhosAvaliacaoRef.current.size;
+    const porGravar = doentesPorGravar(rascunhosVisita, rascunhosMonitorizacaoRef.current) + avaliacoes;
     if (naFila + recusados + porGravar > 0) {
       const ok = window.confirm(
         `Neste dispositivo há ${naFila} registo(s) por enviar, ${recusados} não aceite(s) pelo servidor e ${porGravar} doente(s) com texto ou valores por gravar. A limpeza apaga tudo definitivamente. Continuar?`
@@ -1152,6 +1207,7 @@ function AreaAutenticada({
     const concluidos = state.episodios.filter((e) => e.visitaConcluidaHoje).length;
     setRascunhosVisita({});
     rascunhosMonitorizacaoRef.current.clear();
+    rascunhosAvaliacaoRef.current.clear();
     setLimpezas((n) => n + 1);
     showToast(
       `Dados do turno limpos no dispositivo (${concluidos} visita(s) já concluídas)` +
@@ -1563,6 +1619,23 @@ function AreaAutenticada({
               </div>
             )}
 
+            {semAtualizarDesde && !isSessaoBloqueada && (
+              <div role="status" className="px-4 sm:px-6 pt-4 max-w-[1440px] w-full mx-auto">
+                <EdsSystemNotification
+                  severity="warning"
+                  action={
+                    <EdsButton variant="neutral" size="touch" onClick={() => void recarregarEstado()}>
+                      Atualizar agora
+                    </EdsButton>
+                  }
+                >
+                  Dados por atualizar desde as{' '}
+                  {semAtualizarDesde.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}. Pode haver
+                  registos de colegas que ainda não vê.
+                </EdsSystemNotification>
+              </div>
+            )}
+
             {/* Active View Canvas */}
             <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">
           {activeTab === 'radar' && (
@@ -1582,6 +1655,7 @@ function AreaAutenticada({
                 setActiveTab('mapa');
               }}
               onAbrirCriterios={() => setActiveTab('criterios')}
+              rascunhos={rascunhosAvaliacaoRef.current}
             />
           )}
 
@@ -1598,6 +1672,7 @@ function AreaAutenticada({
               pedidosNaoProgramados={state.pedidosNaoProgramados}
               capacidadeMaximaCamas={CAPACIDADE_MAX_CAMAS}
               onToggleEquipaAtiva={handleToggleEquipaAtiva}
+              emCurso={emCurso}
               onReotimizarEquipasAtivas={handleOtimizarRotas}
               onResolverLoneWorker={handleResolverLoneWorker}
               onRegistarAlta={handleRegistarAlta}
@@ -1628,6 +1703,7 @@ function AreaAutenticada({
               candidatoAjustePinId={candidatoAjustePinId}
               onChangeFatorTransito={setFatorTransito}
               onOtimizarRotas={handleOtimizarRotas}
+              aAlterarRotas={emCurso.has('rotas')}
               onTransferirDoenteEquipa={handleTransferirDoenteEquipa}
               onReordenarParagem={handleReordenarParagem}
               onConfirmarPinCandidato={handleConfirmarPinCandidato}
@@ -1645,6 +1721,7 @@ function AreaAutenticada({
               onToggleItemMala={handleToggleItemMala}
               onEntregarAmostraLab={handleEntregarAmostraLab}
               onAvancarEstadoEquipamento={handleAvancarEstadoEquipamento}
+              emCurso={emCurso}
             />
           )}
 
@@ -1706,13 +1783,10 @@ function AreaAutenticada({
 
           {activeTab === 'gestao' && (
             <GestaoImpactoView
-              episodios={state.episodios}
-              avaliacoes={state.avaliacoesUHD}
-              recusas={state.recusas}
-              monitorizacoes={state.monitorizacoes}
-              pedidosNaoProgramados={state.pedidosNaoProgramados}
               kmPoupadosHoje={state.kmPoupadosHoje}
               capacidade={CAPACIDADE_MAX_CAMAS}
+              onSessaoExpirada={marcarSessaoExpirada}
+              sessaoExpirada={sessaoExpirada}
             />
           )}
 

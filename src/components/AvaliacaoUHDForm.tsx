@@ -33,6 +33,7 @@ import {
   ORDEM_TIPOS_TRANSPORTE_UHD,
   validarRascunhoAvaliacaoUHD,
 } from '../engine/uhdAssessment';
+import type { RascunhoAvaliacaoGuardado } from '../dominio/rascunhosAvaliacao';
 import { LABELS_PROCEDIMENTO } from '../engine/clinicalOps';
 import { EdsBadge, EdsButton, EdsSystemNotification } from './eds/EdsPrimitives';
 
@@ -49,6 +50,9 @@ interface AvaliacaoUHDFormProps {
   onAbrirMapaAjustePin: (candidatoId: string) => void;
   /** Pode devolver uma promessa: o botão de submissão fica desativado até ela terminar. */
   onSubmeter: (rascunho: RascunhoAvaliacaoUHD) => void | Promise<unknown>;
+  /** O que já estava escrito para este doente. O componente tem de ser montado de novo para cada doente (`key`). */
+  rascunhoGuardado?: RascunhoAvaliacaoGuardado;
+  onGuardarRascunho: (r: RascunhoAvaliacaoGuardado) => void;
   onCancelar?: () => void;
 }
 
@@ -185,17 +189,29 @@ export function AvaliacaoUHDForm({
   onConfirmarPinRapido,
   onAbrirMapaAjustePin,
   onSubmeter,
+  rascunhoGuardado,
+  onGuardarRascunho,
   onCancelar,
 }: AvaliacaoUHDFormProps) {
-  const [rascunho, setRascunho] = useState<RascunhoAvaliacaoUHD>(() =>
-    gerarRascunhoAvaliacaoUHD({
-      candidato,
-      decisaoDGS,
-      perfilAtivo,
-      avaliacaoAnterior,
-      vagasDisponiveis,
-    })
+  const [inicial] = useState<RascunhoAvaliacaoGuardado>(
+    () =>
+      rascunhoGuardado ?? {
+        avaliacaoAnteriorId: avaliacaoAnterior?.id,
+        rascunho: gerarRascunhoAvaliacaoUHD({
+          candidato,
+          decisaoDGS,
+          perfilAtivo,
+          avaliacaoAnterior,
+          vagasDisponiveis,
+        }),
+      }
   );
+  const inicialRef = useRef(inicial);
+  const [rascunho, setRascunho] = useState<RascunhoAvaliacaoUHD>(inicial.rascunho);
+  /** A avaliação anterior que a pessoa viu quando começou a escrever. */
+  const [anteriorId, setAnteriorId] = useState(inicial.avaliacaoAnteriorId);
+  const onGuardarRascunhoRef = useRef(onGuardarRascunho);
+  onGuardarRascunhoRef.current = onGuardarRascunho;
   const [erros, setErros] = useState<Record<string, string>>({});
   const [aSubmeter, setASubmeter] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -236,19 +252,18 @@ export function AvaliacaoUHDForm({
     [candidato.id]
   );
 
+  // O que foi escrito fica guardado na aplicação: mudar de doente ou de ecrã não o apaga.
   useEffect(() => {
-    setRascunho(
-      gerarRascunhoAvaliacaoUHD({
-        candidato,
-        decisaoDGS,
-        perfilAtivo,
-        avaliacaoAnterior,
-        vagasDisponiveis,
-      })
-    );
-    setErros({});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [candidato.id, avaliacaoAnterior?.id, perfilAtivo.id]);
+    if (rascunho === inicialRef.current.rascunho && anteriorId === inicialRef.current.avaliacaoAnteriorId) return;
+    onGuardarRascunhoRef.current({ avaliacaoAnteriorId: anteriorId, rascunho });
+  }, [rascunho, anteriorId]);
+
+  /** Outra pessoa avaliou este doente depois de se ter começado a escrever. */
+  const ultrapassado = !aSubmeter && anteriorId !== avaliacaoAnterior?.id;
+  const continuarComoReavaliacao = () => {
+    setAnteriorId(avaliacaoAnterior?.id);
+    setRascunho((prev) => ({ ...prev, tipoAvaliacao: 'reavaliacao' }));
+  };
 
   const criteriosAdmissaoObrigatorios = rascunho.admissaoUHD !== 'nao';
 
@@ -322,11 +337,15 @@ export function AvaliacaoUHDForm({
           formRef.current.querySelector<HTMLElement>(`#campo-${primeiroCampo}`) ??
           formRef.current.querySelector<HTMLElement>(`[name="${primeiroCampo}"]`);
         el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        (el?.matches('input, select, textarea')
+          ? el
+          : el?.querySelector<HTMLElement>('input, select, textarea, button')
+        )?.focus({ preventScroll: true });
       }
       return;
     }
     setErros({});
-    if (aSubmeter) return;
+    if (aSubmeter || ultrapassado) return;
     enviarSyncPendente();
     const envio = onSubmeter(rascunho);
     if (envio instanceof Promise) {
@@ -874,7 +893,7 @@ export function AvaliacaoUHDForm({
 
             <SimNaoRow
               id="mcdtsProgramados"
-              label="MCDT's Programados"
+              label="MCDT programados"
               obrigatorio={criteriosAdmissaoObrigatorios}
               valor={rascunho.mcdtsProgramados}
               erro={erros.mcdtsProgramados}
@@ -1281,6 +1300,7 @@ export function AvaliacaoUHDForm({
                       },
                     }))
                   }
+                  inputMode="numeric"
                   placeholder="Nº mecanográfico"
                   className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular"
                 />
@@ -1327,6 +1347,7 @@ export function AvaliacaoUHDForm({
                       },
                     }))
                   }
+                  inputMode="numeric"
                   placeholder="Nº mecanográfico"
                   className="eds-input w-full min-h-[38px] px-3 py-1.5 text-xs font-mono-tabular"
                 />
@@ -1343,6 +1364,20 @@ export function AvaliacaoUHDForm({
             Existem <strong>{totalErros}</strong> campo(s) obrigatório(s) por concluir na avaliação
             UHD. Verifique os avisos assinalados acima.
           </span>
+        </EdsSystemNotification>
+      )}
+
+      {ultrapassado && (
+        <EdsSystemNotification
+          severity="warning"
+          title="Outra pessoa avaliou este doente entretanto"
+          action={
+            <EdsButton variant="neutral" size="touch" onClick={continuarComoReavaliacao}>
+              Continuar como reavaliação
+            </EdsButton>
+          }
+        >
+          O que escreveu mantém-se, mas ainda não foi gravado. Veja a avaliação nova no histórico, abaixo.
         </EdsSystemNotification>
       )}
 
@@ -1367,7 +1402,7 @@ export function AvaliacaoUHDForm({
           type="submit"
           size="touch"
           variant={rascunho.admissaoUHD === 'nao' ? 'danger' : 'primary'}
-          disabled={aSubmeter}
+          disabled={aSubmeter || ultrapassado}
         >
           {rascunho.admissaoUHD === 'sim'
             ? rascunho.tipoAvaliacao === 'reavaliacao'

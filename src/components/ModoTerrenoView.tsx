@@ -55,7 +55,7 @@ import {
   type RascunhosVisita,
   type RascunhoVisita,
 } from '../dominio/visitaAtiva';
-import { lerVitais, quandoMedido, vitaisPorPreencher } from '../dominio/vitaisUi';
+import { lerVitais, quandoMedido, vitaisErrados, vitaisPorPreencher } from '../dominio/vitaisUi';
 import { dataHoraLisboa } from '../dominio/comandos/tempo';
 import { AtosVisita } from './AtosVisita';
 import { MonitorizacaoVisitaForm } from './MonitorizacaoVisitaForm';
@@ -190,14 +190,14 @@ export function ModoTerrenoView({
 
   const [gpsDriftMetros, setGpsDriftMetros] = useState<number>(65);
   const rascunho = (episodioAtivo && rascunhos[episodioAtivo.id]) || rascunhoVisita(episodioAtivo);
-  const { pas, pad, fc, spo2, temp, notaEvolucao, decisaoEquipAlta, feedback, abaMonitorizacao } = rascunho;
+  const { pas, pad, fc, spo2, temp, notaEvolucao, decisaoEquipAlta, feedback, avisoVitais, abaMonitorizacao } = rascunho;
   const alterarRascunho = onAlterarRascunho;
   const preencher = (campos: Partial<RascunhoVisita>) => {
     if (episodioAtivo) onAlterarRascunho(episodioAtivo.id, () => campos);
   };
   const escolherVisita = (id: string) => {
     // A mensagem do último registo não acompanha o doente quando se volta a ele.
-    if (episodioAtivo && feedback) preencher({ feedback: null });
+    if (episodioAtivo && (feedback || avisoVitais)) preencher({ feedback: null, avisoVitais: null });
     setVisitIdSelecionado(id);
   };
   /** Registo de terreno à espera da resposta do servidor (evita submissões repetidas). */
@@ -210,7 +210,9 @@ export function ModoTerrenoView({
   const enviarRegisto = async (
     envio: () => Promise<ResultadoEnvio>,
     /** Função quando a mensagem só se sabe depois do envio (ex.: distância do GPS). */
-    mensagem: string | (() => string)
+    mensagem: string | (() => string),
+    /** Onde fica a mensagem; por omissão, ao fundo do ecrã. */
+    mostrar: (texto: string) => Partial<RascunhoVisita> = (texto) => ({ feedback: texto })
   ): Promise<ResultadoEnvio> => {
     if (aEnviar || teveAlta) return 'falhou';
     const id = rascunho.episodioId;
@@ -218,9 +220,9 @@ export function ModoTerrenoView({
     try {
       const resultado = await envio();
       const texto = typeof mensagem === 'function' ? mensagem() : mensagem;
-      if (resultado === 'ok') alterarRascunho(id, () => ({ feedback: texto }));
+      if (resultado === 'ok') alterarRascunho(id, () => mostrar(texto));
       else if (resultado === 'em_fila') {
-        alterarRascunho(id, () => ({ feedback: `${texto} Sem rede: fica no dispositivo e é enviado quando houver.` }));
+        alterarRascunho(id, () => mostrar(`${texto} Sem rede: fica no dispositivo e é enviado quando houver.`));
       }
       return resultado;
     } finally {
@@ -340,6 +342,7 @@ export function ModoTerrenoView({
     [episodioAtivo]
   );
 
+  const camposErrados = vitaisErrados({ pas, pad, fc, spo2, temp });
   const leituraVitais = useMemo(() => lerVitais({ pas, pad, fc, spo2, temp }), [pas, pad, fc, spo2, temp]);
   /** `null` enquanto faltar um valor: sem todos os valores não há avaliação. */
   const avaliacaoVitaisAtual = useMemo(
@@ -366,7 +369,8 @@ export function ModoTerrenoView({
         ? 'Sinais vitais gravados. Reavaliar em 60 minutos.'
         : avaliacaoVitaisAtual.nivel === 'critico'
           ? 'Sinais vitais gravados. Valores críticos: contacte já o médico da UHD.'
-          : 'Sinais vitais gravados.'
+          : 'Sinais vitais gravados.',
+      (texto) => ({ avisoVitais: { texto, nivel: avaliacaoVitaisAtual.nivel } })
     );
     // Os campos voltam a vazio, salvo se entretanto se escreveu outra leitura.
     if (resultado !== 'falhou') {
@@ -436,7 +440,7 @@ export function ModoTerrenoView({
             <EdsButton
               variant="primary"
               size="md"
-              disabled={modoAviao || filaOfflineCount === 0}
+              disabled={semLigacao || filaOfflineCount === 0}
               onClick={onSincronizarLote}
               className="col-span-2 sm:col-span-1 !min-h-[42px] sm:!min-h-9"
             >
@@ -1021,7 +1025,11 @@ export function ModoTerrenoView({
                           const valor = e.target.value;
                           alterarRascunho(episodioAtivo.id, (r) => escreverVital(r, field.campo as CampoVital, valor, new Date()));
                         }}
-                        className="eds-input w-full min-h-[48px] px-3 text-lg font-bold font-mono-tabular"
+                        aria-invalid={camposErrados.includes(field.campo as CampoVital)}
+                        aria-describedby="sv-avaliacao"
+                        className={`eds-input w-full min-h-[48px] px-3 text-lg font-bold font-mono-tabular ${
+                          camposErrados.includes(field.campo as CampoVital) ? 'eds-input-error' : ''
+                        }`}
                       />
                     </label>
                   ))}
@@ -1050,11 +1058,25 @@ export function ModoTerrenoView({
                   </EdsSystemNotification>
                 )}
 
+                {/* O que aconteceu à última leitura, à vista de quem a gravou. Sai quando se começa outra. */}
+                {avisoVitais && vitaisPorPreencher({ pas, pad, fc, spo2, temp }) && (
+                  <EdsSystemNotification
+                    severity={
+                      avisoVitais.nivel === 'critico' ? 'error' : avisoVitais.nivel === 'desvio_ligeiro' ? 'warning' : 'success'
+                    }
+                  >
+                    <strong role={avisoVitais.nivel === 'critico' ? 'alert' : 'status'}>{avisoVitais.texto}</strong>
+                  </EdsSystemNotification>
+                )}
+
                 {/* Avaliação dos valores escritos */}
+                <div id="sv-avaliacao">
                 <EdsSystemNotification
                   severity={
                     !avaliacaoVitaisAtual
-                      ? 'info'
+                      ? camposErrados.length > 0
+                        ? 'error'
+                        : 'info'
                       : avaliacaoVitaisAtual.nivel === 'desvio_ligeiro'
                       ? 'warning'
                       : avaliacaoVitaisAtual.nivel === 'critico'
@@ -1081,6 +1103,7 @@ export function ModoTerrenoView({
                     )}
                   </span>
                 </EdsSystemNotification>
+                </div>
 
                 <EdsButton
                   variant="primary"

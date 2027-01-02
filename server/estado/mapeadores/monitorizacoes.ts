@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql, type SQL } from 'drizzle-orm';
 import type { Tx } from '../../db/cliente';
 import {
   doentes,
@@ -41,12 +41,13 @@ function linhaMonitorizacao(m: RegistoMonitorizacaoVisita) {
   };
 }
 
-export async function carregarMonitorizacoes(tx: Tx, _agora: Date): Promise<RegistoMonitorizacaoVisita[]> {
+export async function carregarMonitorizacoes(tx: Tx, _agora: Date, filtro?: SQL): Promise<RegistoMonitorizacaoVisita[]> {
   const linhas = await tx
     .select({ m: monitorizacoesVisita, nomeDoente: doentes.nome })
     .from(monitorizacoesVisita)
     .innerJoin(episodiosUhd, eq(monitorizacoesVisita.episodioId, episodiosUhd.id))
     .innerJoin(doentes, eq(episodiosUhd.doenteId, doentes.id))
+    .where(filtro)
     .orderBy(asc(monitorizacoesVisita.ordemInsercao));
   return linhas.map(({ m: l, nomeDoente }) => {
     const r = esquemaDadosMonitorizacao.safeParse(l.dados);
@@ -120,7 +121,7 @@ function linhaPedido(p: PedidoVisitaNaoProgramada) {
   };
 }
 
-export async function carregarPedidosNaoProgramados(tx: Tx, _agora: Date): Promise<PedidoVisitaNaoProgramada[]> {
+export async function carregarPedidosNaoProgramados(tx: Tx, _agora: Date, filtro?: SQL): Promise<PedidoVisitaNaoProgramada[]> {
   const linhas = await tx
     .select({
       p: pedidosVisitaNaoProgramada,
@@ -133,6 +134,7 @@ export async function carregarPedidosNaoProgramados(tx: Tx, _agora: Date): Promi
     .innerJoin(doentes, eq(episodiosUhd.doenteId, doentes.id))
     .innerJoin(moradasInternamento, eq(episodiosUhd.moradaId, moradasInternamento.id))
     .innerJoin(equipas, eq(pedidosVisitaNaoProgramada.equipaSugeridaId, equipas.id))
+    .where(filtro)
     .orderBy(asc(pedidosVisitaNaoProgramada.ordemInsercao));
   return linhas.map(({ p, nomeDoente, freguesia, equipaNome }) => ({
     versao: p.versao,

@@ -51,6 +51,8 @@ export const eventosClinicos = pgTable(
     check('eventos_clinicos_base_prescricao', sql`${t.basePrescricaoVersao} >= 0`),
     unique('eventos_clinicos_id_episodio').on(t.id, t.episodioId),
     index('eventos_clinicos_episodio').on(t.episodioId),
+    index('eventos_clinicos_criado_em').on(t.criadoEm),
+    index('eventos_clinicos_por_sincronizar').on(t.id).where(sql`not ${t.sincronizado}`),
   ]
 );
 

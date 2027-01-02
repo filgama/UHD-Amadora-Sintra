@@ -307,6 +307,16 @@ export function validarNovoCriterio(
   return null;
 }
 
+/** Um limite apagado faria o critério deixar de contar sem ninguém dar por isso. */
+export function erroCriteriosPublicar(criterios: CriterioElegibilidade[]): string | null {
+  for (const c of criterios) {
+    if (!c.ativo) continue;
+    const erro = validarNovoCriterio(c);
+    if (erro) return `${c.label || 'Critério sem nome'}: ${erro}`;
+  }
+  return null;
+}
+
 export function aplicarAlteracaoPolitica(
   politicaAtual: PoliticaElegibilidade,
   rascunho: PoliticaElegibilidade,

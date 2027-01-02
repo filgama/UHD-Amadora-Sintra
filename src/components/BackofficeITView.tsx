@@ -265,7 +265,7 @@ export function BackofficeITView({
           tabs={[
             { id: 'hl7', label: 'Mensagens HL7', count: candidatos.length },
             { id: 'integracao', label: 'Integração, Rede & Motor JSON' },
-            { id: 'rbac_sync', label: 'Permissões RBAC & Sync', count: eventosLog.length },
+            { id: 'rbac_sync', label: 'Permissões RBAC & Sync' },
           ]}
         />
       </div>
@@ -1141,14 +1141,14 @@ export function BackofficeITView({
                   Fila de Eventos Offline (Append-Only)
                 </h3>
                 <span className="font-mono-tabular text-xs text-[var(--eds-text-icon-label)]">
-                  {eventosLog.length} evento(s) · {conflitos.filter((c) => !c.resolvido).length}{' '}
+                  {eventosLog.length} evento(s) nos últimos 7 dias · {conflitos.filter((c) => !c.resolvido).length}{' '}
                   conflito(s)
                 </span>
               </div>
 
               {eventosLog.length === 0 ? (
                 <p className="text-xs text-[var(--eds-text-icon-label)]">
-                  Sem eventos de terreno registados nesta sessão.
+                  Sem eventos de terreno nos últimos 7 dias.
                 </p>
               ) : (
                 <ul className="divide-y divide-[var(--eds-border-subtle-divider)] max-h-64 overflow-y-auto text-xs">

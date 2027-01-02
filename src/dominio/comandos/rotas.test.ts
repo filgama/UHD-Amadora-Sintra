@@ -37,20 +37,23 @@ test('comandos de rotas registados em COMANDOS', () => {
     'resolverLoneWorker', 'toggleItemMala', 'entregarAmostraLab', 'avancarEstadoEquipamento']) assert.ok(COMANDOS[n], n);
 });
 
-test('toggleEquipaAtiva: inverte só a equipa indicada e mantém a ordem', () => {
+test('toggleEquipaAtiva: muda só a equipa indicada e mantém a ordem', () => {
   const s = construirEstadoSeed();
-  const r = toggleEquipaAtiva.executar(s, parse(toggleEquipaAtiva, { equipaId: 'eq-c' }), ctx);
+  const r = toggleEquipaAtiva.executar(s, parse(toggleEquipaAtiva, { equipaId: 'eq-c', ativa: true }), ctx);
   assert.deepEqual(r.estado.equipas.map((e) => e.id), s.equipas.map((e) => e.id));
   assert.equal(r.estado.equipas.find((e) => e.id === 'eq-c')!.ativa, true);
   assert.equal(r.estado.equipas.find((e) => e.id === 'eq-a')!.ativa, s.equipas.find((e) => e.id === 'eq-a')!.ativa);
-  const r2 = toggleEquipaAtiva.executar(r.estado, { equipaId: 'eq-a' }, ctx);
+  const r2 = toggleEquipaAtiva.executar(r.estado, { equipaId: 'eq-a', ativa: false }, ctx);
   assert.equal(r2.estado.equipas.find((e) => e.id === 'eq-a')!.ativa, false);
+  // O mesmo clique repetido não desfaz o primeiro.
+  const r3 = toggleEquipaAtiva.executar(r2.estado, { equipaId: 'eq-a', ativa: false }, ctx);
+  assert.deepEqual(r3.estado, r2.estado);
 });
 
 test('toggleEquipaAtiva: equipa inexistente -> nao_encontrado; id grande recusado; perfil sem papel clínico proibido', () => {
   const s = construirEstadoSeed();
-  assert.equal(codigo(() => toggleEquipaAtiva.executar(s, { equipaId: 'nope' }, ctx)), 'nao_encontrado');
-  assert.throws(() => toggleEquipaAtiva.entrada.parse({ equipaId: 'x'.repeat(101) }));
+  assert.equal(codigo(() => toggleEquipaAtiva.executar(s, { equipaId: 'nope', ativa: true }, ctx)), 'nao_encontrado');
+  assert.throws(() => toggleEquipaAtiva.entrada.parse({ equipaId: 'x'.repeat(101), ativa: true }));
   assert.equal(toggleEquipaAtiva.permitido(ctx.perfil, ctx), true);
   const ti = ctxTeste('informatica_it');
   assert.equal(toggleEquipaAtiva.permitido(ti.perfil, ti), false);
@@ -125,22 +128,22 @@ test('resolverLoneWorker: limpa loneWorkerOverdue e devolve mensagem', () => {
   assert.equal(codigo(() => resolverLoneWorker.executar(s, { episodioId: 'nope' }, ctx)), 'nao_encontrado');
 });
 
-test('toggleItemMala: alterna malaCheckedIds para um item existente da mala', () => {
+test('toggleItemMala: assinala e desmarca um item existente da mala', () => {
   const s = construirEstadoSeed();
   const item = gerarMalaEquipa('eq-a', s.episodios)[0];
   const itemId = `eq-a::${item.nome}`;
-  const r = toggleItemMala.executar(s, parse(toggleItemMala, { itemId }), ctx);
+  const r = toggleItemMala.executar(s, parse(toggleItemMala, { itemId, verificado: true }), ctx);
   assert.equal(r.estado.malaCheckedIds[itemId], true);
-  const r2 = toggleItemMala.executar(r.estado, { itemId }, ctx);
+  const r2 = toggleItemMala.executar(r.estado, { itemId, verificado: false }, ctx);
   assert.equal(r2.estado.malaCheckedIds[itemId], false);
 });
 
 test('toggleItemMala: equipa ou item inexistente -> nao_encontrado; formato inválido -> invalido', () => {
   const s = construirEstadoSeed();
-  assert.equal(codigo(() => toggleItemMala.executar(s, { itemId: 'nope::Seringa' }, ctx)), 'nao_encontrado');
-  assert.equal(codigo(() => toggleItemMala.executar(s, { itemId: 'eq-a::item que nao existe' }, ctx)), 'nao_encontrado');
-  assert.equal(codigo(() => toggleItemMala.executar(s, { itemId: 'sem-separador' }, ctx)), 'invalido');
-  assert.throws(() => toggleItemMala.entrada.parse({ itemId: 'x'.repeat(101) }));
+  assert.equal(codigo(() => toggleItemMala.executar(s, { itemId: 'nope::Seringa', verificado: true }, ctx)), 'nao_encontrado');
+  assert.equal(codigo(() => toggleItemMala.executar(s, { itemId: 'eq-a::item que nao existe', verificado: true }, ctx)), 'nao_encontrado');
+  assert.equal(codigo(() => toggleItemMala.executar(s, { itemId: 'sem-separador', verificado: true }, ctx)), 'invalido');
+  assert.throws(() => toggleItemMala.entrada.parse({ itemId: 'x'.repeat(101), verificado: true }));
 });
 
 test('entregarAmostraLab: marca entregue com hora Lisboa do contexto', () => {
@@ -156,15 +159,20 @@ test('entregarAmostraLab: marca entregue com hora Lisboa do contexto', () => {
 
 test('avancarEstadoEquipamento: percorre a máquina de estados e limpa o doente em "pronto"', () => {
   const s = construirEstadoSeed();
-  const r1 = avancarEstadoEquipamento.executar(s, parse(avancarEstadoEquipamento, { equipamentoId: 'eqp-1' }), ctx);
+  const r1 = avancarEstadoEquipamento.executar(s, parse(avancarEstadoEquipamento, { equipamentoId: 'eqp-1', estadoAtual: 'em_domicilio' }), ctx);
   const e1 = r1.estado.equipamentos.find((x) => x.id === 'eqp-1')!;
   assert.equal(e1.estado, 'recolhido');
   assert.equal(e1.episodioId, 'ep-2');
   assert.equal(e1.ultimaAtualizacao, dataHoraLisboa(AGORA_COMANDOS_TESTE));
   assert.deepEqual(r1.estado.equipamentos.map((x) => x.id), s.equipamentos.map((x) => x.id));
-  const r2 = avancarEstadoEquipamento.executar(r1.estado, { equipamentoId: 'eqp-1' }, ctx);
+  const r2 = avancarEstadoEquipamento.executar(r1.estado, { equipamentoId: 'eqp-1', estadoAtual: 'recolhido' }, ctx);
   assert.equal(r2.estado.equipamentos.find((x) => x.id === 'eqp-1')!.estado, 'higienizacao_qa');
-  const r3 = avancarEstadoEquipamento.executar(r2.estado, { equipamentoId: 'eqp-1' }, ctx);
+  // Um segundo clique no mesmo botão não salta um passo.
+  assert.equal(
+    codigo(() => avancarEstadoEquipamento.executar(r1.estado, { equipamentoId: 'eqp-1', estadoAtual: 'em_domicilio' }, ctx)),
+    'conflito',
+  );
+  const r3 = avancarEstadoEquipamento.executar(r2.estado, { equipamentoId: 'eqp-1', estadoAtual: 'higienizacao_qa' }, ctx);
   const e3 = r3.estado.equipamentos.find((x) => x.id === 'eqp-1')!;
   assert.equal(e3.estado, 'pronto');
   assert.equal(e3.episodioId, undefined);
@@ -173,8 +181,8 @@ test('avancarEstadoEquipamento: percorre a máquina de estados e limpa o doente 
 
 test('avancarEstadoEquipamento: já pronto -> invalido; inexistente -> nao_encontrado', () => {
   const s = construirEstadoSeed();
-  assert.equal(codigo(() => avancarEstadoEquipamento.executar(s, { equipamentoId: 'eqp-5' }, ctx)), 'invalido');
-  assert.equal(codigo(() => avancarEstadoEquipamento.executar(s, { equipamentoId: 'nope' }, ctx)), 'nao_encontrado');
+  assert.equal(codigo(() => avancarEstadoEquipamento.executar(s, { equipamentoId: 'eqp-5', estadoAtual: 'pronto' }, ctx)), 'invalido');
+  assert.equal(codigo(() => avancarEstadoEquipamento.executar(s, { equipamentoId: 'nope', estadoAtual: 'pronto' }, ctx)), 'nao_encontrado');
 });
 
 test('mudar de equipa, reordenar e confirmar segurança recusam um doente com alta', () => {

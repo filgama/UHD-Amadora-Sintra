@@ -33,7 +33,9 @@ interface CamasCapacidadeViewProps {
   avaliacoesUHD: RegistoAvaliacaoUHD[];
   pedidosNaoProgramados: PedidoVisitaNaoProgramada[];
   capacidadeMaximaCamas: number;
-  onToggleEquipaAtiva: (equipaId: string) => void;
+  onToggleEquipaAtiva: (equipaId: string, ativa: boolean) => void;
+  /** Registos à espera do servidor. */
+  emCurso: ReadonlySet<string>;
   onReotimizarEquipasAtivas: () => void;
   onResolverLoneWorker: (episodioId: string) => void;
   /** `null` se o servidor aceitou; senão o motivo da recusa. */
@@ -66,6 +68,7 @@ export function CamasCapacidadeView({
   pedidosNaoProgramados,
   capacidadeMaximaCamas,
   onToggleEquipaAtiva,
+  emCurso,
   onReotimizarEquipasAtivas,
   onResolverLoneWorker,
   onRegistarAlta,
@@ -574,7 +577,7 @@ export function CamasCapacidadeView({
               {equipasAtivas.length} de {equipas.length} equipas disponíveis
             </p>
           </div>
-          <EdsButton variant="neutral" size="sm" className="max-sm:!min-h-[44px]" onClick={onReotimizarEquipasAtivas}>
+          <EdsButton variant="neutral" size="sm" className="max-sm:!min-h-[44px]" disabled={emCurso.has('rotas')} onClick={onReotimizarEquipasAtivas}>
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
             Reorganizar rotas
           </EdsButton>
@@ -607,7 +610,8 @@ export function CamasCapacidadeView({
                   </div>
                   <button
                     type="button"
-                    onClick={() => (eq.ativa && porVisitar > 0 ? setEquipaAConfirmar(eq.id) : onToggleEquipaAtiva(eq.id))}
+                    disabled={emCurso.has(eq.id)}
+                    onClick={() => (eq.ativa && porVisitar > 0 ? setEquipaAConfirmar(eq.id) : onToggleEquipaAtiva(eq.id, !eq.ativa))}
                     aria-pressed={eq.ativa}
                     aria-label={`${eq.nome} disponível`}
                     className={`min-h-8 max-sm:min-h-[44px] px-2.5 py-1 text-xs font-semibold rounded-[var(--eds-shape-small)] border whitespace-nowrap transition-colors cursor-pointer ${
@@ -660,7 +664,7 @@ export function CamasCapacidadeView({
                         className="max-sm:!min-h-[44px]"
                         onClick={() => {
                           setEquipaAConfirmar(null);
-                          onToggleEquipaAtiva(eq.id);
+                          onToggleEquipaAtiva(eq.id, false);
                         }}
                       >
                         Pôr indisponível

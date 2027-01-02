@@ -18,6 +18,7 @@ import type {
 } from '../types/uhd';
 import {
   podeEditarPoliticaElegibilidade,
+  erroCriteriosPublicar,
   validarNovoCriterio,
 } from '../engine/policyPermissions';
 import { POLITICA_DGS_BASE } from '../engine/dgsRules';
@@ -132,6 +133,8 @@ export function CriteriosPoliticaView({
   const [novoNomeICD, setNovoNomeICD] = useState('');
 
   const [aPublicar, setAPublicar] = useState(false);
+  const [erroPublicar, setErroPublicar] = useState<string | null>(null);
+  const [erroDiagnostico, setErroDiagnostico] = useState<string | null>(null);
 
   // O polling entrega um objeto novo a cada 20 s: só uma política realmente diferente (nova publicação)
   // substitui o rascunho, e nunca enquanto há alterações por publicar.
@@ -147,6 +150,7 @@ export function CriteriosPoliticaView({
   const atualizarRascunho = (updater: (prev: PoliticaElegibilidade) => PoliticaElegibilidade) => {
     if (!podeEditar) return;
     setRascunho((prev) => updater(prev));
+    setErroPublicar(null);
     setTemAlteracoes(true);
   };
 
@@ -235,8 +239,14 @@ export function CriteriosPoliticaView({
     if (!podeEditar) return;
     const codigo = novoCodigoICD.trim().toUpperCase();
     const nome = novoNomeICD.trim();
-    if (!codigo || !nome) return;
-    if (rascunho.diagnosticosElegiveis.some((d) => d.codigo === codigo)) return;
+    const erro =
+      !codigo || !nome
+        ? 'Preencha o código e o nome do diagnóstico.'
+        : rascunho.diagnosticosElegiveis.some((d) => d.codigo === codigo)
+          ? `O código ${codigo} já está na lista.`
+          : null;
+    setErroDiagnostico(erro);
+    if (erro) return;
 
     atualizarRascunho((prev) => ({
       ...prev,
@@ -255,6 +265,10 @@ export function CriteriosPoliticaView({
 
   const handleReporBaseDGS = () => {
     if (!podeEditar) return;
+    if (temAlteracoes && !window.confirm('As alterações por publicar perdem-se e voltam os critérios da norma DGS. Continuar?')) {
+      return;
+    }
+    setErroPublicar(null);
     setRascunho(POLITICA_DGS_BASE);
     setTemAlteracoes(true);
     setResumoAlteracao('Reposição integral da norma base DGS-HD-2025.1.');
@@ -262,6 +276,9 @@ export function CriteriosPoliticaView({
 
   const handlePublicar = async () => {
     if (!podeEditar || aPublicar) return;
+    const erro = erroCriteriosPublicar(rascunho.criterios);
+    setErroPublicar(erro);
+    if (erro) return;
     setAPublicar(true);
     let publicada = false;
     try {
@@ -354,6 +371,11 @@ export function CriteriosPoliticaView({
               aria-label="Nota de auditoria da alteração de critérios"
               className="eds-input w-full px-3 py-2 text-xs"
             />
+            {erroPublicar && (
+              <p role="alert" className="text-xs font-semibold text-[var(--eds-input-error-text)]">
+                {erroPublicar}
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <EdsButton
@@ -364,6 +386,7 @@ export function CriteriosPoliticaView({
                 setPolicyIdBase(politicaAtiva.policyId);
                 chaveAplicadaRef.current = chavePolitica;
                 setTemAlteracoes(false);
+                setErroPublicar(null);
                 setResumoAlteracao('');
               }}
             >
@@ -472,7 +495,7 @@ export function CriteriosPoliticaView({
                           value={criterio.valorMin ?? ''}
                           onChange={(e) =>
                             handleAtualizarCampoCriterio(criterio.id, {
-                              valorMin: Number(e.target.value),
+                              valorMin: e.target.value === '' ? undefined : Number(e.target.value),
                             })
                           }
                           className="eds-input w-20 px-2 py-1 font-mono-tabular font-semibold"
@@ -487,7 +510,7 @@ export function CriteriosPoliticaView({
                               value={criterio.valorMax ?? ''}
                               onChange={(e) =>
                                 handleAtualizarCampoCriterio(criterio.id, {
-                                  valorMax: Number(e.target.value),
+                                  valorMax: e.target.value === '' ? undefined : Number(e.target.value),
                                 })
                               }
                               className="eds-input w-20 px-2 py-1 font-mono-tabular font-semibold"
@@ -786,6 +809,11 @@ export function CriteriosPoliticaView({
                 Adicionar
               </EdsButton>
             </form>
+            {erroDiagnostico && (
+              <p role="alert" className="text-xs font-semibold text-[var(--eds-input-error-text)]">
+                {erroDiagnostico}
+              </p>
+            )}
           </section>
 
           {/* Governance Audit Trail */}

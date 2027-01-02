@@ -6,7 +6,7 @@ import {
 } from '../../../shared/estado';
 import { gerarMalaEquipa, proximoEstadoEquipamento } from '../../engine/clinicalOps';
 import { otimizarRotasVRP } from '../../engine/geoRouting';
-import type { EquipaTurno } from '../../types/uhd';
+import type { EquipaTurno, EstadoEquipamento } from '../../types/uhd';
 import { episodioInternado } from './episodio';
 import { permitirClinico } from './permissoes';
 import { dataHoraLisboa, horaHHMM } from './tempo';
@@ -23,17 +23,18 @@ function equipaDe(estado: EstadoDominio, id: string): EquipaTurno {
 }
 
 // --- toggleEquipaAtiva ---
-export const toggleEquipaAtiva: DefinicaoComando<{ equipaId: string }> = {
+/** Leva o valor pretendido: dois cliques, ou duas pessoas ao mesmo tempo, não se anulam. */
+export const toggleEquipaAtiva: DefinicaoComando<{ equipaId: string; ativa: boolean }> = {
   nome: 'toggleEquipaAtiva',
-  entrada: z.object({ equipaId: id100 }),
+  entrada: z.object({ equipaId: id100, ativa: z.boolean() }),
   tipo: 'intencao',
   permitido,
-  executar(estado, { equipaId }) {
+  executar(estado, { equipaId, ativa }) {
     equipaDe(estado, equipaId);
     return {
       estado: {
         ...estado,
-        equipas: estado.equipas.map((eq) => (eq.id === equipaId ? { ...eq, ativa: !eq.ativa } : eq)),
+        equipas: estado.equipas.map((eq) => (eq.id === equipaId ? { ...eq, ativa } : eq)),
       },
     };
   },
@@ -146,12 +147,12 @@ export const resolverLoneWorker: DefinicaoComando<{ episodioId: string }> = {
 
 // --- toggleItemMala ---
 /** itemId = `${equipaId}::${nome do item}` (a mesma chave que a vista da mala usa). */
-export const toggleItemMala: DefinicaoComando<{ itemId: string }> = {
+export const toggleItemMala: DefinicaoComando<{ itemId: string; verificado: boolean }> = {
   nome: 'toggleItemMala',
-  entrada: z.object({ itemId: id100 }),
+  entrada: z.object({ itemId: id100, verificado: z.boolean() }),
   tipo: 'intencao',
   permitido,
-  executar(estado, { itemId }) {
+  executar(estado, { itemId, verificado }) {
     const sep = itemId.indexOf('::');
     if (sep <= 0 || sep + 2 >= itemId.length) {
       throw new ErroComando('invalido', 'Identificador de item da mala inválido.');
@@ -167,7 +168,7 @@ export const toggleItemMala: DefinicaoComando<{ itemId: string }> = {
     return {
       estado: {
         ...estado,
-        malaCheckedIds: { ...estado.malaCheckedIds, [itemId]: !estado.malaCheckedIds[itemId] },
+        malaCheckedIds: { ...estado.malaCheckedIds, [itemId]: verificado },
       },
     };
   },
@@ -197,14 +198,21 @@ export const entregarAmostraLab: DefinicaoComando<{ amostraId: string }> = {
 };
 
 // --- avancarEstadoEquipamento ---
-export const avancarEstadoEquipamento: DefinicaoComando<{ equipamentoId: string }> = {
+/** `estadoAtual` é o que a pessoa via: se já mudou, o clique não avança mais um passo. */
+export const avancarEstadoEquipamento: DefinicaoComando<{ equipamentoId: string; estadoAtual: EstadoEquipamento }> = {
   nome: 'avancarEstadoEquipamento',
-  entrada: z.object({ equipamentoId: id100 }),
+  entrada: z.object({
+    equipamentoId: id100,
+    estadoAtual: z.enum(['em_domicilio', 'recolhido', 'higienizacao_qa', 'pronto']),
+  }),
   tipo: 'intencao',
   permitido,
-  executar(estado, { equipamentoId }, ctx) {
+  executar(estado, { equipamentoId, estadoAtual }, ctx) {
     const eqp = estado.equipamentos.find((e) => e.id === equipamentoId);
     if (!eqp) throw new ErroComando('nao_encontrado', `Equipamento ${equipamentoId.slice(0, 100)} não encontrado.`);
+    if (eqp.estado !== estadoAtual) {
+      throw new ErroComando('conflito', 'O estado deste equipamento já foi alterado. Os dados foram atualizados.');
+    }
     const next = proximoEstadoEquipamento(eqp.estado);
     if (next === eqp.estado) {
       throw new ErroComando('invalido', 'O equipamento já está pronto; não há estado seguinte.');

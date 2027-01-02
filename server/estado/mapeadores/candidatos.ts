@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Tx } from '../../db/cliente';
 import {
   candidatoProcedimentos,
@@ -38,12 +38,13 @@ function linhaCandidato(c: CandidatoSU, doenteId: string) {
   };
 }
 
-export async function carregarCandidatos(tx: Tx, agora: Date): Promise<CandidatoSU[]> {
+export async function carregarCandidatos(tx: Tx, agora: Date, filtro?: SQL): Promise<CandidatoSU[]> {
   const linhas = await tx
     .select({ c: candidatosSu, d: doentes, m: moradasInternamento })
     .from(candidatosSu)
     .innerJoin(doentes, eq(candidatosSu.doenteId, doentes.id))
     .innerJoin(moradasInternamento, eq(candidatosSu.moradaId, moradasInternamento.id))
+    .where(filtro)
     .orderBy(asc(candidatosSu.ordemInsercao));
   if (linhas.length === 0) return [];
   const ids = linhas.map((l) => l.c.id);

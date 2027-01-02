@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useReducer, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -21,6 +21,7 @@ import type {
   SimulacaoWhatIf,
 } from '../types/uhd';
 import { avaliarCandidatoDGS } from '../engine/dgsRules';
+import { candidatoAberto, chaveRascunhoAvaliacao, type RascunhosAvaliacao } from '../dominio/rascunhosAvaliacao';
 import { simularImpactoWhatIf } from '../engine/geoRouting';
 import { AvaliacaoUHDForm } from './AvaliacaoUHDForm';
 import { HistoricoAvaliacoesList } from './HistoricoAvaliacoesList';
@@ -50,6 +51,8 @@ interface RadarSUViewProps {
   ) => Promise<boolean>;
   onAbrirMapaAjustePin: (candidatoId: string) => void;
   onAbrirCriterios: () => void;
+  /** Avaliações começadas e não gravadas; vivem na App para resistirem à mudança de ecrã. */
+  rascunhos: RascunhosAvaliacao;
 }
 
 export function RadarSUView({
@@ -65,13 +68,17 @@ export function RadarSUView({
   onSubmeterAvaliacaoUHD,
   onAbrirMapaAjustePin,
   onAbrirCriterios,
+  rascunhos,
 }: RadarSUViewProps) {
   const [modoFila, setModoFila] = useState<'pendentes' | 'historico'>('pendentes');
   const [filtroSemaforo, setFiltroSemaforo] = useState<'todos' | 'verde' | 'amarelo' | 'vermelho'>('todos');
   const [pesquisa, setPesquisa] = useState('');
-  const [selecionadoId, setSelecionadoId] = useState<string>(candidatos[0]?.id ?? '');
+  const [selecionadoId, setSelecionadoId] = useState('');
   const [whatIfResult, setWhatIfResult] = useState<SimulacaoWhatIf | null>(null);
   const [emReavaliacao, setEmReavaliacao] = useState(false);
+  const [aSubmeter, setASubmeter] = useState(false);
+  /** `rascunhos` não é estado do React: volta a desenhar depois de apagar um. */
+  const [, atualizar] = useReducer((n: number) => n + 1, 0);
   const [mostrarTodosCriterios, setMostrarTodosCriterios] = useState(false);
 
   const pendentes = useMemo(
@@ -129,8 +136,18 @@ export function RadarSUView({
     });
   }, [avaliados, modoFila, filtroSemaforo, pesquisa]);
 
-  const itemAtivo =
-    avaliados.find((a) => a.candidato.id === selecionadoId) ?? filtrados[0] ?? avaliados[0];
+  const aberto = candidatoAberto(
+    candidatos,
+    selecionadoId,
+    (filtrados.length > 0 ? filtrados : avaliados).map((a) => a.candidato)
+  );
+  // Fixa o candidato mostrado: uma atualização da lista nunca o troca por outro.
+  if (aberto && aberto.id !== selecionadoId) setSelecionadoId(aberto.id);
+  const itemAtivo = useMemo(
+    () => (aberto ? { candidato: aberto, decisao: avaliarCandidatoDGS(aberto, politicaAtiva) } : null),
+    [aberto, politicaAtiva]
+  );
+  const chaveRascunho = aberto ? chaveRascunhoAvaliacao(perfilAtivo.id, aberto.id) : '';
 
   const avaliacoesDoItemAtivo = useMemo(
     () => (itemAtivo ? avaliacoesPorCandidato.get(itemAtivo.candidato.id) ?? [] : []),
@@ -167,8 +184,10 @@ export function RadarSUView({
   };
 
   const mostrarFormulario =
-    Boolean(itemAtivo) &&
-    (itemAtivo.candidato.estadoTriagem === 'pendente' || emReavaliacao);
+    itemAtivo !== null &&
+    (itemAtivo.candidato.estadoTriagem === 'pendente' || emReavaliacao || rascunhos.has(chaveRascunho));
+  const avaliadoPorOutro =
+    modoFila === 'pendentes' && !aSubmeter && itemAtivo !== null && itemAtivo.candidato.estadoTriagem !== 'pendente';
 
   const getStatusMeta = (
     candidato: CandidatoSU,
@@ -230,11 +249,12 @@ export function RadarSUView({
               activeId={modoFila}
               onChange={(id) => {
                 setModoFila(id);
+                setSelecionadoId('');
                 setEmReavaliacao(false);
               }}
               tabs={[
                 { id: 'pendentes', label: 'Pendentes', count: pendentes.length },
-                { id: 'historico', label: 'Avaliados / Recusados', count: jaAvaliados.length },
+                { id: 'historico', label: 'Avaliados (30 dias)', count: jaAvaliados.length },
               ]}
             />
           </div>
@@ -293,7 +313,7 @@ export function RadarSUView({
               <p className="text-sm font-semibold text-[var(--eds-text-icon-default)]">
                 {modoFila === 'pendentes'
                   ? 'Sem candidatos pendentes para este filtro.'
-                  : 'Ainda não existem candidatos avaliados ou recusados nesta sessão.'}
+                  : 'Sem candidatos avaliados nos últimos 30 dias.'}
               </p>
               <p className="text-xs text-[var(--eds-text-icon-label)]">
                 {modoFila === 'pendentes'
@@ -572,6 +592,9 @@ export function RadarSUView({
                 {mostrarFormulario ? (
                   <>
                     <AvaliacaoUHDForm
+                      key={chaveRascunho}
+                      rascunhoGuardado={rascunhos.get(chaveRascunho)}
+                      onGuardarRascunho={(r) => rascunhos.set(chaveRascunho, r)}
                       candidato={itemAtivo.candidato}
                       decisaoDGS={itemAtivo.decisao}
                       perfilAtivo={perfilAtivo}
@@ -587,19 +610,39 @@ export function RadarSUView({
                       onConfirmarPinRapido={handleConfirmarPinRapido}
                       onAbrirMapaAjustePin={onAbrirMapaAjustePin}
                       onSubmeter={async (rascunho) => {
+                        setASubmeter(true);
                         const gravado = await onSubmeterAvaliacaoUHD(
                           itemAtivo.candidato,
                           rascunho,
                           whatIfResult?.candidatoId === itemAtivo.candidato.id
                             ? whatIfResult.equipaRecomendadaId
                             : undefined
-                        );
+                        ).finally(() => setASubmeter(false));
                         // Falhou (rede, validação, conflito): o formulário fica aberto com o rascunho.
                         if (!gravado) return;
+                        rascunhos.delete(chaveRascunho);
+                        // Na fila de pendentes passa ao seguinte, salvo se entretanto se abriu outro.
+                        if (modoFila === 'pendentes') {
+                          setSelecionadoId((atual) => (atual === itemAtivo.candidato.id ? '' : atual));
+                        }
                         setWhatIfResult(null);
                         setEmReavaliacao(false);
                       }}
-                      onCancelar={emReavaliacao ? () => setEmReavaliacao(false) : undefined}
+                      onCancelar={
+                        itemAtivo.candidato.estadoTriagem !== 'pendente'
+                          ? () => {
+                              if (
+                                rascunhos.has(chaveRascunho) &&
+                                !window.confirm('O que escreveu nesta avaliação não foi gravado e perde-se. Cancelar?')
+                              ) {
+                                return;
+                              }
+                              rascunhos.delete(chaveRascunho);
+                              setEmReavaliacao(false);
+                              atualizar();
+                            }
+                          : undefined
+                      }
                     />
 
                     {avaliacoesDoItemAtivo.length > 0 && (
@@ -610,6 +653,11 @@ export function RadarSUView({
                   </>
                 ) : (
                   <div className="pt-4 border-t border-[var(--eds-border-subtle-divider)] space-y-4">
+                    {avaliadoPorOutro && (
+                      <EdsSystemNotification severity="warning">
+                        Este doente foi avaliado entretanto por outra pessoa e já não está na lista de pendentes.
+                      </EdsSystemNotification>
+                    )}
                     <EdsSystemNotification
                       severity={itemAtivo.candidato.estadoTriagem === 'admitido' ? 'success' : 'error'}
                     >

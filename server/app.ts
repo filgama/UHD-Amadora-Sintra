@@ -1,12 +1,16 @@
 import path from 'node:path';
+import compression from 'compression';
 import express, { type ErrorRequestHandler } from 'express';
 import type pg from 'pg';
 import { criarAutenticador } from './auth/autenticador';
 import { criarMiddlewareSessao, exigirSessao } from './auth/sessao';
 import type { Config } from './config';
 import type { Db } from './db/cliente';
+import { baseIndisponivel } from './db/erros';
+import { criarLeitorEstado } from './estado/leituraPartilhada';
 import { rotasComandos } from './http/comandos';
 import { rotasEstado } from './http/estado';
+import { rotasGestao } from './http/gestao';
 import { rotasMetricas } from './http/metricas';
 import { rotasSessao } from './http/sessao';
 import { rotasSinaisVitais } from './http/sinaisVitais';
@@ -24,6 +28,7 @@ export function criarApp({ db, pool, config, agora = () => new Date(), registo =
   const app = express();
   app.disable('x-powered-by');
   if (config.trustProxy !== false) app.set('trust proxy', config.trustProxy);
+  app.use(compression());
   app.use(express.json({ limit: '1mb' }));
   // Sonda de saúde (Docker/monitorização): pública e sem sessão, por isso fica antes do middleware de sessão.
   app.get('/api/saude', async (_req, res) => {
@@ -34,13 +39,20 @@ export function criarApp({ db, pool, config, agora = () => new Date(), registo =
       res.status(503).json({ ok: false });
     }
   });
+  // Dados clínicos: o browser não os guarda em disco.
+  app.use('/api', (_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
   app.use('/api', criarMiddlewareSessao(pool, config));
+  const lerEstado = criarLeitorEstado(db, agora);
   const api = express.Router();
   api.use(rotasSessao(db, criarAutenticador(config, db), agora, registo, config.modoDemo));
   // Por omissão tudo o que vem a seguir exige sessão válida: rotas públicas têm de ser montadas antes desta linha.
   api.use(exigirSessao(db, agora));
-  api.use(rotasEstado(db, agora));
-  api.use(rotasComandos(db, agora, config.modoDemo, registo));
+  api.use(rotasEstado(db, lerEstado));
+  api.use(rotasComandos(db, agora, config.modoDemo, registo, lerEstado));
+  api.use(rotasGestao(db, agora));
   api.use(rotasMetricas(db, agora));
   api.use(rotasSinaisVitais(db));
   api.use((_req, res) => {
@@ -68,6 +80,11 @@ export function criarApp({ db, pool, config, agora = () => new Date(), registo =
     }
     if (typeof err?.status === 'number' && err.status >= 400 && err.status < 500) {
       res.status(err.status).json({ erro: 'pedido_invalido' });
+      return;
+    }
+    if (baseIndisponivel(err)) {
+      registo('Base de dados indisponível.');
+      res.status(503).json({ erro: 'base_indisponivel' });
       return;
     }
     console.error('Erro não tratado:', err instanceof Error ? err.message : err);

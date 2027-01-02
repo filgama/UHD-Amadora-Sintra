@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Tx } from '../../db/cliente';
 import {
   amostrasBiologicas,
@@ -41,8 +41,8 @@ function linhaAmostra(a: AmostraBiologica) {
   };
 }
 
-export async function carregarAmostras(tx: Tx, _agora: Date): Promise<AmostraBiologica[]> {
-  const linhas = await tx.select().from(amostrasBiologicas).orderBy(asc(amostrasBiologicas.ordemInsercao));
+export async function carregarAmostras(tx: Tx, _agora: Date, filtro?: SQL): Promise<AmostraBiologica[]> {
+  const linhas = await tx.select().from(amostrasBiologicas).where(filtro).orderBy(asc(amostrasBiologicas.ordemInsercao));
   const nomes = await nomesPorEpisodio(tx, [...new Set(linhas.map((l) => l.episodioId))]);
   return linhas.map((l) => ({
     versao: l.versao,

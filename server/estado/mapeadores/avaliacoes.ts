@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Tx } from '../../db/cliente';
 import {
   avaliacoesUhd,
@@ -74,8 +74,8 @@ function linhaAvaliacao(a: RegistoAvaliacaoUHD) {
   };
 }
 
-export async function carregarAvaliacoes(tx: Tx, _agora: Date): Promise<RegistoAvaliacaoUHD[]> {
-  const linhas = await tx.select().from(avaliacoesUhd).orderBy(asc(avaliacoesUhd.ordemInsercao));
+export async function carregarAvaliacoes(tx: Tx, _agora: Date, filtro?: SQL): Promise<RegistoAvaliacaoUHD[]> {
+  const linhas = await tx.select().from(avaliacoesUhd).where(filtro).orderBy(asc(avaliacoesUhd.ordemInsercao));
   return linhas.map((l) => {
     const r = esquemaDadosAvaliacao.safeParse(l.dados);
     if (!r.success) throw r.error;
@@ -156,8 +156,8 @@ function linhaRecusa(r: RegistoRecusa) {
   };
 }
 
-export async function carregarRecusas(tx: Tx, _agora: Date): Promise<RegistoRecusa[]> {
-  const linhas = await tx.select().from(registosRecusa).orderBy(asc(registosRecusa.ordemInsercao));
+export async function carregarRecusas(tx: Tx, _agora: Date, filtro?: SQL): Promise<RegistoRecusa[]> {
+  const linhas = await tx.select().from(registosRecusa).where(filtro).orderBy(asc(registosRecusa.ordemInsercao));
   if (linhas.length === 0) return [];
   const motivos = await tx
     .select()

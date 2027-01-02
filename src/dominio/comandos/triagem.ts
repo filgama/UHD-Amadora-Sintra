@@ -86,8 +86,9 @@ export const gerarHL7: DefinicaoComando<Record<string, never>> = {
   permitido: permitirDemo,
   executar(estado, _entrada, ctx) {
     const contador = estado.candidatos.filter((c) => c.hl7Raw).length;
-    const base = gerarCandidatoHL7(contador, ctx.agora);
-    const novo: CandidatoSU = { ...base, id: `cand-hl7-${novoId()}` };
+    const id = novoId();
+    // O estado só traz os candidatos recentes: o número de candidatos não serve para distinguir processos.
+    const novo: CandidatoSU = { ...gerarCandidatoHL7(contador, ctx.agora, id.slice(0, 8)), id: `cand-hl7-${id}` };
     return {
       estado: { ...estado, candidatos: [novo, ...estado.candidatos] },
       mensagem: `Mensagem ${novo.hl7Tipo} ingerida no canal Mirth e encaminhada para o Radar SU (${novo.nome}).`,

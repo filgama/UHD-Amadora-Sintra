@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lte, sql, type SQL } from 'drizzle-orm';
 import type { RegistoAlta } from '../../../shared/alta';
 import type { Tx } from '../../db/cliente';
 import {
@@ -133,13 +133,14 @@ function notaDeLinha(n: typeof notasEvolucao.$inferSelect): NotaEvolucao {
 
 const chaveNota = (n: NotaEvolucao) => JSON.stringify([n.texto, n.autorId ?? null, n.criadaEm ?? null]);
 
-export async function carregarEpisodios(tx: Tx, agora: Date): Promise<EpisodioUHD[]> {
+export async function carregarEpisodios(tx: Tx, agora: Date, filtro?: SQL): Promise<EpisodioUHD[]> {
   const hoje = dataLisboa(agora);
   const linhas = await tx
     .select({ e: episodiosUhd, d: doentes, m: moradasInternamento })
     .from(episodiosUhd)
     .innerJoin(doentes, eq(episodiosUhd.doenteId, doentes.id))
     .innerJoin(moradasInternamento, eq(episodiosUhd.moradaId, moradasInternamento.id))
+    .where(filtro)
     .orderBy(asc(episodiosUhd.ordemInsercao));
   if (linhas.length === 0) return [];
   const ids = linhas.map((l) => l.e.id);

@@ -34,6 +34,8 @@ interface MapaRotasViewProps {
   candidatoAjustePinId: string | null;
   onChangeFatorTransito: (fator: number) => void;
   onOtimizarRotas: () => void;
+  /** Uma alteração às rotas está à espera do servidor. */
+  aAlterarRotas: boolean;
   onTransferirDoenteEquipa: (episodioId: string, novaEquipaId: string) => void;
   onReordenarParagem: (episodioId: string, direcao: 'up' | 'down') => void;
   onConfirmarPinCandidato: (candidatoId: string, coords: Coordenadas) => void;
@@ -49,6 +51,7 @@ export function MapaRotasView({
   candidatoAjustePinId,
   onChangeFatorTransito,
   onOtimizarRotas,
+  aAlterarRotas,
   onTransferirDoenteEquipa,
   onReordenarParagem,
   onConfirmarPinCandidato,
@@ -330,7 +333,7 @@ export function MapaRotasView({
             Candidatos SU
           </EdsButton>
 
-          <EdsButton variant="primary" size="sm" onClick={onOtimizarRotas}>
+          <EdsButton variant="primary" size="sm" disabled={aAlterarRotas} onClick={onOtimizarRotas}>
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
             Otimizar Rotas do Dia
           </EdsButton>
@@ -434,7 +437,7 @@ export function MapaRotasView({
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            disabled={idx === 0}
+                            disabled={idx === 0 || aAlterarRotas}
                             onClick={() => onReordenarParagem(paragem.episodioId, 'up')}
                             aria-label={`Subir ordem de ${paragem.nomeDoente}`}
                             className="p-1.5 text-[var(--eds-text-icon-default)] hover:bg-[var(--eds-state-hovered-alt-neutral)] disabled:opacity-30 rounded-[var(--eds-shape-small)] border border-[var(--eds-border-default)] cursor-pointer disabled:cursor-not-allowed"
@@ -443,7 +446,7 @@ export function MapaRotasView({
                           </button>
                           <button
                             type="button"
-                            disabled={idx === rota.paragens.length - 1}
+                            disabled={idx === rota.paragens.length - 1 || aAlterarRotas}
                             onClick={() => onReordenarParagem(paragem.episodioId, 'down')}
                             aria-label={`Descer ordem de ${paragem.nomeDoente}`}
                             className="p-1.5 text-[var(--eds-text-icon-default)] hover:bg-[var(--eds-state-hovered-alt-neutral)] disabled:opacity-30 rounded-[var(--eds-shape-small)] border border-[var(--eds-border-default)] cursor-pointer disabled:cursor-not-allowed"

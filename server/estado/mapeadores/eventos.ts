@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql, type SQL } from 'drizzle-orm';
 import type { Tx } from '../../db/cliente';
 import { conflitosSync, doentes, episodiosUhd, eventosClinicos, prescricoes } from '../../db/esquema';
 import type { ConflitoSync, EventoClinicoLog, PrescricaoAtiva } from '../../../src/types/uhd';
@@ -43,8 +43,8 @@ function linhaEvento(e: EventoClinicoLog) {
 }
 
 /** Ordem de gravação (ascendente), como nos restantes mapeadores. */
-export async function carregarEventos(tx: Tx, _agora: Date): Promise<EventoClinicoLog[]> {
-  const linhas = await tx.select().from(eventosClinicos).orderBy(asc(eventosClinicos.ordemInsercao));
+export async function carregarEventos(tx: Tx, _agora: Date, filtro?: SQL): Promise<EventoClinicoLog[]> {
+  const linhas = await tx.select().from(eventosClinicos).where(filtro).orderBy(asc(eventosClinicos.ordemInsercao));
   return linhas.map(eventoDeLinha);
 }
 

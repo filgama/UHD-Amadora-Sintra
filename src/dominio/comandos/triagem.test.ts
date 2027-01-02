@@ -62,13 +62,14 @@ test('registo: 5 comandos em COMANDOS', () => {
   assert.equal(COMANDOS.atualizarCandidato.tipo, 'edicao_registo');
 });
 
-test('gerarHL7: contador = candidatos com hl7Raw; prepend; demo-only', () => {
+test('gerarHL7: processo sempre diferente; prepend; demo-only', () => {
   const e = construirEstadoSeed();
-  const n = e.candidatos.filter((c) => c.hl7Raw).length;
   const r = gerarHL7.executar(e, {}, ctxTeste('informatica_it'));
   assert.equal(r.estado.candidatos.length, e.candidatos.length + 1);
   const novo = r.estado.candidatos[0];
-  assert.ok(novo.processo.endsWith(`-${n + 1}`));
+  // O processo não se repete, mesmo com o mesmo número de candidatos no estado.
+  const outro = gerarHL7.executar(e, {}, ctxTeste('informatica_it')).estado.candidatos[0];
+  assert.notEqual(novo.processo, outro.processo);
   assert.equal(novo.estadoTriagem, 'pendente');
   assert.match(r.mensagem!, new RegExp(novo.hl7Tipo.replace('^', '\\^')));
   assert.equal(novo.hl7Timestamp, horaHHMM(ctxTeste('informatica_it').agora));

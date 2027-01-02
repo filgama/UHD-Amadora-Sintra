@@ -26,6 +26,7 @@ import {
 import { carregarMonitorizacoes, carregarPedidosNaoProgramados, gravarMonitorizacao, gravarPedidoNaoProgramado } from './mapeadores/monitorizacoes';
 import { carregarAuditoriaPolitica, carregarPolitica, gravarEntradaAuditoriaPolitica, gravarPolitica } from './mapeadores/politica';
 import { gravarUtilizadores } from './mapeadores/utilizadores';
+import { janelasEstado } from './janelas';
 import { estadoSeedDemo, PERFIS_PILOTO } from './seed';
 import { seedHistoricoMetricas } from './seedHistorico';
 import { semVersao } from './versao';
@@ -73,23 +74,25 @@ const MAIS_RECENTE_PRIMEIRO = [
   'auditoriaPolitica',
 ] as const satisfies readonly (keyof EstadoDominio)[];
 
+/** O estado partilhado: tudo dos doentes internados e só o recente do resto (`janelasEstado`). */
 export async function carregarEstado(tx: Tx, agora: Date): Promise<EstadoDominio> {
+  const janelas = janelasEstado(agora);
   // Sequencial: uma transação usa uma só ligação.
   const politica = await carregarPolitica(tx);
   const config = await carregarConfiguracaoIT(tx);
   const auditoria = await carregarAuditoriaPolitica(tx);
   const estado: EstadoDominio = {
-    candidatos: await carregarCandidatos(tx, agora),
-    episodios: await carregarEpisodios(tx, agora),
+    candidatos: await carregarCandidatos(tx, agora, janelas.candidatos),
+    episodios: await carregarEpisodios(tx, agora, janelas.episodios),
     equipas: await carregarEquipas(tx, agora),
-    amostras: await carregarAmostras(tx, agora),
+    amostras: await carregarAmostras(tx, agora, janelas.amostras),
     equipamentos: await carregarEquipamentos(tx, agora),
-    recusas: await carregarRecusas(tx, agora),
-    eventosLog: await carregarEventos(tx, agora),
+    recusas: await carregarRecusas(tx, agora, janelas.recusas),
+    eventosLog: await carregarEventos(tx, agora, janelas.eventos),
     conflitos: await carregarConflitos(tx, agora),
-    monitorizacoes: await carregarMonitorizacoes(tx, agora),
-    avaliacoesUHD: await carregarAvaliacoes(tx, agora),
-    pedidosNaoProgramados: await carregarPedidosNaoProgramados(tx, agora),
+    monitorizacoes: await carregarMonitorizacoes(tx, agora, janelas.monitorizacoes),
+    avaliacoesUHD: await carregarAvaliacoes(tx, agora, janelas.avaliacoes),
+    pedidosNaoProgramados: await carregarPedidosNaoProgramados(tx, agora, janelas.pedidos),
     malaCheckedIds: await carregarMala(tx, agora),
     kmPoupadosHoje: await carregarKmPoupados(tx, agora),
     politicaElegibilidade: politica ?? POLITICA_DGS_BASE,

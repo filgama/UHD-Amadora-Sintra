@@ -118,6 +118,14 @@ npx tsc --noEmit              # verificação de tipos
 
 Migrações novas: alterar o esquema em `server/db/esquema/` e correr `npm run db:gerar`.
 
+### Teste de carga
+
+`server/test/carga.ts` simula muitas pessoas ao mesmo tempo, com enganos (duplo clique, rede a cair, dois a editar o mesmo) e confirma na base que nenhum registo se perdeu nem repetiu. Usa só uma base de teste: recusa nomes sem `stress`, `carga` ou `teste`. O servidor tem de estar a correr sobre essa base.
+
+```bash
+npx tsx server/test/carga.ts --url http://127.0.0.1:3100 --bd postgres://uhd:uhd@127.0.0.1:5435/uhd_stress --pessoas 30 --segundos 60 --pausa 15000
+```
+
 ## Utilizadores de demonstração
 
 Com `AUTH_MODO=piloto` o utilizador é identificado por nº mecanográfico, nome de utilizador ou email, e **aceita qualquer palavra-passe com 4 ou mais caracteres**.

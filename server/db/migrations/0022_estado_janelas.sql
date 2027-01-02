@@ -1,0 +1,2 @@
+CREATE INDEX "eventos_clinicos_criado_em" ON "eventos_clinicos" USING btree ("criado_em");--> statement-breakpoint
+CREATE INDEX "eventos_clinicos_por_sincronizar" ON "eventos_clinicos" USING btree ("id") WHERE not "eventos_clinicos"."sincronizado";

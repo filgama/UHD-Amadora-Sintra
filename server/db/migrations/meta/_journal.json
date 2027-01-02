@@ -155,6 +155,13 @@
       "when": 1798889068521,
       "tag": "0021_bloqueio_sessao",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798891587899,
+      "tag": "0022_estado_janelas",
+      "breakpoints": true
     }
   ]
 }

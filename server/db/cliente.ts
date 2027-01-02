@@ -8,7 +8,11 @@ export type Db = NodePgDatabase<typeof esquema>;
 export type Tx = PgDatabase<NodePgQueryResultHKT, typeof esquema>;
 
 export function criarPool(url: string): pg.Pool {
-  return new pg.Pool({ connectionString: url });
+  const pool = new pg.Pool({ connectionString: url, max: 20, connectionTimeoutMillis: 10_000 });
+  // Uma ligação parada que cai (ex.: a base reiniciou) sai do pool e a seguinte é nova. Sem ouvinte, o Node
+  // terminava o servidor inteiro.
+  pool.on('error', (e) => console.warn(`Ligação à base de dados perdida: ${e.message}`));
+  return pool;
 }
 
 export function criarDb(pool: pg.Pool): Db {

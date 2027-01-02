@@ -347,11 +347,12 @@ const TEMPLATES_HL7: Omit<CandidatoSU, 'id' | 'hl7Timestamp' | 'hl7Raw' | 'estad
   },
 ];
 
-export function gerarCandidatoHL7(contador: number, agora: Date = new Date()): CandidatoSU {
+/** `sufixo` distingue o processo de outros doentes feitos do mesmo modelo. */
+export function gerarCandidatoHL7(contador: number, agora: Date = new Date(), sufixo = `${contador + 1}`): CandidatoSU {
   const tpl = TEMPLATES_HL7[contador % TEMPLATES_HL7.length];
   const now = agora;
   const stamp = now.toISOString().replace(/[-:T.]/g, '').slice(0, 14);
-  const proc = `${tpl.processo}-${contador + 1}`;
+  const proc = `${tpl.processo}-${sufixo}`;
   const hl7Raw = [
     `MSH|^~\\&|SU_HFF|ULS_AMADORA_SINTRA|UHD_PILOTO|HFF|${stamp}||${tpl.hl7Tipo}|MSG${stamp}|P|2.5`,
     `PID|1||${proc}^^^HFF||${tpl.nome.toUpperCase().replace(/\s+/g, '^')}||${2026 - tpl.idade}0412|${tpl.sexo}|||${tpl.moradaFiscalHL7}`,

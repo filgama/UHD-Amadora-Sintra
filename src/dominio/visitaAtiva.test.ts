@@ -65,6 +65,7 @@ test('o rascunho de um doente começa vazio, sem os sinais da última leitura', 
     notaEvolucao: '',
     decisaoEquipAlta: '',
     feedback: null,
+    avisoVitais: null,
     abaMonitorizacao: 'formulario',
   });
   assert.equal(rascunhoVisita(null).episodioId, '');

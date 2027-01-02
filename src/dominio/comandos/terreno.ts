@@ -19,7 +19,7 @@ import type {
 } from '../../types/uhd';
 import { episodioInternado } from './episodio';
 import { permitirClinico } from './permissoes';
-import { LIMITES_VITAIS } from '../vitaisUi';
+import { LIMITES_VITAIS, tensaoTrocada } from '../vitaisUi';
 import { dataHoraLisboa, horaHHMM } from './tempo';
 import { novoId } from '../id';
 import { criarNota } from '../notas';
@@ -195,7 +195,7 @@ const vitaisSchema = z.object({
   lactato: z.number().min(0).max(30).optional(),
   pcr: z.number().min(0).max(1000).optional(),
   registadoEm: z.string().max(50),
-});
+}).refine((v) => !tensaoTrocada(v), { message: 'A PAS tem de ser maior do que a PAD.' });
 export interface EntradaSinaisVitais extends BaseTerreno {
   episodioId: string;
   vitais: SinaisVitais;

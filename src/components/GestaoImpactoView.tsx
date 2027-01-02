@@ -1,14 +1,8 @@
-import { useMemo } from 'react';
-import type {
-  EpisodioUHD,
-  MotivoRecusa,
-  NivelPrevencaoHFF,
-  PedidoVisitaNaoProgramada,
-  RegistoAvaliacaoUHD,
-  RegistoMonitorizacaoVisita,
-  RegistoRecusa,
-} from '../types/uhd';
-import { calcularMetricasGestao } from '../engine/clinicalOps';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ResultadoGestao } from '../../shared/gestao';
+import { ErroApi } from '../api/cliente';
+import { obterGestao } from '../api/gestao';
+import type { MotivoRecusa, NivelPrevencaoHFF } from '../types/uhd';
 import {
   LABELS_CURTOS_MOTIVO_HFF,
   LABELS_MOTIVO_INCUMPRIMENTO_HFF,
@@ -16,41 +10,80 @@ import {
   ORDEM_MOTIVOS_INCUMPRIMENTO_HFF,
 } from '../engine/uhdAssessment';
 import {
-  calcularMetricasMonitorizacao,
   LABELS_ESCALAO_DESLOCACAO,
   LABELS_NIVEL_PREVENCAO,
   ORDEM_ESCALOES_DESLOCACAO,
 } from '../engine/visitMonitoring';
-import { EdsBadge } from './eds/EdsPrimitives';
+import { EdsBadge, EdsButton, EdsSystemNotification } from './eds/EdsPrimitives';
 
 interface GestaoImpactoViewProps {
-  episodios: EpisodioUHD[];
-  avaliacoes: RegistoAvaliacaoUHD[];
-  recusas: RegistoRecusa[];
-  monitorizacoes: RegistoMonitorizacaoVisita[];
-  pedidosNaoProgramados: PedidoVisitaNaoProgramada[];
   kmPoupadosHoje: number;
   capacidade: number;
+  /** Um 401 segue o fluxo de sessão expirada da aplicação. */
+  onSessaoExpirada: () => void;
+  /** Muda para falso quando a sessão é reautenticada: recarrega os dados. */
+  sessaoExpirada: boolean;
 }
 
-export function GestaoImpactoView({
-  episodios,
-  avaliacoes,
-  recusas,
-  monitorizacoes,
-  pedidosNaoProgramados,
+/** As contas são sobre todos os registos da base; o estado partilhado só traz os recentes. */
+export function GestaoImpactoView({ onSessaoExpirada, sessaoExpirada, ...resto }: GestaoImpactoViewProps) {
+  const [dados, setDados] = useState<ResultadoGestao | null>(null);
+  const [erro, setErro] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
+  const onSessaoExpiradaRef = useRef(onSessaoExpirada);
+  onSessaoExpiradaRef.current = onSessaoExpirada;
+
+  useEffect(() => {
+    if (sessaoExpirada) return;
+    let cancelado = false;
+    setErro(false);
+    obterGestao().then(
+      (r) => {
+        if (!cancelado) setDados(r);
+      },
+      (e: unknown) => {
+        if (cancelado) return;
+        if (e instanceof ErroApi && e.estado === 401) onSessaoExpiradaRef.current();
+        else setErro(true);
+      }
+    );
+    return () => {
+      cancelado = true;
+    };
+  }, [tentativa, sessaoExpirada]);
+
+  if (dados) return <Indicadores dados={dados} {...resto} />;
+  if (!erro) {
+    return (
+      <div role="status" className="eds-card p-8 text-center text-sm text-[var(--eds-text-icon-label)]">
+        A carregar os indicadores...
+      </div>
+    );
+  }
+  return (
+    <EdsSystemNotification
+      severity="error"
+      action={
+        <EdsButton variant="neutral" size="sm" onClick={() => setTentativa((n) => n + 1)}>
+          Tentar de novo
+        </EdsButton>
+      }
+    >
+      Não foi possível carregar os indicadores.
+    </EdsSystemNotification>
+  );
+}
+
+function Indicadores({
+  dados,
   kmPoupadosHoje,
   capacidade,
-}: GestaoImpactoViewProps) {
-  const kpis = useMemo(
-    () => calcularMetricasGestao(episodios, avaliacoes, recusas),
-    [episodios, avaliacoes, recusas]
-  );
-
-  const kpisMon = useMemo(
-    () => calcularMetricasMonitorizacao(monitorizacoes, pedidosNaoProgramados),
-    [monitorizacoes, pedidosNaoProgramados]
-  );
+}: {
+  dados: ResultadoGestao;
+  kmPoupadosHoje: number;
+  capacidade: number;
+}) {
+  const { kpis, monitorizacao: kpisMon, recusasRecentes } = dados;
 
   const motivosOrdenados = useMemo(() => {
     const entries = ORDEM_MOTIVOS_INCUMPRIMENTO_HFF.map(
@@ -320,7 +353,10 @@ export function GestaoImpactoView({
           </h3>
 
           <div className="divide-y divide-[var(--eds-border-subtle-divider)]">
-            {recusas.slice(0, 8).map((r) => {
+            {recusasRecentes.length === 0 && (
+              <p className="py-2.5 text-xs text-[var(--eds-text-icon-label)]">Ainda não há doentes não admitidos.</p>
+            )}
+            {recusasRecentes.map((r) => {
               const listaMotivos = (
                 r.motivos && r.motivos.length > 0 ? r.motivos : [r.motivo]
               ).map((m) => normalizarMotivoRecusaLegado(m));

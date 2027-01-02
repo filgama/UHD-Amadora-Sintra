@@ -13,6 +13,7 @@ import type {
   EpisodioUHD,
   EquipaTurno,
   EquipamentoHospitalar,
+  EstadoEquipamento,
 } from '../types/uhd';
 import {
   calcularEstabilidadeAmostra,
@@ -26,9 +27,11 @@ interface MalaLogisticaViewProps {
   amostras: AmostraBiologica[];
   equipamentos: EquipamentoHospitalar[];
   malaCheckedIds: Record<string, boolean>;
-  onToggleItemMala: (itemKey: string) => void;
+  onToggleItemMala: (itemKey: string, verificado: boolean) => void;
   onEntregarAmostraLab: (amostraId: string) => void;
-  onAvancarEstadoEquipamento: (equipamentoId: string) => void;
+  onAvancarEstadoEquipamento: (equipamentoId: string, estadoAtual: EstadoEquipamento) => void;
+  /** Registos à espera do servidor: o botão de cada um fica desativado até haver resposta. */
+  emCurso: ReadonlySet<string>;
 }
 
 const ESTADO_EQUIP_LABELS: Record<EquipamentoHospitalar['estado'], string> = {
@@ -54,6 +57,7 @@ export function MalaLogisticaView({
   onToggleItemMala,
   onEntregarAmostraLab,
   onAvancarEstadoEquipamento,
+  emCurso,
 }: MalaLogisticaViewProps) {
   const equipasAtivas = useMemo(() => equipas.filter((e) => e.ativa), [equipas]);
   const [equipaSelecionadaId, setEquipaSelecionadaId] = useState<string>(
@@ -159,7 +163,8 @@ export function MalaLogisticaView({
                       <input
                         type="checkbox"
                         checked={checked}
-                        onChange={() => onToggleItemMala(key)}
+                        disabled={emCurso.has(key)}
+                        onChange={() => onToggleItemMala(key, !checked)}
                         className="mt-0.5 w-4 h-4 accent-[var(--eds-button-primary)]"
                       />
                       <div className="min-w-0 flex-1">
@@ -264,6 +269,7 @@ export function MalaLogisticaView({
                     <EdsButton
                       variant="primary"
                       size="sm"
+                      disabled={emCurso.has(amo.id)}
                       onClick={() => onEntregarAmostraLab(amo.id)}
                     >
                       Confirmar Entrega Lab
@@ -346,7 +352,8 @@ export function MalaLogisticaView({
                       <EdsButton
                         variant="tertiary"
                         size="sm"
-                        onClick={() => onAvancarEstadoEquipamento(eqp.id)}
+                        disabled={emCurso.has(eqp.id)}
+                        onClick={() => onAvancarEstadoEquipamento(eqp.id, eqp.estado)}
                       >
                         <span>{acao}</span>
                         <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />

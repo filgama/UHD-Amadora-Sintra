@@ -86,6 +86,8 @@ describe('POST /api/comandos/:nome', () => {
 
   it('registarSinaisVitais num episódio com alta → 409 e data_alta/estado ficam intactos', async () => {
     const lerEp = async () => (await s.base.pool.query(`select estado, data_alta::text d from episodios_uhd where id = 'hist-ep-000'`)).rows[0];
+    // Uma alta recente: as antigas já não vêm no estado e dão 404.
+    await s.base.pool.query(`update episodios_uhd set data_alta = current_date where id = 'hist-ep-000'`);
     const antes = await lerEp();
     assert.equal(antes.estado, 'alta_concluida');
     assert.ok(antes.d);

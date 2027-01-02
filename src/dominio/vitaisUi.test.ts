@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lerVitais, quandoMedido, vitaisPorPreencher } from './vitaisUi';
+import { lerVitais, quandoMedido, vitaisErrados, vitaisPorPreencher } from './vitaisUi';
 
 const CAMPOS = { pas: '131', pad: '77', fc: '81', spo2: '97', temp: '36.6' };
 
@@ -50,4 +50,17 @@ test('a temperatura aceita vírgula ou ponto; outros formatos são recusados', (
   assert.equal(lerVitais({ ...base, temp: '36,6' }).valores?.temp, 36.6);
   assert.equal(lerVitais({ ...base, temp: '36.6' }).valores?.temp, 36.6);
   for (const temp of ['3.6e1', '36,6,1', '0x25', '36 6']) assert.equal(lerVitais({ ...base, temp }).valores, null, temp);
+});
+
+test('PAS e PAD trocadas ou iguais são recusadas e os dois campos ficam marcados', () => {
+  const trocadas = { ...CAMPOS, pas: '80', pad: '120' };
+  assert.match(lerVitais(trocadas).erro!, /PAS tem de ser maior do que a PAD/);
+  assert.equal(lerVitais({ ...CAMPOS, pas: '90', pad: '90' }).valores, null);
+  assert.deepEqual(vitaisErrados(trocadas), ['pas', 'pad']);
+});
+
+test('vitaisErrados: só os campos escritos com valor impossível', () => {
+  assert.deepEqual(vitaisErrados({ pas: '', pad: '80', fc: '999', spo2: '', temp: '36,6' }), ['fc']);
+  assert.deepEqual(vitaisErrados({ ...CAMPOS, pas: '120.5' }), ['pas']);
+  assert.deepEqual(vitaisErrados(CAMPOS), []);
 });

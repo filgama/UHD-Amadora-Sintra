@@ -57,6 +57,8 @@ export interface RascunhoVisita {
   notaEvolucao: string;
   decisaoEquipAlta: '' | 'recolhido_viatura' | 'recolha_posterior';
   feedback: string | null;
+  /** Última gravação de sinais vitais, mostrada junto dos campos. */
+  avisoVitais: { texto: string; nivel: 'normal' | 'desvio_ligeiro' | 'critico' } | null;
   abaMonitorizacao: 'formulario' | 'historico';
 }
 
@@ -74,6 +76,7 @@ export function rascunhoVisita(ep: EpisodioUHD | null): RascunhoVisita {
     notaEvolucao: '',
     decisaoEquipAlta: '',
     feedback: null,
+    avisoVitais: null,
     abaMonitorizacao: 'formulario',
   };
 }

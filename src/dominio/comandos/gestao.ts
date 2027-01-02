@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ErroComando, type DefinicaoComando } from '../../../shared/estado';
 import {
   aplicarAlteracaoPolitica,
+  erroCriteriosPublicar,
   podeAcederBackofficeIT,
   podeEditarPoliticaElegibilidade,
   resolverRBACPorGruposAD,
@@ -73,6 +74,8 @@ export const publicarPolitica: DefinicaoComando<EntradaPublicarPolitica> = {
         `A política ativa mudou para ${estado.politicaElegibilidade.policyId} desde que começou a editar. Reveja as alterações sobre a versão atual antes de publicar.`,
       );
     }
+    const erro = erroCriteriosPublicar(rascunho.criterios);
+    if (erro) throw new ErroComando('invalido', erro);
     // aplicarAlteracaoPolitica usa o relógio da máquina; sobrepomos hora e id com ctx.agora/novoId.
     const res = aplicarAlteracaoPolitica(estado.politicaElegibilidade, rascunho, ctx.perfil, resumoAlteracao);
     if (!res.ok) throw new ErroComando('invalido', res.erro);

@@ -17,6 +17,29 @@ export type LeituraVitais =
   | { valores: Omit<SinaisVitais, 'registadoEm'>; erro: null }
   | { valores: null; erro: string };
 
+const numero = (v: string | number): number => {
+  // Em português escreve-se «36,6»; o ponto também serve.
+  const texto = String(v).trim().replace(',', '.');
+  return /^\d+(\.\d+)?$/.test(texto) ? Number(texto) : NaN;
+};
+
+/** A máxima tem de ser maior do que a mínima: trocadas, é engano a escrever. */
+export const tensaoTrocada = (v: { pas: number; pad: number }): boolean => v.pas <= v.pad;
+const MSG_TENSAO_TROCADA = 'A PAS tem de ser maior do que a PAD. Confirme se não estão trocadas.';
+
+/** Campos escritos com um valor que não se pode gravar, para os marcar no ecrã. Os vazios não contam. */
+export function vitaisErrados(campos: CamposVitais): (keyof typeof LIMITES_VITAIS)[] {
+  const errados = CAMPOS.filter((campo) => {
+    if (String(campos[campo]).trim() === '') return false;
+    const valor = numero(campos[campo]);
+    const { min, max } = LIMITES_VITAIS[campo];
+    return !(valor >= min && valor <= max) || (campo !== 'temp' && !Number.isInteger(valor));
+  });
+  const tensao = { pas: numero(campos.pas), pad: numero(campos.pad) };
+  if (!errados.includes('pas') && !errados.includes('pad') && tensaoTrocada(tensao)) errados.unshift('pas', 'pad');
+  return errados;
+}
+
 /** Lê os campos do formulário. Um campo vazio ou impossível nunca é substituído por um valor suposto. */
 export function lerVitais(campos: CamposVitais): LeituraVitais {
   const valores = { pas: 0, pad: 0, fc: 0, spo2: 0, temp: 0 };
@@ -24,16 +47,16 @@ export function lerVitais(campos: CamposVitais): LeituraVitais {
   const errados: string[] = [];
   for (const campo of CAMPOS) {
     const { nome, min, max } = LIMITES_VITAIS[campo];
-    // Em português escreve-se «36,6»; o ponto também serve.
-    const texto = String(campos[campo]).trim().replace(',', '.');
-    const valor = /^\d+(\.\d+)?$/.test(texto) ? Number(texto) : NaN;
-    if (texto === '') vazios.push(nome);
+    const valor = numero(campos[campo]);
+    if (String(campos[campo]).trim() === '') vazios.push(nome);
     else if (!(valor >= min && valor <= max)) errados.push(`${nome} (${min} a ${max})`);
     // Só a temperatura tem casas decimais na base de dados.
     else if (campo !== 'temp' && !Number.isInteger(valor)) errados.push(`${nome} (sem casas decimais)`);
     else valores[campo] = valor;
   }
-  if (vazios.length + errados.length === 0) return { valores, erro: null };
+  if (vazios.length + errados.length === 0) {
+    return tensaoTrocada(valores) ? { valores: null, erro: MSG_TENSAO_TROCADA } : { valores, erro: null };
+  }
   const partes = [
     ...(vazios.length > 0 ? [`Falta preencher: ${vazios.join(', ')}.`] : []),
     ...(errados.length > 0 ? [`Valor inválido: ${errados.join(', ')}.`] : []),

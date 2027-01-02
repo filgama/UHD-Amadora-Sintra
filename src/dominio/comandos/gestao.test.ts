@@ -241,3 +241,17 @@ test('reporDadosPiloto: só informatica_it com modo demo', () => {
   assert.equal(reporDadosPiloto.permitido(clinico.perfil, clinico), false);
   assert.equal(reporDadosPiloto.permitido(dir.perfil, dir), false);
 });
+
+test('publicarPolitica: um critério ativo sem limite é recusado (deixava de contar sem aviso)', () => {
+  const s = construirEstadoSeed();
+  const rascunho = politicaBase(s);
+  const i = rascunho.criterios.findIndex((c) => c.ativo && c.operador === '>=');
+  const sem = (ativo: boolean) => ({
+    ...rascunho,
+    criterios: rascunho.criterios.map((c, n) => (n === i ? { ...c, ativo, valorMin: undefined } : c)),
+  });
+  const publicar = (r: typeof rascunho) =>
+    publicarPolitica.executar(s, { rascunho: r, resumoAlteracao: 'x', policyIdBase: s.politicaElegibilidade.policyId }, dir);
+  assert.equal(codigo(() => publicar(sem(true))), 'invalido');
+  assert.equal(codigo(() => publicar(sem(false))), 'sem_erro');
+});

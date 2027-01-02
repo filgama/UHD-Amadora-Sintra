@@ -35,7 +35,7 @@ describe('bloqueio de ecrã no servidor', () => {
     for (const caminho of ['/api/estado', '/api/metricas?ano=2026&mes=12', '/api/episodios/ep-1/sinais-vitais']) {
       assert.deepEqual(await pedir(caminho), { estado: 423, corpo: { erro: 'sessao_bloqueada' } }, caminho);
     }
-    const comando = await pedir('/api/comandos/toggleEquipaAtiva', { idComando: crypto.randomUUID(), entrada: { equipaId: 'eq-a' } });
+    const comando = await pedir('/api/comandos/toggleEquipaAtiva', { idComando: crypto.randomUUID(), entrada: { equipaId: 'eq-a', ativa: false } });
     assert.equal(comando.estado, 423);
     assert.equal((await pedir('/api/sessao')).corpo.bloqueio, 'clinico');
   });

@@ -24,6 +24,7 @@ import type {
   EpisodioUHD,
   EstadoBloqueioSessao,
   EstadoRedeTerreno,
+  ModoBloqueio,
   MotivoBloqueioSessao,
   PoliticaElegibilidade,
   RascunhoAvaliacaoUHD,
@@ -46,6 +47,7 @@ import {
   obterSessao,
   terminarSessao,
 } from './api/cliente';
+import { apagarMarcaBloqueio, bloquearSessao, lerMarcaBloqueio } from './api/bloqueio';
 import { calcularAlteracoes, entradaAtualizarCandidato } from './api/alteracoesRegisto';
 import { versaoBasePrescricaoTerreno } from './api/versaoPrescricaoTerreno';
 import { CAPACIDADE_MAX_CAMAS } from '../shared/constantes';
@@ -54,7 +56,7 @@ import type { ResumoSincronizacao } from './dominio/comandos/terreno';
 import type { ResumoOtimizacao } from './dominio/comandos/rotas';
 import { equipaPorContactar } from './dominio/internados';
 import { alterarRascunhos, doentesPorGravar, type RascunhosVisita } from './dominio/visitaAtiva';
-import { podeAcederBackofficeIT } from './engine/policyPermissions';
+import { CONFIG_INTEGRACAO_IT_BASE, podeAcederBackofficeIT } from './engine/policyPermissions';
 import {
   avaliarDecisaoSincronizacaoHibrida,
   COORDS_CENARIOS_TERRENO,
@@ -158,6 +160,7 @@ type FaseApp =
   | { tipo: 'a_verificar' }
   | { tipo: 'login' }
   | { tipo: 'a_carregar'; sessao: SessaoAD | null }
+  | { tipo: 'bloqueada'; sessao: SessaoAD; modo: ModoBloqueio }
   | { tipo: 'erro'; sessao: SessaoAD | null }
   | { tipo: 'pronto'; sessao: SessaoAD; estado: PersistedState; mensagemInicial?: string };
 
@@ -180,17 +183,34 @@ export default function App() {
 
   const carregar = useCallback(async (sessaoConhecida: SessaoAD | null, mensagemInicial?: string) => {
     setFase({ tipo: 'a_carregar', sessao: sessaoConhecida });
+    let sessao = sessaoConhecida;
     try {
-      const sessao = sessaoConhecida ?? (await obterSessao());
+      sessao ??= await obterSessao();
       if (!sessao) {
         setFase({ tipo: 'login' });
         return;
+      }
+      // Entrar ou desbloquear dá a sessão por conhecida; ao recarregar a página, o bloqueio mantém-se.
+      if (sessaoConhecida) {
+        apagarMarcaBloqueio();
+      } else {
+        const modo = sessao.bloqueio ?? lerMarcaBloqueio(sessao.perfil.id);
+        if (modo) {
+          if (!sessao.bloqueio) void bloquearSessao(sessao.perfil.id, modo);
+          setFase({ tipo: 'bloqueada', sessao, modo });
+          return;
+        }
       }
       const estado = await obterEstado();
       setFase({ tipo: 'pronto', sessao, estado, mensagemInicial });
     } catch (e) {
       if (e instanceof ErroApi && e.estado === 401) {
         setFase({ tipo: 'login' });
+        return;
+      }
+      // Bloqueada entretanto noutro separador.
+      if (sessao && e instanceof ErroApi && e.estado === 423) {
+        setFase({ tipo: 'bloqueada', sessao, modo: 'clinico' });
         return;
       }
       setFase({ tipo: 'erro', sessao: sessaoConhecida });
@@ -207,6 +227,30 @@ export default function App() {
         themeMode={themeMode}
         onChangeThemeMode={setThemeMode}
         onAutenticado={(sessao) => void carregar(sessao, `Bem-vindo(a), ${sessao.perfil.nome}.`)}
+      />
+    );
+  }
+
+  if (fase.tipo === 'bloqueada') {
+    const { sessao, modo } = fase;
+    return (
+      <SessionTimeoutOverlay
+        estado="bloqueada"
+        aposRecarregar
+        segundosRestantes={0}
+        motivoBloqueio="bloqueio_manual"
+        politicaAtiva={resolverPoliticaTimeoutAtiva(sessao.perfil, modo === 'terreno', CONFIG_INTEGRACAO_IT_BASE)}
+        perfilAtivo={sessao.perfil}
+        configuracaoIT={CONFIG_INTEGRACAO_IT_BASE}
+        modoAviao={false}
+        onContinuarSessao={() => undefined}
+        onBloquearAgora={() => undefined}
+        onDesbloqueado={(_metodo, nova) => void carregar(nova ?? sessao)}
+        onTerminarSessao={() => {
+          void terminarSessao()
+            .catch(() => undefined) // Sem rede ou já expirada: o servidor expira-a sozinho.
+            .then(() => setFase({ tipo: 'login' }));
+        }}
       />
     );
   }
@@ -337,7 +381,7 @@ function AreaAutenticada({
   const comandosEmCursoRef = useRef(0);
   /** Incrementa sempre que o estado vem de um comando/recarga: um polling iniciado antes é descartado. */
   const geracaoEstadoRef = useRef(0);
-  /** Comandos recusados com 401, repetidos (mesmo idComando) depois do desbloqueio. */
+  /** Comandos recusados com 401 ou 423, repetidos (mesmo idComando) depois do desbloqueio. */
   const pendentesRef = useRef<ComandoPendente[]>([]);
   /** Estado mais recente (também o acabado de chegar de um comando, antes de o React voltar a renderizar). */
   const stateRef = useRef(state);
@@ -377,11 +421,18 @@ function AreaAutenticada({
     setEstadoBloqueio('bloqueada');
   };
 
+  /** 401 (expirada) e 423 (bloqueada, por exemplo noutro separador) mostram o ecrã de bloqueio. */
+  const tratarErroSessao = (e: unknown) => {
+    if (!(e instanceof ErroApi)) return;
+    if (e.estado === 401) marcarSessaoExpirada();
+    if (e.estado === 423) handleBloquearSessaoAgora();
+  };
+
   const recarregarEstado = async () => {
     try {
       aplicarEstadoServidor(await obterEstado());
     } catch (e) {
-      if (e instanceof ErroApi && e.estado === 401) marcarSessaoExpirada();
+      tratarErroSessao(e);
     }
   };
 
@@ -445,6 +496,7 @@ function AreaAutenticada({
         atualizarContagemFila();
       }
       if (r.paragem === 'sessao') marcarSessaoExpirada();
+      if (r.paragem === 'bloqueada') handleBloquearSessaoAgora();
       if (r.paragem === 'armazenamento') {
         showToast('O dispositivo não deixa guardar dados. O envio parou; os registos por enviar mantêm-se.', 'error');
       }
@@ -453,7 +505,7 @@ function AreaAutenticada({
         try {
           aplicarEstadoServidor(await obterEstado());
         } catch (e) {
-          if (e instanceof ErroApi && e.estado === 401) marcarSessaoExpirada();
+          tratarErroSessao(e);
         }
       }
       if (r.falhas.length > 0) {
@@ -473,7 +525,7 @@ function AreaAutenticada({
 
   /**
    * Envia um comando e aplica o estado devolvido. Devolve o resultado, ou `null` se falhou (o erro já foi
-   * comunicado). Num 401 a promessa só resolve depois do desbloqueio, com o resultado da repetição — o
+   * comunicado). Num 401 ou 423 a promessa só resolve depois do desbloqueio, com o resultado da repetição — o
    * formulário que a aguarda mantém o rascunho entretanto.
    */
   const enviarComando = async <D,>(pedido: PedidoComando): Promise<ResultadoComando<D> | null> => {
@@ -489,8 +541,8 @@ function AreaAutenticada({
       return resultado;
     } catch (e) {
       const erro = e instanceof ErroApi ? e : new ErroApi(0, 'desconhecido');
-      if (erro.estado === 401) {
-        marcarSessaoExpirada();
+      if (erro.estado === 401 || erro.estado === 423) {
+        tratarErroSessao(erro);
         return new Promise<ResultadoComando<D> | null>((resolver) => {
           pendentesRef.current.push({
             ...pedido,
@@ -544,7 +596,7 @@ function AreaAutenticada({
         if (cancelado || comandosEmCursoRef.current > 0 || geracao !== geracaoEstadoRef.current) return;
         setState(comFila(estado, sessaoAD.perfil));
       } catch (e) {
-        if (!cancelado && e instanceof ErroApi && e.estado === 401) marcarSessaoExpirada();
+        if (!cancelado) tratarErroSessao(e);
         // Outras falhas (rede): mantém o estado atual e tenta no próximo ciclo.
       }
     };
@@ -621,6 +673,17 @@ function AreaAutenticada({
     [perfilAtivo, activeTab, state.configuracaoIT]
   );
 
+  // Bloqueia também no servidor: recarregar a página ou abrir outro separador não mostra dados.
+  useEffect(() => {
+    if (estadoBloqueio !== 'bloqueada' || sessaoExpirada) return;
+    void bloquearSessao(
+      perfilAtivo.id,
+      politicaTimeoutAtiva.metodoDesbloqueio === 'pin_terreno' ? 'terreno' : 'clinico'
+    );
+    // Só no momento em que bloqueia.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estadoBloqueio]);
+
   const reiniciarTemporizadorAtividade = useCallback(() => {
     ultimaAtividadeRef.current = Date.now();
     setEstadoBloqueio('ativa');
@@ -692,8 +755,8 @@ function AreaAutenticada({
     metodo: 'pin_terreno' | SessaoAD['metodoAuth'],
     novaSessao?: SessaoAD
   ) => {
+    apagarMarcaBloqueio();
     if (novaSessao) setSessaoAD(novaSessao);
-    const estavaExpirada = sessaoExpirada;
     setSessaoExpirada(false);
     reiniciarTemporizadorAtividade();
     if (metodo === 'pin_terreno') {
@@ -707,9 +770,10 @@ function AreaAutenticada({
       void (async () => {
         for (const p of pendentes) p.concluir(await enviarComando(p));
       })();
-    } else if (estavaExpirada) {
+    } else {
       void recarregarEstado();
     }
+    void reenviarFilaOffline();
   };
 
   const handleTerminarSessao = async () => {
@@ -728,6 +792,7 @@ function AreaAutenticada({
     } catch {
       // Sem rede ou sessão já expirada: o servidor expira-a sozinho.
     }
+    apagarMarcaBloqueio();
     onSessaoTerminada();
   };
 
@@ -1491,7 +1556,7 @@ function AreaAutenticada({
           <div className="flex-1 min-w-0 flex flex-col pb-20 lg:pb-0">
             {/* Avisos: sempre à vista, também por cima da ficha do doente. */}
             {notificacao && !isSessaoBloqueada && (
-              <div className="fixed z-[60] top-14 inset-x-3 sm:left-auto sm:right-6 sm:w-[26rem] shadow-[var(--eds-level-04)] rounded-[var(--eds-shape-large)]">
+              <div data-aviso className="fixed z-[60] top-14 inset-x-3 sm:left-auto sm:right-6 sm:w-[26rem] shadow-[var(--eds-level-04)] rounded-[var(--eds-shape-large)]">
                 <EdsSystemNotification severity={notificacao.tipo} onDismiss={() => setNotificacao(null)}>
                   {notificacao.texto}
                 </EdsSystemNotification>
@@ -1528,6 +1593,7 @@ function AreaAutenticada({
               equipas={state.equipas}
               conflitos={state.conflitos}
               monitorizacoes={state.monitorizacoes}
+              eventosLog={state.eventosLog}
               avaliacoesUHD={state.avaliacoesUHD}
               pedidosNaoProgramados={state.pedidosNaoProgramados}
               capacidadeMaximaCamas={CAPACIDADE_MAX_CAMAS}

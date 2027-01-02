@@ -1,4 +1,4 @@
-import type { SinaisVitais } from '../types/uhd';
+import type { EventoClinicoLog, SinaisVitais } from '../types/uhd';
 
 export type CamposVitais = Record<'pas' | 'pad' | 'fc' | 'spo2' | 'temp', string | number>;
 
@@ -52,4 +52,29 @@ export function quandoMedido(sv: SinaisVitais, agora: Date): string {
   const dia = (x: Date) => x.toLocaleDateString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Lisbon' });
   const hora = d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' });
   return dia(d) === dia(agora) ? `hoje às ${hora}` : `${dia(d).slice(0, 5)} às ${hora}`;
+}
+
+const AVISO_TARDIA_MS = 24 * 60 * 60_000;
+
+/**
+ * A última leitura do doente que chegou depois de já haver uma mais recente (ex.: feita sem rede), nas 24 h
+ * seguintes a chegar. Só entra no histórico, por isso tem de ser assinalada à parte.
+ */
+export function leituraTardiaRecente(
+  eventos: EventoClinicoLog[],
+  episodioId: string,
+  agora: Date,
+): { vitais: SinaisVitais; foraDoNormal: boolean } | null {
+  let ultima: { chegou: number; evento: EventoClinicoLog } | null = null;
+  for (const evento of eventos) {
+    if (evento.episodioId !== episodioId || evento.tipo !== 'sinais_vitais') continue;
+    const { chegouEm } = evento.payload;
+    if (typeof chegouEm !== 'string') continue;
+    const chegou = Date.parse(chegouEm);
+    if (!(agora.getTime() - chegou < AVISO_TARDIA_MS) || (ultima && ultima.chegou >= chegou)) continue;
+    ultima = { chegou, evento };
+  }
+  if (!ultima) return null;
+  const { vitais, classificacao } = ultima.evento.payload;
+  return { vitais: vitais as SinaisVitais, foraDoNormal: classificacao !== 'normal' };
 }

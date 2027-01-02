@@ -77,9 +77,11 @@ test('catálogos e tabelas de acesso existem com a forma esperada', async () => 
     assert.deepEqual(
       sess.rows.map((r) => [r.column_name, r.data_type]),
       [
+        ['bloqueio', 'text'],
         ['expire', 'timestamp without time zone'],
         ['sess', 'json'],
         ['sid', 'character varying'],
+        ['tentativas_pin', 'integer'],
       ]
     );
     const idx = await bd.db.execute(sql`select 1 from pg_indexes where tablename = 'sessoes' and indexdef ilike '%(expire)%'`);

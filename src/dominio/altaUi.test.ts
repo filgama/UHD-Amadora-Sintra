@@ -166,3 +166,12 @@ test('destinoDoTab: o Tab dá a volta dentro da janela', () => {
   assert.equal(destinoDoTab(-1, 4, true), 3);
   assert.equal(destinoDoTab(-1, 0, false), null);
 });
+
+test('destinoDoTab: com um aviso por cima, o Tab passa da janela para ele e volta', () => {
+  // 1 botão do aviso + 3 da janela.
+  assert.equal(destinoDoTab(0, 4, false, 1), 1);
+  assert.equal(destinoDoTab(1, 4, true, 1), 0);
+  assert.equal(destinoDoTab(3, 4, false, 1), 0);
+  assert.equal(destinoDoTab(0, 4, true, 1), 3);
+  assert.equal(destinoDoTab(2, 4, false, 1), null);
+});

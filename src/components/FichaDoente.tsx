@@ -6,12 +6,13 @@ import { foraDoNormal, formatarDataAlta, idComandoParaEnvio, type CampoSinal, ty
 import { MAX_DIAS_PREVISAO_ALTA, MAX_NOTA_CHARS } from '../dominio/comandos/ficha';
 import { MAX_DESCRICAO_PRESCRICAO_CHARS, type EntradaPrescricao } from '../dominio/comandos/gestao';
 import { textoPrevisaoAlta, textoReavaliacao } from '../dominio/internados';
-import { quandoMedido } from '../dominio/vitaisUi';
+import { leituraTardiaRecente, quandoMedido } from '../dominio/vitaisUi';
 import { LABELS_PROCEDIMENTO } from '../engine/clinicalOps';
 import { LABELS_TIPO_TRANSPORTE_UHD } from '../engine/uhdAssessment';
 import type {
   EpisodioUHD,
   EquipaTurno,
+  EventoClinicoLog,
   PerfilUtilizador,
   RegistoAvaliacaoUHD,
   RegistoMonitorizacaoVisita,
@@ -37,6 +38,7 @@ interface FichaDoenteProps {
   fatorTransito: number;
   monitorizacoes: RegistoMonitorizacaoVisita[];
   avaliacoes: RegistoAvaliacaoUHD[];
+  eventosLog: EventoClinicoLog[];
   onFechar: () => void;
   onTeveAlta: () => void;
   onAbrirModoTerreno: () => void;
@@ -139,6 +141,7 @@ export function FichaDoente({
   fatorTransito,
   monitorizacoes,
   avaliacoes,
+  eventosLog,
   onFechar,
   onTeveAlta,
   onAbrirModoTerreno,
@@ -245,6 +248,7 @@ export function FichaDoente({
 
   const casa = ep.fichaSobrevivencia;
   const sv = ep.sinaisVitaisAtuais;
+  const tardia = leituraTardiaRecente(eventosLog, ep.id, agora);
   const transporte =
     ep.tipoTransporteAdmissao === 'outro'
       ? ep.outroTipoTransporte || 'Outro transporte'
@@ -337,6 +341,13 @@ export function FichaDoente({
                     })}
                   </dl>
                   <p className="text-xs text-[var(--eds-text-icon-label)]">Medidos: {quandoMedido(sv, agora)}</p>
+                  {tardia && (
+                    <EdsSystemNotification severity={tardia.foraDoNormal ? 'warning' : 'info'}>
+                      Chegou mais tarde uma leitura {quandoMedido(tardia.vitais, agora)}: PA {tardia.vitais.pas}/
+                      {tardia.vitais.pad}, FC {tardia.vitais.fc}, SpO₂ {tardia.vitais.spo2}%, T{' '}
+                      {tardia.vitais.temp.toFixed(1)} °C{tardia.foraDoNormal && ' (fora do normal)'}. Está no histórico.
+                    </EdsSystemNotification>
+                  )}
                 </Cartao>
 
                 <Cartao
@@ -561,7 +572,7 @@ export function FichaDoente({
           {separador === 'sinais' && (
             <HistoricoSinaisVitais
               episodioId={ep.id}
-              versaoSinais={JSON.stringify(sv)}
+              versaoSinais={JSON.stringify([sv, tardia])}
               onSessaoExpirada={onSessaoExpirada}
               sessaoExpirada={sessaoExpirada}
             />

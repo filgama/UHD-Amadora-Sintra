@@ -1,12 +1,14 @@
 import connectPgSimple from 'connect-pg-simple';
 import type { Request, RequestHandler } from 'express';
+import { eq } from 'drizzle-orm';
 import session from 'express-session';
 import type pg from 'pg';
 import type { Config } from '../config';
 import type { Db } from '../db/cliente';
 import { carregarPerfilPorId } from '../estado/mapeadores/utilizadores';
+import { sessoes } from '../db/esquema';
 import { aplicarRBAC, lerConfigIT } from './autenticador';
-import type { ConfiguracaoIntegracaoIT, PerfilUtilizador, RoleUtilizador, SessaoAD } from '../../src/types/uhd';
+import type { ConfiguracaoIntegracaoIT, ModoBloqueio, PerfilUtilizador, RoleUtilizador, SessaoAD } from '../../src/types/uhd';
 
 declare module 'express-session' {
   interface SessionData {
@@ -53,6 +55,8 @@ declare global {
     interface Request {
       /** Perfil recarregado da base em cada pedido autenticado; é daqui (nunca do `req.session`) que se autoriza. */
       perfil?: PerfilUtilizador;
+      /** Ecrã bloqueado; só chega às rotas que aceitam uma sessão bloqueada. */
+      bloqueio?: ModoBloqueio;
     }
   }
 }
@@ -73,8 +77,14 @@ export async function resolverPerfil(
  * Exige sessão válida e aplica o timeout de inatividade do perfil (configuracao_it): passado o limite desde
  * o último pedido do utilizador, a sessão é destruída. As leituras automáticas (cabeçalho
  * `X-UHD-Atualizacao: auto`) não contam como atividade — o polling não mantém a sessão viva.
+ * Com o ecrã bloqueado responde 423, exceto nas rotas do próprio bloqueio (`permitirBloqueada`), e nada conta
+ * como atividade.
  */
-export function exigirSessao(db: Db, agora: () => Date = () => new Date()): RequestHandler {
+export function exigirSessao(
+  db: Db,
+  agora: () => Date = () => new Date(),
+  { permitirBloqueada = false }: { permitirBloqueada?: boolean } = {},
+): RequestHandler {
   return async (req, res, next) => {
     try {
       const id = req.session.utilizadorId;
@@ -95,7 +105,14 @@ export function exigirSessao(db: Db, agora: () => Date = () => new Date()): Requ
         res.status(401).json({ erro: 'sessao_expirada' });
         return;
       }
-      if (!eAtualizacaoAutomatica(req) || typeof ultima !== 'number') req.session.ultimaAtividade = agoraMs;
+      const [linha] = await db.select({ bloqueio: sessoes.bloqueio }).from(sessoes).where(eq(sessoes.sid, req.sessionID));
+      if (linha?.bloqueio) {
+        if (!permitirBloqueada) {
+          res.status(423).json({ erro: 'sessao_bloqueada' });
+          return;
+        }
+        req.bloqueio = linha.bloqueio;
+      } else if (!eAtualizacaoAutomatica(req) || typeof ultima !== 'number') req.session.ultimaAtividade = agoraMs;
       req.perfil = perfil;
       next();
     } catch (e) {

@@ -30,6 +30,7 @@ export async function pedido<T>(
   caminho: string,
   corpo?: unknown,
   cabecalhosExtra: Record<string, string> = {},
+  sinal?: AbortSignal,
 ): Promise<T> {
   let resposta: Response;
   try {
@@ -42,6 +43,7 @@ export async function pedido<T>(
         ...cabecalhosExtra,
       },
       body: corpo === undefined ? undefined : JSON.stringify(corpo),
+      signal: sinal,
     });
   } catch {
     throw new ErroApi(0, 'rede', 'Sem ligação ao servidor.');

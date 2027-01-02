@@ -4,6 +4,7 @@ import type {
   ConflitoSync,
   EpisodioUHD,
   EquipaTurno,
+  EventoClinicoLog,
   PedidoVisitaNaoProgramada,
   PerfilUtilizador,
   RegistoAvaliacaoUHD,
@@ -28,6 +29,7 @@ interface CamasCapacidadeViewProps {
   equipas: EquipaTurno[];
   conflitos: ConflitoSync[];
   monitorizacoes: RegistoMonitorizacaoVisita[];
+  eventosLog: EventoClinicoLog[];
   avaliacoesUHD: RegistoAvaliacaoUHD[];
   pedidosNaoProgramados: PedidoVisitaNaoProgramada[];
   capacidadeMaximaCamas: number;
@@ -59,6 +61,7 @@ export function CamasCapacidadeView({
   equipas,
   conflitos,
   monitorizacoes,
+  eventosLog,
   avaliacoesUHD,
   pedidosNaoProgramados,
   capacidadeMaximaCamas,
@@ -680,6 +683,7 @@ export function CamasCapacidadeView({
           fatorTransito={fatorTransito}
           monitorizacoes={monitorizacoesPorEpisodio.get(episodioFicha.id) ?? []}
           avaliacoes={avaliacoesPorEpisodio.get(episodioFicha.id) ?? []}
+          eventosLog={eventosLog}
           onFechar={() => setFichaId(null)}
           onTeveAlta={() => setAltaPedida({ episodioId: episodioFicha.id })}
           onAbrirModoTerreno={() => onAbrirModoTerreno(episodioFicha.id)}

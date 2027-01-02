@@ -137,6 +137,7 @@ O modo piloto **não valida palavras-passe**. Antes de introduzir dados de doent
 
 - [ ] Autenticação real por Active Directory implementada e `AUTH_MODO` alterado (pendente; o piloto não serve para dados reais).
 - [ ] `MODO_DEMO=false` e `SEED_DEMO=false` no `docker-compose.yml`. Com `SEED_DEMO=false` a aplicação arranca sem dados clínicos, mas com a configuração IT base, a política de elegibilidade base ativa e os utilizadores do piloto (tabela acima), para ser possível entrar e configurar. Esses utilizadores de piloto **têm de ser substituídos** quando a autenticação real por AD for implementada.
+- [ ] PIN do Modo Terreno: hoje é um código único, igual para todos e escrito no próprio ecrã. Tem de passar a ser individual, ou o desbloqueio a exigir sempre a palavra-passe.
 - [ ] `SESSION_SECRET` e `POSTGRES_PASSWORD` fortes e únicos; `.env` fora do controlo de versões e com acesso restrito.
 - [ ] HTTPS no proxy inverso, com `COOKIE_SECURE=true` e `TRUST_PROXY` definido.
 - [ ] Porta da base de dados não exposta (remover o mapeamento `ports` do `db`).

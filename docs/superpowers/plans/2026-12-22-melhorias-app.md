@@ -204,5 +204,11 @@ Feito, com estas diferenças face ao plano, vindas da revisão e do teste no bro
 - A temperatura aceita vírgula.
 - Sair ou limpar o dispositivo avisa se houver texto ou valores por gravar.
 
-Por resolver: recarregar a página retira o bloqueio de ecrã (é só do lado do browser); uma leitura tardia não é
-assinalada no ecrã; com a ficha aberta, o botão de fechar dos avisos não se alcança por teclado.
+Resolvido a 02/01/2027:
+
+- O bloqueio de ecrã está no servidor (colunas próprias em `sessoes`): bloqueada, a sessão responde 423 e não dá dados,
+  mesmo recarregando ou noutro separador. Cinco PIN errados passam a exigir a palavra-passe.
+- Uma leitura que chega depois de outra mais recente é assinalada na ficha durante 24 h e no histórico.
+- Com a ficha aberta, o Tab chega ao botão de fechar dos avisos; Esc no aviso fecha só o aviso.
+
+Por resolver: o PIN do Modo Terreno é único para todos e está escrito no ecrã.

@@ -1,3 +1,4 @@
+import { leituraTardiaRecente } from '../vitaisUi';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ErroComando } from '../../../shared/estado';
@@ -377,4 +378,17 @@ test('relógio adiantado: a hora fica a do servidor e não esconde a leitura cr�
   const s = medir(construirEstadoSeed(), adiantado);
   assert.equal(ep(s, 'ep-3').sinaisVitaisAtuais.medidoEm, AGORA_COMANDOS_TESTE.toISOString());
   assert.equal(ep(medir(s, AGORA_COMANDOS_TESTE.toISOString(), { pas: 80 }), 'ep-3').estado, 'alerta_clinico');
+});
+
+test('uma leitura tardia avisa quem a envia e fica assinalada na ficha durante 24 h', () => {
+  const s = medir(construirEstadoSeed(), '2026-12-11T08:30:00Z');
+  assert.equal(leituraTardiaRecente(s.eventosLog, 'ep-3', ctx.agora), null);
+  const entrada = { ...base, registadoEm: '2026-12-11T05:00:00Z', episodioId: 'ep-3', vitais: { ...VITAIS, spo2: 85 } };
+  const r = registarSinaisVitais.executar(s, parse(registarSinaisVitais, entrada), ctx);
+  assert.match(r.mensagem ?? '', /05:00 guardada no histórico/);
+  const t = leituraTardiaRecente(r.estado.eventosLog, 'ep-3', ctx.agora);
+  assert.equal(t?.vitais.spo2, 85);
+  assert.equal(t?.foraDoNormal, true);
+  assert.equal(leituraTardiaRecente(r.estado.eventosLog, 'ep-1', ctx.agora), null);
+  assert.equal(leituraTardiaRecente(r.estado.eventosLog, 'ep-3', new Date(ctx.agora.getTime() + 25 * 3_600_000)), null);
 });

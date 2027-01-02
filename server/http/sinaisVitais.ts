@@ -10,6 +10,8 @@ import { registarAcesso } from './auditoria';
 
 /** Máximo de leituras devolvidas (as mais recentes). */
 const LIMITE = 200;
+/** Até aqui, a demora entre medir e chegar ao servidor é a normal. */
+const DEMORA_NORMAL_MS = 15 * 60_000;
 const idSchema = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
 
 export function rotasSinaisVitais(db: Db): Router {
@@ -39,6 +41,8 @@ export function rotasSinaisVitais(db: Db): Router {
             return linhas.reverse().map(
               (l): RegistoSinais => ({
                 registadoEm: (l.medidoEm ?? l.registadoEm).toISOString(),
+                ...(l.medidoEm &&
+                  l.registadoEm.getTime() - l.medidoEm.getTime() > DEMORA_NORMAL_MS && { recebidoEm: l.registadoEm.toISOString() }),
                 pas: l.pas,
                 pad: l.pad,
                 fc: l.fc,

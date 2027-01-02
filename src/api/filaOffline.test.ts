@@ -73,6 +73,17 @@ describe('filaOffline', () => {
     assert.deepEqual(ids, ['id-1', 'id-1']);
   });
 
+  it('ecrã bloqueado no servidor (423): pára e não perde o pedido', async () => {
+    const fila = criarFilaOffline(memoria());
+    fila.enfileirar(pedido(1));
+    const r = await fila.reenviarFila(async () => {
+      throw new ErroApi(423, 'sessao_bloqueada');
+    }, 'u1');
+    assert.equal(r.paragem, 'bloqueada');
+    assert.equal(r.falhados, 0);
+    assert.equal(fila.tamanho('u1'), 1);
+  });
+
   it('401 pára e mantém o pedido; 5xx também', async () => {
     const fila = criarFilaOffline(memoria());
     [1, 2].forEach((n) => fila.enfileirar(pedido(n)));

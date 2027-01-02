@@ -19,8 +19,8 @@ import type {
 import {
   formatarContagemRegressiva,
   PIN_TURNO_PILOTO,
-  validarPinTerreno,
 } from '../engine/sessionTimeout';
+import { desbloquearComPin, esperarBloqueio } from '../api/bloqueio';
 import { descreverErroAutenticacao, iniciarSessao, iniciarSessaoAcessoRapido } from '../api/cliente';
 import { EdsButton, EdsSystemNotification } from './eds/EdsPrimitives';
 
@@ -34,6 +34,8 @@ interface SessionTimeoutOverlayProps {
   perfilAtivo: PerfilUtilizador;
   configuracaoIT: ConfiguracaoIntegracaoIT;
   modoAviao: boolean;
+  /** Página recarregada com o ecrã bloqueado: ainda não há dados nem formulários por trás. */
+  aposRecarregar?: boolean;
   onContinuarSessao: () => void;
   onBloquearAgora: () => void;
   /** `sessao` vem do servidor quando o desbloqueio foi por reautenticação AD. */
@@ -49,6 +51,7 @@ export function SessionTimeoutOverlay({
   politicaAtiva,
   perfilAtivo,
   modoAviao,
+  aposRecarregar = false,
   onContinuarSessao,
   onBloquearAgora,
   onDesbloqueado,
@@ -58,12 +61,15 @@ export function SessionTimeoutOverlay({
   const [passwordInput, setPasswordInput] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [aAutenticar, setAAutenticar] = useState(false);
+  /** O servidor já não aceita o PIN (tentativas esgotadas, sessão expirada ou bloqueio clínico). */
+  const [semPin, setSemPin] = useState(false);
 
   useEffect(() => {
     if (estado !== 'bloqueada') {
       setPinInput('');
       setPasswordInput('');
       setErro(null);
+      setSemPin(false);
     }
   }, [estado]);
 
@@ -71,17 +77,21 @@ export function SessionTimeoutOverlay({
     return null;
   }
 
-  const isPinTerreno = !sessaoExpirada && politicaAtiva.metodoDesbloqueio === 'pin_terreno';
+  const isPinTerreno = !sessaoExpirada && !semPin && politicaAtiva.metodoDesbloqueio === 'pin_terreno';
 
-  const handleSubmitPin = (e: React.FormEvent) => {
+  const handleSubmitPin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = validarPinTerreno(pinInput);
-    if (!res.ok) {
-      setErro(res.erro ?? 'PIN inválido.');
+    if (aAutenticar) return;
+    setAAutenticar(true);
+    setErro(null);
+    const res = await desbloquearComPin(pinInput);
+    setAAutenticar(false);
+    setPinInput('');
+    if (res.ok === false) {
+      setErro(res.erro);
+      if (res.exigePalavraPasse) setSemPin(true);
       return;
     }
-    setErro(null);
-    setPinInput('');
     onDesbloqueado('pin_terreno');
   };
 
@@ -94,6 +104,7 @@ export function SessionTimeoutOverlay({
     setAAutenticar(true);
     setErro(null);
     try {
+      await esperarBloqueio();
       const sessao = await autenticar();
       if (sessao.perfil.id !== perfilAtivo.id) {
         setErro('Esta sessão pertence a outro profissional. Use "Terminar Sessão".');
@@ -182,9 +193,11 @@ export function SessionTimeoutOverlay({
 
   const motivoTexto = sessaoExpirada
     ? 'A sessão expirou no servidor. Introduza a palavra-passe para continuar; o registo em curso é enviado a seguir.'
-    : motivoBloqueio === 'bloqueio_manual'
-      ? 'Ecrã bloqueado manualmente.'
-      : `Bloqueio automático após ${politicaAtiva.limiteMinutos} min sem atividade.`;
+    : aposRecarregar
+      ? 'O ecrã estava bloqueado e continua bloqueado.'
+      : motivoBloqueio === 'bloqueio_manual'
+        ? 'Ecrã bloqueado.'
+        : `Bloqueio automático após ${politicaAtiva.limiteMinutos} min sem atividade.`;
 
   return (
     <div
@@ -212,9 +225,11 @@ export function SessionTimeoutOverlay({
         <div className="p-3.5 bg-[var(--eds-background-fill-03)] border border-[var(--eds-border-container-default)] rounded-[var(--eds-shape-medium)] space-y-0.5 text-xs">
           <div className="font-semibold text-[var(--eds-text-icon-default)]">{perfilAtivo.nome}</div>
           <div className="text-[var(--eds-text-icon-label)]">{perfilAtivo.cargo}</div>
-          <div className="text-[var(--eds-text-icon-green)] font-semibold pt-1">
-            Registos e formulários em curso mantidos.
-          </div>
+          {!aposRecarregar && (
+            <div className="text-[var(--eds-text-icon-green)] font-semibold pt-1">
+              Registos e formulários em curso mantidos.
+            </div>
+          )}
         </div>
 
         {isPinTerreno ? (
@@ -260,9 +275,9 @@ export function SessionTimeoutOverlay({
 
             {erro && <EdsSystemNotification severity="error">{erro}</EdsSystemNotification>}
 
-            <EdsButton type="submit" variant="primary" size="touch" className="w-full">
+            <EdsButton type="submit" variant="primary" size="touch" className="w-full" disabled={aAutenticar}>
               <KeyRound className="w-4 h-4" />
-              Desbloquear Visita
+              {aAutenticar ? 'A validar…' : 'Desbloquear Visita'}
             </EdsButton>
           </form>
         ) : (

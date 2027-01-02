@@ -106,7 +106,12 @@ export function HistoricoSinaisVitais({
           <tbody>
             {[...registos].reverse().map((r, i) => (
               <tr key={`${r.registadoEm}-${i}`}>
-                <td>{quando(r.registadoEm)}</td>
+                <td>
+                  {quando(r.registadoEm)}
+                  {r.recebidoEm && (
+                    <span className="block text-xs text-[var(--eds-text-icon-label)]">Chegou a {quando(r.recebidoEm)}</span>
+                  )}
+                </td>
                 <td>
                   <Valor campo="pas" valor={r.pas} />/<Valor campo="pad" valor={r.pad} />
                 </td>

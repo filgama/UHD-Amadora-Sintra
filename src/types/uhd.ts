@@ -121,7 +121,12 @@ export interface SessaoAD {
   dominio: string;
   /** MODO_DEMO do servidor (simulações de demonstração no cliente). Ausente = `false`. */
   modoDemo?: boolean;
+  /** O ecrã está bloqueado no servidor: enquanto estiver, não há acesso a dados. */
+  bloqueio?: ModoBloqueio;
 }
+
+/** `clinico` só se desbloqueia com a palavra-passe; `terreno` também com o PIN de turno. */
+export type ModoBloqueio = 'clinico' | 'terreno';
 
 export interface ConfiguracaoIntegracaoIT {
   versao?: number;

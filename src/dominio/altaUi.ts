@@ -99,10 +99,12 @@ export function idComandoParaEnvio(
 
 /**
  * Tab dentro de uma janela modal com `total` elementos focáveis, estando o foco no `indice` (-1 se em nenhum):
- * o índice a focar, ou `null` se o browser pode avançar sozinho.
+ * o índice a focar, ou `null` se o browser pode avançar sozinho. Os primeiros `avisos` elementos são de um aviso
+ * mostrado por cima, fora da janela: entre ele e a janela o browser passaria pela página de trás.
  */
-export function destinoDoTab(indice: number, total: number, recuar: boolean): number | null {
+export function destinoDoTab(indice: number, total: number, recuar: boolean, avisos = 0): number | null {
   if (total === 0) return null;
+  if (avisos > 0 && indice === (recuar ? avisos : avisos - 1) && avisos < total) return recuar ? avisos - 1 : avisos;
   if (recuar) return indice <= 0 ? total - 1 : null;
   return indice < 0 || indice === total - 1 ? 0 : null;
 }

@@ -220,7 +220,7 @@ export const registarSinaisVitais: DefinicaoComando<EntradaSinaisVitais> = {
       d,
       'sinais_vitais',
       `Sinais vitais: PA ${vitais.pas}/${vitais.pad}, FC ${vitais.fc}, SpO2 ${vitais.spo2}%, Temp ${vitais.temp}°C (${cls.nivel})`,
-      { vitais, classificacao: cls.nivel },
+      { vitais, classificacao: cls.nivel, ...(tardia && { chegouEm: ctx.agora.toISOString() }) },
     );
     // «A caminho do hospital» só termina com a alta.
     const aCaminho = ep.estado === 'alerta_su';
@@ -249,6 +249,9 @@ export const registarSinaisVitais: DefinicaoComando<EntradaSinaisVitais> = {
         episodios: estado.episodios.map((e) => (e.id === ep.id ? novo : e)),
         eventosLog: [ev, ...estado.eventosLog],
       },
+      ...(tardia && {
+        mensagem: `Leitura das ${horaHHMM(d)} guardada no histórico. Já havia uma mais recente, que continua a ser a atual.`,
+      }),
     };
   },
 };

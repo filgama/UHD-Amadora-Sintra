@@ -59,6 +59,20 @@ describe('GET /api/episodios/:id/sinais-vitais', () => {
     assert.equal((await auditorias(episodio.id)).length, 0);
   });
 
+  it('uma leitura que chegou muito depois de medida diz quando chegou', async () => {
+    await s.base.db.insert(sinaisVitais).values([
+      { ...linha(vazio, 120, 71), medidoEm: new Date(INICIO) },
+      { ...linha(vazio, 130, 72), medidoEm: new Date(INICIO + 129 * MINUTO) },
+    ]);
+    await entrar('41820');
+    const { registos } = (await (await s.pedir(caminho(vazio.id))).json()) as { registos: RegistoSinais[] };
+    assert.deepEqual(
+      registos.map((r) => [r.fc, r.recebidoEm]),
+      [[71, new Date(INICIO + 120 * MINUTO).toISOString()], [72, undefined]],
+    );
+    await s.base.db.delete(sinaisVitais).where(eq(sinaisVitais.episodioId, vazio.id));
+  });
+
   it('episódio inexistente ou id inválido recebe 404', async () => {
     await entrar('41820');
     for (const id of ['ep-nao-existe', 'ep%00']) {
